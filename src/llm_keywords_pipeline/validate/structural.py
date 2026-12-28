@@ -6,7 +6,12 @@ from pathlib import Path
 from llm_keywords_pipeline.core.clean_json import keyword_entries
 from llm_keywords_pipeline.core.config import CATEGORIES_DIR
 from llm_keywords_pipeline.core.project import get_project
-from llm_keywords_pipeline.core.text import clean_markdown, strip_front_matter
+from llm_keywords_pipeline.core.text import (
+    _BARE_TABLE_RE,
+    _TABLE_ROW_RE,
+    clean_markdown,
+    strip_front_matter,
+)
 
 # Blank line, or a line that opens a list item
 _BLOCK_BREAK_RE = re.compile(r"\n\s*\n|\n(?=[ \t]*(?:[-*+]|\d+[.)])[ \t])")
@@ -17,8 +22,14 @@ def _categories_dir(lang: str) -> Path:
 
 
 def _sentences(markdown: str) -> list[str]:
-    """Visible sentences; clean_markdown joins all lines, so a `.*` rule needs them split first."""
-    text = re.sub(r"^(#+\s.*)$", r"\n\1\n", strip_front_matter(markdown), flags=re.MULTILINE)
+    """Visible sentences, table cells included.
+
+    clean_markdown joins all lines and drops table rows: split them into blocks first.
+    """
+    text = strip_front_matter(markdown)
+    for table_re in (_BARE_TABLE_RE, _TABLE_ROW_RE):
+        text = table_re.sub(lambda m: "\n\n" + m.group().replace("|", "\n\n") + "\n\n", text)
+    text = re.sub(r"^(#+\s.*)$", r"\n\1\n", text, flags=re.MULTILINE)
     return [
         sentence
         for block in _BLOCK_BREAK_RE.split(text)
@@ -42,13 +53,23 @@ def check_category(slug: str, lang: str = "ru") -> dict:
                     issues.append(f"L2 Forbidden in text: '{match.group()}' matches '{pattern}'")
 
     if not json_path.exists():
-        return {"slug": slug, "status": "ISSUES" if issues else "MISSING_JSON", "issues": issues}
+        return {
+            "slug": slug,
+            "status": "ISSUES" if issues else "MISSING_JSON",
+            "issues": issues,
+            "l2_violation": bool(issues),
+        }
 
     try:
         with open(json_path, encoding="utf-8") as f:
             data = json.load(f)
     except Exception as e:
-        return {"slug": slug, "status": f"ERROR: {str(e)}", "issues": issues}
+        return {
+            "slug": slug,
+            "status": f"ERROR: {str(e)}",
+            "issues": issues,
+            "l2_violation": bool(issues),
+        }
 
     cat_type = data.get("type", "L3")  # Default to L3 if not specified
     keywords = [k["keyword"] for k in keyword_entries(data)]
@@ -57,6 +78,8 @@ def check_category(slug: str, lang: str = "ru") -> dict:
         for pattern in forbidden:
             if re.search(pattern, kw.lower()):
                 issues.append(f"L2 Forbidden: '{kw}' matches '{pattern}'")
+
+    l2_violation = bool(issues)
 
     # Check 2: Empty categories
     if not keywords and cat_type != "Hub":  # Some hubs might be empty?
@@ -68,6 +91,7 @@ def check_category(slug: str, lang: str = "ru") -> dict:
         "type": cat_type,
         "kw_count": len(keywords),
         "issues": issues,
+        "l2_violation": l2_violation,
     }
 
 
@@ -100,7 +124,7 @@ def main():
 
     print("-" * 70)
     print(f"Total Categories: {len(results)}")
-    if any(res["status"] not in ("OK", "MISSING_JSON") for res in results):
+    if any(res["l2_violation"] for res in results):
         sys.exit(2)
 
 

@@ -150,7 +150,8 @@ valid UTF-8 TOML. `validate.meta --all` scans
 root (`uv run --project <repo> ...`).
 
 With `[structure.l2_forbidden]` set, also run `uv run python -m llm_keywords_pipeline.validate.structural`:
-it takes no arguments, reads the RU and UK trees of the data root and exits 2 on any `[X]` row.
+it takes no arguments, reads the RU and UK trees of the data root and exits 2 only on an `L2 Forbidden` line.
+Other `[X]` rows (a cleared category, an unreadable JSON) leave exit 0: read them in the output.
 
 Niche rules come only from `project.toml` in the data root: category slugs (else
 slugify), synonyms, extra commercial words (they split only keywords without a group), the audit brand

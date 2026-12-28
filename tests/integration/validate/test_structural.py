@@ -96,11 +96,15 @@ def test_text_of_a_slug_without_a_rule_passes(tmp_path, lang):
         ("uk", "## Шоколадна глазур\nЦукерки в коробках."),
         ("ru", "- шоколадная глазурь\n- конфеты"),
         ("uk", "- шоколадна глазур\n- цукерки"),
+        ("ru", "| Шоколадная глазурь | Конфеты |\n| --- | --- |\n| Конфеты | 1 |"),
+        ("uk", "| Шоколадна глазур | Цукерки |\n| --- | --- |\n| Цукерки | 1 |"),
+        ("ru", "Шоколадная глазурь | Конфеты\n--- | ---\nКонфеты | 1"),
+        ("uk", "Шоколадна глазур | Цукерки\n--- | ---\nЦукерки | 1"),
         ("ru", "[Карамель](/шоколадные-конфеты)"),
         ("uk", "[Карамель](/шоколадні-цукерки)"),
     ],
 )
-def test_rule_does_not_match_across_sentences_or_in_a_link_url(tmp_path, lang, text):
+def test_rule_does_not_match_across_sentences_or_cells_or_in_a_link_url(tmp_path, lang, text):
     (tmp_path / "project.toml").write_text(RULE, encoding="utf-8")
     _category(tmp_path, lang, f"# Карамель\n\n{text}\n", GROUPS)
 
@@ -132,18 +136,52 @@ def test_yaml_header_is_not_text(tmp_path, lang):
 
 @pytest.mark.parametrize("lang", ["ru", "uk"])
 @pytest.mark.parametrize(
+    "table",
+    ["| Вид | {} |\n| --- | --- |\n| 1 | 2 |", "| Вид | № |\n| --- | --- |\n| {} | 2 |"]
+    + ["Вид | №\n--- | ---\n{} | 2", "| Вид | {} |"],
+    ids=["header", "body", "no-outer-bars", "no-delimiter-row"],
+)
+def test_forbidden_table_cell_is_printed_and_exits_2(tmp_path, lang, table):
+    (tmp_path / "project.toml").write_text(RULE, encoding="utf-8")
+    text, found = FORBIDDEN[lang]
+    table = table.format(text.replace("\n", " "))
+    _category(tmp_path, lang, f"# Карамель\n\n{table}\n\n{CLEAN[lang]}\n", GROUPS)
+
+    result = _run(tmp_path)
+
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert f"L2 Forbidden in text: '{found}' matches" in result.stdout
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+def test_forbidden_keyword_exits_2(tmp_path, lang):
+    (tmp_path / "project.toml").write_text(RULE, encoding="utf-8")
+    keyword = FORBIDDEN[lang][0].replace("\n", " ").lower()
+    _category(tmp_path, lang, CLEAN[lang], {"primary": [{"keyword": keyword}]})
+
+    result = _run(tmp_path)
+
+    assert result.returncode == 2, result.stderr
+    assert f"L2 Forbidden: '{keyword}' matches" in result.stdout
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+@pytest.mark.parametrize(
     ("clean_json", "row"),
     [('{"keywords": {}}', "[X] ISSUES"), ("{broken", "[X] ERROR")],
-    ids=["empty", "unreadable"],
+    ids=["cleared", "unreadable"],
 )
-def test_every_x_row_exits_2(tmp_path, lang, clean_json, row):
-    _category(tmp_path, lang, CLEAN[lang], GROUPS)
+@pytest.mark.parametrize("violation", [False, True], ids=["clean-text", "forbidden-text"])
+def test_only_an_l2_violation_makes_exit_2(tmp_path, lang, clean_json, row, violation):
+    (tmp_path / "project.toml").write_text(RULE, encoding="utf-8")
+    text = FORBIDDEN[lang][0] if violation else CLEAN[lang]
+    _category(tmp_path, lang, text, GROUPS)
     path = tmp_path / TREES[lang] / "konfety/data/konfety_clean.json"
     path.write_text(clean_json, encoding="utf-8")
 
     result = _run(tmp_path)
 
-    assert result.returncode == 2, result.stderr
+    assert result.returncode == (2 if violation else 0), result.stdout + result.stderr
     assert row in result.stdout
 
 
