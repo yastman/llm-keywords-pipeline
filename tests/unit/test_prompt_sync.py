@@ -116,7 +116,7 @@ class TestPromptNumbersMatchCode:
 
     def test_produce_meta_lengths(self):
         title = _lines("produce.md", "`title`:")
-        assert f"{Q['title_min']}-{Q['title_max']} chars" in title[0]
+        assert f"{Q['title_min']}-{Q['title_max']} chars including the" in title[0]
         desc = _lines("produce.md", "`description`:")
         assert f"{Q['description_min']}-{Q['description_max']} chars" in desc[0]
 

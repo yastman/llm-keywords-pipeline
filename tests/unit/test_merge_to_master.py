@@ -395,7 +395,77 @@ class TestMain:
         monkeypatch.setattr(merge_master, "save_master_csv", stop)
         with pytest.raises(RuntimeError, match="write"):
             self.run(monkeypatch, root)
-        assert "old CSV that disappear: 2\n" in capsys.readouterr().out
+        out = capsys.readouterr().out
+        assert "old CSV that disappear: 2\n" in out
+        assert self.reported(out) == []
+
+    def reported(self, out):
+        return [line.strip() for line in out.splitlines() if line.startswith(("    - ", "    ~ "))]
+
+    def rerun(self, monkeypatch, capsys, root, old_rows, *excel):
+        """Lines about old rows that a run over a master CSV with old_rows prints."""
+        text = "\n".join(["keyword,volume,category,type,use_in", *old_rows, ""])
+        (root / "master.csv").write_text(text, encoding="utf-8")
+        capsys.readouterr()
+        self.run(monkeypatch, root, *excel)
+        return self.reported(capsys.readouterr().out)
+
+    def test_every_dropped_row_is_named(self, root, monkeypatch, capsys):
+        self.run(monkeypatch, root)
+        assert self.reported(capsys.readouterr().out) == [
+            "- keyword 'без файла' [c] (70)",
+            "- keyword 'ничей' [uncategorized] (30)",
+        ]
+
+    def test_repeated_old_rows_are_dropped_rows(self, root, monkeypatch, capsys):
+        old = ["Ключ А,20,a,keyword,", "ключ а,500,a,keyword,", "ключ а,500,a,keyword,"]
+        old += ["ключ б,1900,b,keyword,", "ключ б,,b,synonym,"]
+        assert self.rerun(monkeypatch, capsys, root, old) == [
+            "- keyword 'Ключ А' [a] (20)",
+            "- keyword 'ключ а' [a] (500)",
+            "- synonym 'ключ б' [b] (None)",
+        ]
+
+    def test_excel_volume_change_is_named(self, root, monkeypatch, capsys):
+        old = ["ключ а,500,a,keyword,", "ключ б,1900,b,keyword,"]
+        excel = self.write_excel(root, [("ключ а", 7), ("ключ б", 1900)])
+        assert self.rerun(monkeypatch, capsys, root, old, excel) == [
+            "~ keyword 'ключ а' [a]: volume 500 → 7"
+        ]
+
+    def test_clean_json_changes_are_named(self, root, monkeypatch, capsys):
+        old = ["Ключ А,400,a,keyword,meta_only", "ключ б,1900,b,keyword,"]
+        assert self.rerun(monkeypatch, capsys, root, old) == [
+            "~ keyword 'Ключ А' [a]: keyword 'Ключ А' → 'ключ а', volume 400 → 500, "
+            "use_in 'meta_only' → ''"
+        ]
+
+    def test_blank_volume_is_not_zero(self, root, monkeypatch, capsys):
+        self.write_clean(root, "z", "ноль", 0)
+        self.write_clean(root, "n", "пусто", None)
+        old = ["ключ а,500,a,keyword,", "ключ б,1900,b,keyword,"]
+        old += ["ноль,,z,keyword,", "пусто,0,n,keyword,"]
+        assert self.rerun(monkeypatch, capsys, root, old) == [
+            "~ keyword 'ноль' [z]: volume None → 0",
+            "~ keyword 'пусто' [n]: volume 0 → None",
+        ]
+
+    def test_missing_use_in_cell_is_an_empty_one(self, root, monkeypatch, capsys):
+        old = ["ключ а,500,a,keyword", "ключ б,1900,b,keyword"]
+        assert self.rerun(monkeypatch, capsys, root, old) == []
+
+    def test_repeated_run_reports_no_row(self, root, monkeypatch, capsys):
+        self.write_clean(root, "z", "ноль", 0)
+        self.write_clean(root, "n", "пусто", None)
+        excel = self.write_excel(root, [("ключ а", 7), ("новый", None)])
+        self.run(monkeypatch, root, excel)
+        assert self.reported(capsys.readouterr().out)
+        saved = (root / "master.csv").read_bytes()
+        self.run(monkeypatch, root, excel)
+        out = capsys.readouterr().out
+        assert "old CSV that disappear: 0\n" in out
+        assert self.reported(out) == []
+        assert (root / "master.csv").read_bytes() == saved
 
     def test_first_run_without_old_csv(self, root, monkeypatch, capsys):
         (root / "master.csv").unlink()
