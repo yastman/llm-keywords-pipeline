@@ -1,8 +1,10 @@
 """Tests for audit/water.py"""
 
+import math
+
 import pytest
 
-from llm_keywords_pipeline.audit.water import calculate_metrics_from_text
+from llm_keywords_pipeline.audit.water import calculate_metrics_from_text, check_water
 
 
 class TestCalculateMetrics:
@@ -219,3 +221,100 @@ def test_column_order_does_not_change_the_metrics(lang, cells):
 
     assert metrics(cells) == metrics(cells[::-1]) == metrics([cells[1], cells[0], cells[2]])
     assert metrics(cells)["total_words"] == 5
+
+
+@pytest.mark.parametrize(
+    ("lang", "function_words"),
+    [
+        ("ru", "есть есть есть был были"),
+        ("ru", "будут будут быть быть"),
+        ("uk", "є є є був були"),
+        ("uk", "будуть будуть бути бути"),
+        ("uk", "може може можуть можуть"),
+        ("uk", "його його його його"),
+        ("uk", "кожного кожного кожному кожен"),
+        ("uk", "й й й й"),
+        ("uk", "зі зі щодо щодо щодо"),
+        ("uk", "про про про лише лише лише"),
+        ("uk", "ні ні ні же же же всі всі всі"),
+    ],
+)
+def test_function_word_is_never_the_top_word(lang, function_words):
+    """By form («його» has the lemma «йога») and by lemma («будуть» is «бути»)."""
+    metrics = calculate_metrics_from_text(f"Карамель {function_words} карамель", lang)
+
+    assert metrics["most_common_lemma"] == metrics["most_common_significant"] == "карамель"
+    assert metrics["classic_nausea"] == math.sqrt(2)
+    assert metrics["total_significant"] == 2
+
+
+@pytest.mark.parametrize(
+    ("lang", "text"),
+    [
+        ("ru", "Есть ли минимальный заказ? Есть коробки для витрины и подарков."),
+        ("uk", "Чи є мінімальне замовлення? Є коробки для вітрини, були подарунки."),
+    ],
+)
+def test_only_function_words_repeat(tmp_path, capsys, lang, text):
+    md = tmp_path / "faq.md"
+    md.write_text(text, encoding="utf-8")
+
+    assert check_water(md, lang=lang) == 0
+    assert "Нет повторяющихся значимых слов" in capsys.readouterr().out
+
+
+# One function word in six: 1 / 6 × 2.4 is exactly 40%; one in seven is below the minimum
+@pytest.mark.parametrize(
+    ("lang", "text"),
+    [
+        ("ru", "Скидка действует до суммы заказа 1000 грн"),
+        ("uk", "Знижка діє до суми замовлення 1000 грн"),
+    ],
+)
+@pytest.mark.parametrize(("extra", "warns"), [("", False), (" разом", True)])
+def test_exactly_the_minimum_water_passes(tmp_path, capsys, lang, text, extra, warns):
+    md = tmp_path / "page.md"
+    md.write_text(text + extra, encoding="utf-8")
+
+    check_water(md, lang=lang)
+
+    assert ("Ниже минимума" in capsys.readouterr().out) is warns
+
+
+SHORT_TEXT = {
+    "ru": (
+        "конфета",
+        "коробка витрина магазин подарок начинка фабрика упаковка полка вкус орех сахар молоко "
+        "фрукт",
+        "и",
+    ),
+    "uk": (
+        "цукерка",
+        "коробка вітрина магазин подарунок начинка фабрика упаковка полиця смак горіх цукор "
+        "молоко фрукт",
+        "і",
+    ),
+}
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+def test_four_uses_in_a_short_text_are_no_blocker(tmp_path, capsys, lang):
+    main_word, others, filler = SHORT_TEXT[lang]
+    words = [main_word] * 4 + others.split() * 2
+    text = " ".join(words + [filler] * (146 - len(words)))
+    metrics = calculate_metrics_from_text(text, lang)
+    assert (metrics["total_words"], metrics["max_freq_significant"]) == (146, 4)
+    assert round(metrics["academic_nausea"], 1) == 13.3
+    md = tmp_path / "page.md"
+    md.write_text(text, encoding="utf-8")
+
+    assert check_water(md, lang=lang) == 0
+    assert "WARNING: Начинается переспам (13.3% > 9.5%)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("lang", "word"), [("ru", "конфета"), ("uk", "цукерка")])
+def test_classic_nausea_still_blocks(tmp_path, lang, word):
+    md = tmp_path / "page.md"
+    md.write_text(" ".join([word] * 17), encoding="utf-8")
+
+    assert check_water(md, lang=lang) == 1

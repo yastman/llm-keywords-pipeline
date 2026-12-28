@@ -6,6 +6,7 @@ import pytest
 from llm_keywords_pipeline.core.text import (
     clean_markdown,
     extract_intro,
+    get_stopwords,
     normalize_text,
     strip_front_matter,
     tokenize,
@@ -270,3 +271,10 @@ def test_tokenize_keeps_uk_apostrophe_words_whole():
 
     result = tokenize("п'ять м’ясо пірʼя", lang="uk", remove_stopwords=False)
     assert result == ["п'ять", "м'ясо", "пір'я"]
+
+
+def test_uk_function_words_are_stopwords():
+    text = "Й зі про щодо лише ні же всі цукерки"
+
+    assert tokenize(text, lang="uk") == ["цукерки"]
+    assert get_stopwords("uk") >= {"й", "зі", "ні", "же"}
