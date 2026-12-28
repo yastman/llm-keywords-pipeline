@@ -125,7 +125,7 @@ argument resolves against the current directory, not the data root.
 | Command | Checks | Language |
 | --- | --- | --- |
 | `uv run llm-keywords-check-seo <file.md> "<main_keyword>"` | Main keyword in intro and H2, keyword frequency | from the path: a path starting with `uk/categories/` or containing `/uk/` → uk, else ru |
-| `uv run llm-keywords-density <file.md> --slug <slug> --with-keywords <slug>` | Density of each category keyword (Target Keywords Check), of words and stem groups; spam | `--lang ru\|uk`, default ru; `--with-keywords` always reads the RU `_clean.json`, so leave it out for uk |
+| `uv run llm-keywords-density <file.md> --slug <slug> --with-keywords <slug>` | Density of each category keyword except `commercial` ones, which go into meta (Target Keywords Check), of words, stem groups and `primary` density substrings; spam | `--lang ru\|uk`, default ru; also picks the RU or UK `_clean.json` for `--with-keywords` |
 | `uv run llm-keywords-audit-brands <file.md>` | Brands, cities, strict phrases, AI fluff | from the path |
 | `uv run llm-keywords-audit-water <file.md>` | Water, classic and academic nausea | `--lang ru\|uk`, default ru |
 | `uv run python -m llm_keywords_pipeline.validate.content <file.md> "<primary_keyword>" --with-analysis <slug>` | H1/H2 structure, keyword in H1 and intro, core and commercial coverage, water, blacklist, length, markdown lint, FAQ | `--lang ru\|uk`, default ru; also picks the RU or UK `_clean.json` for `<slug>` |
@@ -140,7 +140,7 @@ The placeholders stand for absolute paths (UK: `uk/categories/`, text `{slug}_uk
 Pass the keyword source every time: without `--with-analysis` validate.content has no
 category keywords and reports coverage PASS on zero keywords; without `--keywords`
 validate.meta skips the primary-keyword check ("No keywords to check"); without
-`--with-keywords` density (RU) reports single words and stems, never a keyword phrase.
+`--with-keywords` density reports single words and stems, never a keyword phrase.
 
 Exit codes: 0 PASS, 1 WARNING, 2 FAIL, except audit-brands (1 for any hit, WARNING or
 FAIL) and audit-water (0 PASS or WARNING, 1 BLOCKER). A broken `project.toml` is exit 2 in

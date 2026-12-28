@@ -7,7 +7,7 @@ check_keyword_density.py — Keyword Density & Spam Checker
 
 Метрики:
 - Плотность ключа = (вхождения ключа / общее кол-во слов) * 100%
-- Переспам (>3% для одного ключа или >5% для группы)
+- Переспам (>3%) по слову, stem-группе, подстроке primary и заданному ключу
 - Stem-based анализ (аккумулятор* = аккумулятор, аккумуляторная, аккумуляторный, ...)
 
 Usage:
@@ -19,7 +19,7 @@ Usage:
 Exit codes:
     0 = OK (no spam detected)
     1 = WARNING (density 2.5-3%)
-    2 = SPAM (density >3%)
+    2 = SPAM (density >3%) or a missing file
 """
 
 from __future__ import annotations
@@ -221,12 +221,15 @@ def analyze_text(
     stem_freq = count_stem_frequencies(all_words, lang)
 
     # Substring analysis (user's methodology) - if slug provided and configured for lang.
-    substring_analysis = None
+    substring_analysis: dict[str, Any] | None = None
     category_substrings = get_project().category_substrings.get(lang, {})
     if slug and slug in category_substrings:
         primary_subs, anti_subs = category_substrings[slug]
         primary_counts = count_substring_frequencies(all_words, primary_subs)
         anti_counts = count_substring_frequencies(all_words, anti_subs)
+        # A word with two of the substrings is one word of the total
+        primary_total = sum(any(sub in w for sub in primary_subs) for w in all_words)
+        anti_total = sum(any(sub in w for sub in anti_subs) for w in all_words)
 
         substring_analysis = {
             "primary": {
@@ -244,12 +247,10 @@ def analyze_text(
                 }
                 for sub, cnt in anti_counts.items()
             },
-            "primary_total": sum(primary_counts.values()),
-            "primary_density": round(
-                calculate_density(sum(primary_counts.values()), total_words), 2
-            ),
-            "anti_total": sum(anti_counts.values()),
-            "anti_density": round(calculate_density(sum(anti_counts.values()), total_words), 2),
+            "primary_total": primary_total,
+            "primary_density": round(calculate_density(primary_total, total_words), 2),
+            "anti_total": anti_total,
+            "anti_density": round(calculate_density(anti_total, total_words), 2),
         }
 
     # Build results
@@ -303,6 +304,11 @@ def analyze_text(
             }
         )
 
+    if substring_analysis:
+        statuses = {data["status"] for data in substring_analysis["primary"].values()}
+        spam_detected = spam_detected or "SPAM" in statuses
+        warning_detected = warning_detected or "WARNING" in statuses
+
     return {
         "total_words": total_words,
         "content_words": content_words,
@@ -315,14 +321,9 @@ def analyze_text(
     }
 
 
-def load_keywords_from_json(slug: str) -> list[str]:
-    """Load keywords from category _clean.json file."""
-    json_file = get_data_path(slug, clean=True)
-
-    if not json_file.exists():
-        print(f"⚠️  Файл ключей не найден: {json_file}", file=sys.stderr)
-        return []
-
+def load_keywords_from_json(slug: str, lang: str = "ru") -> list[str]:
+    """Load the text keywords (not commercial: they are meta_only) of the language's _clean.json."""
+    json_file = get_data_path(slug, clean=True, lang=lang)
     data = json.loads(json_file.read_text(encoding="utf-8"))
     keywords = []
 
@@ -393,7 +394,7 @@ def format_report(analysis: dict[str, Any], keywords_check: list[dict] | None = 
     lines.append(f"   {'Word':<25} {'Count':>6} {'Density':>8} {'Status':<10}")
     lines.append("   " + "-" * 55)
 
-    for item in analysis["word_frequencies"][:15]:
+    for item in analysis["word_frequencies"]:
         status_icon = (
             "🔴" if item["status"] == "SPAM" else "🟡" if item["status"] == "WARNING" else "🟢"
         )
@@ -511,15 +512,24 @@ def main(argv: list[str] | None = None) -> int:
                 slug = parts[i - 1]
                 break
 
+    keywords = []
+    if args.with_keywords:
+        try:
+            keywords = load_keywords_from_json(args.with_keywords, args.lang)
+        except FileNotFoundError as e:
+            print(f"❌ Файл ключей не найден: {e.filename}", file=sys.stderr)
+            return 2
+
     # Main analysis
     analysis = analyze_text(text, top_n=args.top, slug=slug, lang=args.lang)
 
     # Check specific keywords if slug provided
     keywords_check = None
-    if args.with_keywords:
-        keywords = load_keywords_from_json(args.with_keywords)
-        if keywords:
-            keywords_check = [check_keyword_density(text, kw, lang=args.lang) for kw in keywords]
+    if keywords:
+        keywords_check = [check_keyword_density(text, kw, lang=args.lang) for kw in keywords]
+        statuses = {item["status"] for item in keywords_check}
+        analysis["spam_detected"] = analysis["spam_detected"] or "SPAM" in statuses
+        analysis["warning_detected"] = analysis["warning_detected"] or "WARNING" in statuses
 
     # Output
     if args.json:

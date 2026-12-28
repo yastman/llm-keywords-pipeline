@@ -8,16 +8,18 @@ The fix: use get_data_path(slug) from core.config (PROJECT_ROOT / categories / .
 import json
 from unittest.mock import patch
 
+import pytest
+
 from llm_keywords_pipeline.validate.density import load_keywords_from_json
 
 
 class TestLoadKeywordsFromJson:
     """load_keywords_from_json must find files via PROJECT_ROOT, not package dir."""
 
-    def test_returns_empty_list_for_missing_slug(self):
-        """Non-existent slug must return empty list, not raise."""
-        result = load_keywords_from_json("__nonexistent_slug_xyz__")
-        assert result == []
+    def test_missing_file_raises(self):
+        """A non-existent slug is an error, not an empty list."""
+        with pytest.raises(FileNotFoundError):
+            load_keywords_from_json("__nonexistent_slug_xyz__")
 
     def test_loads_keywords_from_correct_path(self, tmp_path):
         """Must load keywords when file exists at get_data_path() location."""

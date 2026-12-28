@@ -16,6 +16,7 @@ Exit codes:
     2 - FAIL (стоп)
 """
 
+import re
 import sys
 from pathlib import Path
 
@@ -28,6 +29,19 @@ from llm_keywords_pipeline.core.text import (
     strip_front_matter,
     strip_link_destinations,
 )
+
+# A decimal number or a word (apostrophes inside it included)
+_WHOLE_TOKEN_RE = re.compile(r"\d+[.,]\d+|[^\W_]+(?:['’‘ʼ][^\W_]+)*")
+# A dot between two digits (1.5) does not end a sentence
+_SENTENCE_DOT_RE = re.compile(r"(?<!\d)\.|\.(?!\d)")
+
+
+def _cut_at_token(text: str, limit: int) -> str:
+    """The first limit characters without the word or number that crosses the limit."""
+    for token in _WHOLE_TOKEN_RE.finditer(text):
+        if token.start() < limit < token.end():
+            return text[: token.start()]
+    return text[:limit]
 
 
 def detect_language(file_path: str) -> str:
@@ -77,13 +91,13 @@ def check_keyword_in_intro(text: str, keyword: str, limit: int = 150, lang: str 
         Dict с результатами
     """
     # Links go before the limit: a cut link has no closing bracket
-    intro_text = strip_link_destinations(extract_intro(text))[:limit]
+    intro_text = _cut_at_token(strip_link_destinations(extract_intro(text)), limit)
 
     # Проверяем наличие keyword (с учётом падежей)
     found = contains_keyword(intro_text, keyword, lang)
 
     # Проверяем позицию (в первом предложении)
-    first_sentence = intro_text.split(".")[0] if "." in intro_text else intro_text
+    first_sentence = _SENTENCE_DOT_RE.split(intro_text, maxsplit=1)[0]
     in_first_sentence = contains_keyword(first_sentence, keyword, lang)
 
     return {
@@ -176,7 +190,7 @@ def check_keyword_frequency(text: str, keyword: str, lang: str = "ru") -> dict:
         message = f"Keyword '{keyword}' встречается {count} раз (оптимально)"
 
     return {
-        "passed": status in ["OK", "HIGH"],  # HIGH = предупреждение, но не блокер
+        "passed": status == "OK",
         "count": count,
         "min_freq": min_freq,
         "max_freq": max_freq,
@@ -219,8 +233,8 @@ def check_seo_structure(file_path: str, keyword: str) -> tuple[str, dict]:
         status = "FAIL"  # Keyword не в INTRO = блокер
     elif not h2_check["passed"]:
         status = "WARN"  # H2 без keywords = предупреждение
-    elif freq_check["status"] == "LOW":
-        status = "WARN"  # Мало keywords = предупреждение
+    elif not freq_check["passed"]:
+        status = "WARN"  # LOW или HIGH = предупреждение
     else:
         status = "PASS"
 

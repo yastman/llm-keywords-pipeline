@@ -231,8 +231,9 @@ def get_adaptive_coverage_target(keywords_count: int) -> int:
         return int(QUALITY_THRESHOLDS["coverage_deep"])
 
 
-def get_data_path(slug: str, clean: bool = True) -> Path:
-    """Get path to keywords data file."""
+def get_data_path(slug: str, clean: bool = True, lang: str = "ru") -> Path:
+    """Get path to keywords data file of the language."""
+    categories = PROJECT_ROOT / "uk" / "categories" if lang == "uk" else CATEGORIES_DIR
     if clean:
-        return CATEGORIES_DIR / slug / "data" / f"{slug}_clean.json"
-    return CATEGORIES_DIR / slug / "data" / f"{slug}.json"
+        return categories / slug / "data" / f"{slug}_clean.json"
+    return categories / slug / "data" / f"{slug}.json"

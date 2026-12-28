@@ -328,7 +328,7 @@ def test_column_order_does_not_change_density(cells):
     ],
 )
 def test_density_command_skips_front_matter(tmp_path, monkeypatch, capsys, lang, keyword, text):
-    monkeypatch.setattr(density_module, "load_keywords_from_json", lambda slug: [keyword])
+    monkeypatch.setattr(density_module, "load_keywords_from_json", lambda slug, lang: [keyword])
     md = tmp_path / "page.md"
     md.write_text(f"\ufeff---\ntitle: {keyword}\n---\n{text}\n", encoding="utf-8")
     density_module.main([str(md), "--lang", lang, "--with-keywords", "konfety", "--json"])
