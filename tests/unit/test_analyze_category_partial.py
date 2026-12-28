@@ -1,0 +1,208 @@
+"""analyze.category: the brief survives partial data and prints every keyword by group."""
+
+import json
+
+import pytest
+
+from llm_keywords_pipeline.analyze import category
+from llm_keywords_pipeline.batch import generate
+
+SLUG = "konfety"
+WORDS = {
+    "ru": ["шоколадные конфеты", "конфеты с орехом", "купить конфеты"],
+    "uk": ["шоколадні цукерки", "цукерки з горіхом", "купити цукерки"],
+}
+both_langs = pytest.mark.parametrize("lang", ["ru", "uk"])
+
+
+@pytest.fixture
+def root(tmp_path, monkeypatch):
+    monkeypatch.setattr(category, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(category, "SEMANTICS_CSV", None)
+    return tmp_path
+
+
+def write(root, lang, data, name=f"{SLUG}_clean.json", encoding="utf-8"):
+    base = root / "uk" if lang == "uk" else root
+    path = base / "categories" / SLUG / "data" / name
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding=encoding)
+
+
+def grouped(lang):
+    first, second, commercial = WORDS[lang]
+    return {
+        "primary": [{"keyword": first, "volume": 10}],
+        "supporting": [{"keyword": second, "volume": 900}],
+        "commercial": [{"keyword": commercial, "volume": 50, "use_in": "meta_only"}],
+    }
+
+
+def brief(capsys, lang, *args):
+    category.main([SLUG, "--lang", lang, *args])
+    return capsys.readouterr().out
+
+
+@both_langs
+def test_text_prints_keywords_by_group(root, capsys, lang):
+    write(root, lang, {"keywords": grouped(lang)})
+    first, second, commercial = WORDS[lang]
+
+    assert (
+        "KEYWORDS BY GROUP:\n"
+        "   primary (1):\n"
+        f"      - {first} (vol: 10)\n"
+        "   supporting (1):\n"
+        f"      - {second} (vol: 900)\n"
+        "   commercial (1):\n"
+        f"      - {commercial} (vol: 50, meta only)\n"
+    ) in brief(capsys, lang)
+
+
+@both_langs
+@pytest.mark.parametrize("name", [f"{SLUG}_clean.json", f"{SLUG}.json"])
+def test_flat_list_prints_every_keyword_without_a_group(root, capsys, lang, name):
+    keywords = [{"keyword": f"{WORDS[lang][0]} {n}", "volume": n} for n in range(25)]
+    write(root, lang, {"keywords": keywords}, name=name)
+
+    out = brief(capsys, lang)
+
+    assert "   no group (25):\n" in out
+    for kw in keywords:
+        assert f"      - {kw['keyword']} (vol: {kw['volume']})\n" in out
+
+
+@both_langs
+@pytest.mark.parametrize("name", [f"{SLUG}_clean.json", f"{SLUG}.json"])
+@pytest.mark.parametrize("empty", [{"volume": None}, {}], ids=["null", "absent"])
+def test_missing_volume_counts_as_zero(root, capsys, lang, name, empty):
+    first, second, _ = WORDS[lang]
+    groups = {
+        "primary": [{"keyword": first, **empty}],
+        "secondary": [{"keyword": second, "volume": 200}],
+    }
+    write(root, lang, {"keywords": groups}, name=name)
+
+    out = brief(capsys, lang)
+    assert f'Primary: "{first}" (vol: 0)' in out
+    assert "Total Volume: 200\n" in out
+
+    keywords = json.loads(brief(capsys, lang, "--json"))["keywords"]
+    assert keywords["primary"]["volume"] == 0
+    assert keywords["total_volume"] == 200
+
+
+@both_langs
+@pytest.mark.parametrize(
+    ("stats", "printed"),
+    [
+        ({"total_volume": 960}, None),
+        ({"before": 9}, None),
+        ({"after": 3}, None),
+        ({"before": 9, "after": 3}, "   Before: 9 → After: 3 keywords\n"),
+        ({"reduction_percent": 66}, "   Reduction: 66%\n"),
+        ({"clusters_count": 2}, "   Clusters: 2\n"),
+    ],
+)
+def test_stats_print_only_what_they_hold(root, capsys, lang, stats, printed):
+    write(root, lang, {"keywords": grouped(lang), "stats": stats})
+
+    out = brief(capsys, lang)
+
+    assert "Coverage Target:" in out
+    if printed is None:
+        assert "CLUSTERING STATS" not in out
+    else:
+        assert f"CLUSTERING STATS:\n{printed}\n" in out
+
+
+@both_langs
+def test_old_seo_titles_are_ignored(root, capsys, lang):
+    write(root, lang, {"keywords": grouped(lang), "seo_titles": {"h1": WORDS[lang][0]}})
+
+    assert "SEO TITLES" not in brief(capsys, lang)
+
+
+@both_langs
+@pytest.mark.parametrize("name", [f"{SLUG}_clean.json", f"{SLUG}.json"])
+def test_json_with_a_bom_is_read(root, capsys, lang, name):
+    write(root, lang, {"keywords": grouped(lang)}, name=name, encoding="utf-8-sig")
+
+    assert f'Primary: "{WORDS[lang][0]}"' in brief(capsys, lang)
+
+
+def test_bom_does_not_hide_the_first_csv_category(root, monkeypatch, capsys):
+    csv_path = root / "structure.csv"
+    csv_path.write_text(f"L3: {SLUG},,\n{WORDS['ru'][0]},,100\n", encoding="utf-8-sig")
+    monkeypatch.setattr(category, "SEMANTICS_CSV", csv_path)
+
+    assert f"      - {WORDS['ru'][0]} (vol: 100)\n" in brief(capsys, "ru")
+
+
+@both_langs
+def test_list_without_categories_fails_naming_the_folder(root, lang):
+    with pytest.raises(SystemExit) as exc:
+        category.main(["--list", "--lang", lang])
+
+    assert exc.value.code == (
+        f"No {lang} categories with keywords in: {category.get_categories_dir(lang)}"
+    )
+
+
+def test_list_of_a_csv_without_categories_fails_naming_the_csv(root, monkeypatch):
+    csv_path = root / "structure.csv"
+    csv_path.write_text("L1: Каталог,,\n", encoding="utf-8")
+    monkeypatch.setattr(category, "SEMANTICS_CSV", csv_path)
+
+    with pytest.raises(SystemExit) as exc:
+        category.main(["--list"])
+
+    assert exc.value.code == f"No ru categories with keywords in: {csv_path}"
+
+
+def test_no_keywords_error_names_the_sources(root, capsys):
+    with pytest.raises(SystemExit) as exc:
+        category.main([SLUG])
+
+    out = capsys.readouterr().out
+    assert exc.value.code == 1
+    assert str(root / "categories" / SLUG / "data" / f"{SLUG}_clean.json") in out
+    assert "semantics_csv" in out
+    assert "seo-clean" not in out
+
+
+@both_langs
+def test_large_raw_list_points_to_the_grouping_step(root, capsys, lang):
+    keywords = [{"keyword": f"{WORDS[lang][0]} {n}", "volume": 1} for n in range(16)]
+    write(root, lang, {"keywords": keywords}, name=f"{SLUG}.json")
+
+    out = brief(capsys, lang)
+
+    assert f"{SLUG}_clean.json (AGENTS.md, шаг 2)" in out
+    assert f"clean {SLUG}" not in out
+
+
+def test_batch_without_a_text_points_to_the_prompt(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(generate, "CATEGORIES_DIR", tmp_path)
+    monkeypatch.setattr(generate, "save_batch_log", lambda log: None)
+    monkeypatch.setattr(generate, "run_analyze", lambda slug: (True, {}))
+
+    assert generate.process_category(SLUG, {"categories": {}}) == "PENDING"
+
+    out = capsys.readouterr().out
+    assert f"{SLUG}_ru.md by prompts/produce.md" in out
+    assert "контент для" not in out
+
+
+def test_fix_prompt_names_no_chat_command(monkeypatch, tmp_path, capsys):
+    text = tmp_path / SLUG / "content" / f"{SLUG}_ru.md"
+    text.parent.mkdir(parents=True)
+    text.write_text("# H1\n", encoding="utf-8")
+    monkeypatch.setattr(generate, "CATEGORIES_DIR", tmp_path)
+    monkeypatch.setattr(generate, "extract_issues_from_validation", lambda v: ["h1_missing"])
+
+    generate.write_fix_prompt(SLUG, {})
+
+    out = capsys.readouterr().out
+    assert f"{SLUG}_fix_prompt.md" in out
+    assert "исправь" not in out
