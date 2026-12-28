@@ -101,9 +101,8 @@ groups, entities, micro-intents і product insights використовувал
 про продукт, структура конкурентів, intent користувача, content gaps, обов'язкові
 блоки, ідеї для FAQ і ризики, які треба врахувати під час написання SEO-тексту.
 
-Public package зберігає цей stage як prompt/checklist/reference material і pipeline
-artifact, який перевіряється task generation. Зовнішні research runners і generated
-research outputs навмисно винесені за межі репозиторію.
+Public package зберігає цей stage як prompt і reference material. Зовнішні research
+runners і generated research outputs навмисно винесені за межі репозиторію.
 
 ### 4. Написання SEO-тексту
 
@@ -175,7 +174,7 @@ density і coverage ключів (validate.content) лишають слова з
 | Content validation | Перевіряє H1, intro, headings, keyword coverage, meta sync і мовні правила. |
 | Density and spam | Рахує ключі за n-грамами лем (exact) і окремими лемами (partial), плюс stem-групи та category substrings, проти warning/spam thresholds. |
 | Water and nausea | Рахує воду (частка стоп-слів, калібрована), класичну нудоту (√ частоти топ-леми), академічну нудоту (частка топ-леми серед повторюваних значущих лем) і повтор лем. |
-| Generation | Генерує meta artifacts, SQL exports, semantic review files, catalog JSON і checklists. |
+| Generation | Генерує meta artifacts, SQL exports і semantic review files. |
 | Sync | Переносить master CSV у `_clean.json`, оновлює volumes, merge master keyword data (один рядок на категорію, тип і фразу; перемагає більший volume). |
 
 ---
@@ -187,11 +186,10 @@ src/llm_keywords_pipeline/
   analyze/      аналіз категорії та metadata для LLM briefs
   audit/        water, nausea, coverage, blacklist, H1 і quality audits
   core/         keyword matching, morphology, SEO rules, text utilities
-  generate/     meta, checklist, semantic review, catalog і export tools
+  generate/     meta, semantic review і SQL export tools
   validate/     content, meta, heading, density, language і data validators
   sync/         CSV/master-data synchronization у _clean.json
   compare/      keyword distribution і dataset comparison helpers
-  automation/   orchestrator prepare→produce→validate→deliver, batch runner, LLM client (бібліотека, без CLI)
 tests/          pytest suite і public fixtures
 prompts/        prepare/produce/deliver LLM workflow templates
 docs/           architecture, testing і public-version notes

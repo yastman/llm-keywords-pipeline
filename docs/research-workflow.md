@@ -21,7 +21,7 @@ The full workflow used these inputs:
 | SERP TOP-10 export | Search-result URL overlap and competitor URL signals for intent and cluster decisions. |
 | Category mapping data | Connects a category slug to the relevant product/catalog section. |
 
-In the public package, the runnable code keeps the keyword JSON, checklist, validation,
+In the public package, the runnable code keeps the keyword JSON, validation,
 and prompt-template pieces. Production exports and local orchestration files are omitted.
 
 ## Stage Output
@@ -66,11 +66,6 @@ content draft and meta generation
 coverage, density, water, nausea, structure, and meta validation
 ```
 
-The public code confirms this stage in the checklist generator:
-`src/llm_keywords_pipeline/generate/checklists.py` tracks `research/RESEARCH_DATA.md`,
-creates the Stage 03 Research checklist, and includes the research stage in pipeline
-status reporting.
-
 The content prompt in `prompts/produce.md` treats research as context for drafting:
 keywords are read first, web research is performed by the external workflow, and any
 category research folder is used for competitor and content-structure context.
@@ -79,5 +74,5 @@ category research folder is used for competitor and content-structure context.
 
 This repository does not currently ship a runnable external research runner or production
 `RESEARCH_PROMPT.md` / `RESEARCH_DATA.md` category outputs. It keeps the public contract,
-reference prompts, checklist stage, and validation code so the architecture remains
+reference prompts, and validation code so the architecture remains
 inspectable without exposing operational data.

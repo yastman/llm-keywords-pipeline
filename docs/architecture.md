@@ -32,13 +32,12 @@ regenerate affected artifacts
 | `core` | Shared config, text, keyword, coverage, and SEO helpers. | Stable foundation for other modules. |
 | `validate` | Deterministic checks for SEO/content quality. | Main quality-gate layer. |
 | `audit` | Higher-level quality and consistency audits. | Useful for demonstrating pipeline quality controls. |
-| `generate` | Artifact generation for meta, SQL, catalogs, semantic review, and checklists. | Some commands need project-specific input data; SQL needs `[opencart]` in `project.toml`. |
+| `generate` | Artifact generation for meta, SQL, and semantic review. | Some commands need project-specific input data; SQL needs `[opencart]` in `project.toml`. |
 | `extract` | Extracts category and keyword data from project files. | Input paths are project-dependent. |
 | `sync` | Synchronizes keyword and semantic data across files. | Public use requires compatible data layout. |
 | `analyze` | Category, synonym, duplicate, order, and meta analysis. | Mostly diagnostic tooling. |
 | `compare` | Compares clean/master keyword representations. | Data-layout dependent. |
 | `batch` | Batch helpers for multi-category workflows. | Orchestration layer, not a stable public CLI. |
-| `automation` | Prepare→produce→validate→deliver orchestrator, batch runner with checkpoints, provider-agnostic LLM client, validation report schema. | Library only, no CLI. |
 
 ## Supported Public Surface
 
