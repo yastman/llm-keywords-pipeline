@@ -13,7 +13,7 @@ SEO 2025 v7.3 (Shop Mode - Buying Guides)
 Пороги берутся из QUALITY_THRESHOLDS (core/config.py).
 
 Usage:
-    uv run python -m llm_keywords_pipeline.audit.water <file.md> [target_min] [target_max]
+    uv run llm-keywords-audit-water <file.md> [target_min] [target_max]
 
 Exit code: 0 = PASS или WARNING; 1 = BLOCKER, файл не найден или пустые метрики.
 """
@@ -366,7 +366,7 @@ def main(argv: list[str] | None = None) -> int:
     import argparse
 
     parser = argparse.ArgumentParser(
-        prog="python -m llm_keywords_pipeline.audit.water",
+        prog="uv run llm-keywords-audit-water",
         description="Аудит водности и тошноты текста.",
     )
     parser.add_argument("file_path", help="Путь к .md файлу")

@@ -74,6 +74,7 @@ git config core.hooksPath hooks
 ```
 
 - `hooks/pre-commit` runs the staged-file checks of `.pre-commit-config.yaml`: ruff check with fixes, ruff format and file hygiene.
+- To run the same checks on the staged files without a commit: `uv run --frozen pre-commit run`. A bare `ruff check --fix` or `ruff format` also rewrites unstaged work.
 - `hooks/pre-push` runs `uv run --frozen poe check` on the working tree, not on the pushed commit: commit or remove local changes first.
 - A checkout of a commit without `hooks/` runs no hooks, and git gives no warning.
 - `uv build` is not part of any hook; run it by hand when packaging changes.

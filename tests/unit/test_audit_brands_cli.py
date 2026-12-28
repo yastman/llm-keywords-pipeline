@@ -8,7 +8,7 @@ from llm_keywords_pipeline.audit.ner_brands import main
 def test_help_prints_usage_and_exits_0(capsys):
     assert main(["--help"]) == 0
     out = capsys.readouterr().out
-    assert "Usage" in out
+    assert "uv run llm-keywords-audit-brands <file.md>" in out
     assert "Файл не найден" not in out
 
 

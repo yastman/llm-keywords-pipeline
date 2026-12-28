@@ -8,7 +8,7 @@ SEO Structure Check — проверка структурных SEO-требов
 3. Main keyword frequency (3-7 раз по тексту, spam >10)
 
 Usage:
-    uv run python -m llm_keywords_pipeline.validate.seo <file.md> "<main_keyword>"
+    uv run llm-keywords-check-seo <file.md> "<main_keyword>"
 
 Exit codes:
     0 - PASS
@@ -267,8 +267,8 @@ def main(argv: list[str] | None = None) -> int:
 
     help_requested = bool(argv) and argv[0] in ("-h", "--help")
     if help_requested or len(argv) < 2:
-        print('Usage: llm-keywords-check-seo <file.md> "<main_keyword>"')
-        print('Example: llm-keywords-check-seo content.md "активная пена"')
+        print('Usage: uv run llm-keywords-check-seo <file.md> "<main_keyword>"')
+        print('Example: uv run llm-keywords-check-seo content.md "активная пена"')
         return 0 if help_requested else 2
 
     file_path = argv[0]

@@ -148,7 +148,10 @@ def save_master_csv(rows: list[dict], output_path: Path):
 def main():
     import argparse
 
-    parser = argparse.ArgumentParser(description="Create/update master CSV")
+    parser = argparse.ArgumentParser(
+        prog="uv run python -m llm_keywords_pipeline.sync.merge_master",
+        description="Create/update master CSV",
+    )
     parser.add_argument("--excel", nargs="*", type=Path, help="Excel files with frequency")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="Output CSV path")
     parser.add_argument("--categories", type=Path, default=CATEGORIES_DIR, help="Categories dir")

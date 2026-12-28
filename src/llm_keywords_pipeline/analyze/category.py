@@ -583,7 +583,7 @@ def list_all_categories(lang: str = "ru"):
 
 def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(
-        prog="python -m llm_keywords_pipeline.analyze.category",
+        prog="uv run python -m llm_keywords_pipeline.analyze.category",
         description="Category analysis for LLM content generation.",
     )
     parser.add_argument("slug", nargs="?", help="category slug")

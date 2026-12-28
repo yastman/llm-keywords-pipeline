@@ -11,10 +11,10 @@ check_keyword_density.py — Keyword Density & Spam Checker
 - Stem-based анализ (аккумулятор* = аккумулятор, аккумуляторная, аккумуляторный, ...)
 
 Usage:
-    uv run python -m llm_keywords_pipeline.validate.density <file.md>
-    uv run python -m llm_keywords_pipeline.validate.density <file.md> --with-keywords <slug>
-    uv run python -m llm_keywords_pipeline.validate.density <file.md> --top 20
-    uv run python -m llm_keywords_pipeline.validate.density <file.md> --json
+    uv run llm-keywords-density <file.md>
+    uv run llm-keywords-density <file.md> --with-keywords <slug>
+    uv run llm-keywords-density <file.md> --top 20
+    uv run llm-keywords-density <file.md> --json
 
 Exit codes:
     0 = OK (no spam detected)
@@ -457,7 +457,8 @@ def format_report(analysis: dict[str, Any], keywords_check: list[dict] | None = 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Check keyword density and spam in markdown content"
+        prog="uv run llm-keywords-density",
+        description="Check keyword density and spam in markdown content",
     )
     parser.add_argument("file", help="Path to markdown file")
     parser.add_argument(

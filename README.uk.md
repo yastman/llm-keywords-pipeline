@@ -39,7 +39,7 @@ SEO-спеціаліст часто починає з брудного експ�
 - завантажити або імпортувати список ключів;
 - згрупувати ключі у зрозумілі SEO-кластери;
 - відокремити primary, secondary, supporting і commercial keywords;
-- використати TOP-10 SERP overlap і competitor research, якщо такий файл підготовлений;
+- використати competitor research, якщо він підготовлений;
 - написати або згенерувати текст за кластеризованим brief;
 - перевірити готовий текст на покриття ключів;
 - знайти переспам, зайву воду та нудоту до публікації.
@@ -63,9 +63,9 @@ Workflow починається з експорту ключів: CSV або с�
 - кластеризований clean JSON, наприклад `categories/{slug}/data/{slug}_clean.json`;
 - синхронізація master CSV у `_clean.json`.
 
-D+E fallback pattern спочатку бере `_clean.json`, потім raw parsed JSON, потім CSV
-fallback. На практиці `_clean.json` стає головним робочим артефактом для наступних
-етапів.
+D+E fallback pattern спочатку бере `_clean.json`, потім raw parsed JSON, потім
+(лише RU) structure CSV з `[paths] semantics_csv` у `project.toml`. На практиці
+`_clean.json` стає головним робочим артефактом для наступних етапів.
 
 ### 2. Кластеризація ключів
 
@@ -78,15 +78,12 @@ fallback. На практиці `_clean.json` стає головним робо
 | `supporting` | Long-tail і контекстні фрази для семантичної глибини. |
 | `commercial` | "Купити", "ціна", "замовити" та схожі комерційні модифікатори, часто для meta або commercial signals. |
 
+Групи призначає LLM-агент; синхронізація CSV лише кладе новий ключ у `supporting`.
+
 Утиліти synonym cleanup нормалізують близькі варіанти, обирають сильніший ключ за
 частотністю та якістю фрази, а слабкі дублікати прибирають.
 
 ### 3. Підготовка research для категорії
-
-В оригінальному workflow також підтримується окремий файл SERP TOP-10: ключі можна
-перевіряти за перетином URL у видачі Google. Якщо два запити мають достатньо спільних
-URL у TOP-10, вони можуть потрапити в один кластер або synonym group; якщо видача
-помітно відрізняється, ключ вважається окремим пошуковим intent.
 
 У повному workflow після кластеризації primary keyword, semantic
 groups, entities, micro-intents і product insights використовувалися для генерації
@@ -105,7 +102,7 @@ runners і generated research outputs навмисно винесені за м�
 
 Папка `prompts/` описує prepare/produce/deliver flow для LLM-assisted writing:
 прочитати кластеризовані ключі, визначити primary keyword, врахувати entity dictionary,
-content rules і optional research, потім підготувати або перевірити текст.
+content rules і web research, потім підготувати або перевірити текст.
 
 ### 5. Перевірка готового тексту
 
@@ -121,13 +118,14 @@ content rules і optional research, потім підготувати або п�
 | `uv run llm-keywords-audit-brands <file.md>` | Blacklist брендів, згадки міст, NER-сутності, AI fluff. Strict-фрази дають FAIL; будь-яке влучання бренду, міста, AI fluff або strict-фрази дає exit 1; NER-сутності лише інформативні (без exit 1). Списки strict і AI fluff — за мовою файлу (зі шляху). | За шляхом, як check-seo. |
 | `uv run llm-keywords-audit-water <file.md>` | Вода, класична та академічна нудота. | `--lang ru\|uk`, за замовчуванням ru. |
 | `uv run python -m llm_keywords_pipeline.validate.content <file.md> "<primary_keyword>" --with-analysis <slug>` | Структура H1/H2, primary keyword в H1 та intro, core і commercial coverage (ключі з `--with-analysis`; без нього coverage проходить на нулі ключів), вода/нудота, blacklist, довжина, content standards, markdown lint, FAQ. | `--lang ru\|uk`, за замовчуванням ru; blacklist перевіряється тією ж мовою. |
+| `uv run python -m llm_keywords_pipeline.validate.meta <meta.json> --keywords <_clean.json>` | Довжина title і description, primary keyword (з `--keywords`; без нього перевірка пропускається), `[meta] required_phrases` (FAIL) і `recommended_phrases` (WARNING) з `project.toml`. | `--lang ru\|uk`, інакше ключ `"language"` у meta, інакше шлях, інакше ru. |
 
 Morphology-aware для української та російської (леми pymorphy3): matching ключів у
 check-seo, підрахунок ключів у density (ключі рахуються за n-грамами лем) і core coverage
 у validate.content. Не morphology-aware: commercial coverage (exact match), category
-substrings у density (російські підрядки, лише ru) і stem-групи density для ru (Snowball;
-для uk групування за лемою). Вода й нудота беруть леми natasha для ru і pymorphy3 для uk;
-метрики визначені в розділі [Можливості](#можливості).
+substrings у density (ru і uk: `[density.category_substrings.<lang>]` у `project.toml`,
+вибір за `--lang`) і stem-групи density для ru (Snowball; для uk групування за лемою).
+Вода й нудота беруть леми natasha для ru і pymorphy3 для uk; метрики визначені в розділі [Можливості](#можливості).
 
 Markdown lint працює через pymarkdownlnt і повертає `SKIPPED`, якщо пакет не
 встановлено. Жоден валідатор не перевіряє граматику й орфографію: це крок LLM-вичитки
@@ -163,9 +161,8 @@ density і coverage ключів (validate.content) лишають слова з
 
 | Блок | Що робить |
 | --- | --- |
-| Keyword JSON adaptation | Перетворює CSV/master/raw keyword data на category JSON і `_clean.json`, з якими працює весь pipeline. |
-| Keyword clustering | Будує clean keyword groups із raw/CSV/category data і розділяє intent roles. |
-| SERP TOP-10 overlap | Використовує перетин URL у пошуковій видачі, щоб зрозуміти: ключі в один кластер чи це різні intents. |
+| Keyword JSON adaptation | Перетворює master CSV на `_clean.json`, з якими працює весь pipeline; читає raw category JSON, створений поза пакетом. |
+| Keyword clustering | Зберігає в `_clean.json` групи, призначені LLM-агентом, і розділяє core та commercial intent. |
 | Synonym cleanup | Знаходить near-duplicates і нормалізує конкуруючі варіанти ключів. |
 | Research prompt workflow | Перетворює clustered keywords/entities/product insights на research prompt contract; public docs зберігають workflow `RESEARCH_PROMPT.md` → `RESEARCH_DATA.md` → brief. |
 | Content validation | Перевіряє H1, intro, headings, keyword coverage і мовні правила. |
@@ -182,13 +179,19 @@ density і coverage ключів (validate.content) лишають слова з
 src/llm_keywords_pipeline/
   analyze/      аналіз категорії для LLM briefs, дублікати ключів
   audit/        water, nausea і blacklist audits
+  batch/        пакетний аналіз і перевірка RU-категорій
   core/         keyword matching, morphology, SEO rules, text utilities
+  extract/      експорт UK-текстів категорій у CSV
   generate/     meta і SQL export tools
   validate/     content, meta, heading, density і structure validators
   sync/         CSV/master-data synchronization у _clean.json
 tests/          pytest suite і public fixtures
-prompts/        prepare/produce/deliver LLM workflow templates
-docs/           architecture, testing і public-version notes
+prompts/        intake/prepare/produce/deliver LLM workflow templates
+docs/           architecture, testing, research-workflow і public-version notes
+hooks/          git hooks: pre-commit і pre-push
+scripts/        завантаження SQL у базу даних
+archive/        старі разові скрипти, лише для довідки
+.github/        конфіг Dependabot
 ```
 
 ---
@@ -216,8 +219,8 @@ uv run poe check
 Remote CI немає: ці hooks єдиний gate.
 
 `uv sync` ставить default groups `nlp`, `dev` і `test`. Група `nlp`: pymorphy3 з
-російським і українським словниками, natasha, snowballstemmer і pymarkdownlnt. Якщо
-словника pymorphy3 для мови немає, лематизація один раз видає `RuntimeWarning` і
+російським і українським словниками, natasha, pymorphy2-dicts-ru, snowballstemmer і
+pymarkdownlnt. Якщо словника pymorphy3 для мови немає, лематизація один раз видає `RuntimeWarning` і
 відкочується на російський stemming, тож українські леми будуть неправильними.
 
 Запуск public fixture через packaged CLI:
@@ -260,7 +263,7 @@ deployment recipe.
 ## Публічна межа
 
 Репозиторій зберігає інженерну структуру, тести, fixtures і prompt workflow.
-Production datasets, generated reports, SERP TOP-10 exports і external LLM orchestration
+Production datasets, generated reports і external LLM orchestration
 навмисно виключені; data-layout dependent modules залишені як reference implementations
 для сумісних SEO-проєктів.
 

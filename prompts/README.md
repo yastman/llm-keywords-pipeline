@@ -17,7 +17,7 @@ are not required for running the public test suite.
 | **[intake.md](intake.md)**     | INTAKE    | Client brief: brief.md + project.toml |
 | **[prepare.md](prepare.md)**   | PREPARE   | Category init: folders, keywords     |
 | **[produce.md](produce.md)**   | PRODUCE   | Category/home text (RU) + meta       |
-| **[deliver.md](deliver.md)**   | DELIVER   | Validation + packaging               |
+| **[deliver.md](deliver.md)**   | DELIVER   | Validation + hand-over               |
 
 ## Workflow
 
@@ -26,19 +26,18 @@ Orchestrator
     ├──→ INTAKE   → brief.md + project.toml
     ├──→ PREPARE  → Folders + JSON
     ├──→ PRODUCE  → Content + Meta
-    └──→ DELIVER  → Validation + Deliverables
+    └──→ DELIVER  → Validation + hand-over
 ```
 
 ## Parameters
 
-Each template accepts slug, category name, and tier as input placeholders, for example
-`{slug}` and `{tier}`. Replace them with actual values before using the template in an
-LLM-assisted workflow.
+Replace the `{...}` placeholders with actual values before using a template:
+
+- `intake.md`: none.
+- `prepare.md`: `{slug}`, `{name}`.
+- `produce.md`, `deliver.md`: `{slug}`, `{main_keyword}`.
 
 ## Limitations
 
-- The templates reference pipeline modules (e.g. `validate.content`) that live in
-  `src/llm_keywords_pipeline/`. In the current package layout, these are importable
-  Python modules, not standalone command files.
-- Some template references to `CONTENT_GUIDE.md` and spec versions are historical
-  and have no corresponding files in this repository. Adapt as needed.
+- A template names a pipeline module by its short name (e.g. `validate.content`); run it as
+  `uv run python -m llm_keywords_pipeline.validate.content`.

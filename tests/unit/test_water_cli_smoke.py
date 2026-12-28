@@ -9,4 +9,4 @@ def test_help_prints_usage_and_exits_0(capsys):
     with pytest.raises(SystemExit) as exc_info:
         main(["--help"])
     assert exc_info.value.code == 0
-    assert "usage:" in capsys.readouterr().out
+    assert "usage: uv run llm-keywords-audit-water" in capsys.readouterr().out
