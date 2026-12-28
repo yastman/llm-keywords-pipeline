@@ -35,7 +35,6 @@
 type_skip_brands = ["menzerna", "koch", "rupes", "sonax", "gyeon", "shiny", "carpro"]
 
 [synonyms]
-commercial_markers = ["киев", "украина"]
 strip_terms = ["авто", "автомобиля", "машины", "машина", "автомобиль", "в авто", "для авто"]
 stems = { "полиров" = "полир", "полирал" = "полир", "очистит" = "очист", "кузов" = "кузов" }
 

@@ -76,8 +76,8 @@ Keywords are grouped into practical SEO roles:
 | `supporting` | Long-tail and contextual phrases for semantic depth. |
 | `commercial` | Buy/price/order modifiers, often used for meta or commercial signals. |
 
-Duplicate and synonym cleanup tools normalize close variants, choose stronger winners by
-volume and phrase quality, and remove weaker duplicates.
+Duplicate and synonym cleanup tools normalize close variants, keep the `primary` keyword
+or else the one with the highest volume, and remove the other duplicates.
 
 ### 3. Generate category research
 

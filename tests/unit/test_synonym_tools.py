@@ -1,6 +1,11 @@
 import json
+import os
+import subprocess
+import sys
 
-from llm_keywords_pipeline.core.synonyms import analyze_category, is_commercial, normalize_keyword
+import pytest
+
+from llm_keywords_pipeline.core.synonyms import analyze_category, apply_cleanup, normalize_keyword
 
 
 class TestNormalizeKeyword:
@@ -32,18 +37,6 @@ class TestNormalizeKeyword:
         kw = "шампунь для бесконтактной мойки"
         expected = "бесконтактной мойки шампунь"
         assert normalize_keyword(kw) == expected
-
-
-class TestIsCommercial:
-    def test_commercial_markers(self):
-        assert is_commercial("купить автошампунь")
-        assert is_commercial("цена полироли")
-        assert is_commercial("отзывы о воске")
-        assert is_commercial("заказать химию")
-
-    def test_informational(self):
-        assert not is_commercial("как выбрать шампунь")
-        assert not is_commercial("лучший очиститель")  # "лучший" is not in commercial markers list
 
 
 class TestAnalyzeCategory:
@@ -79,6 +72,132 @@ class TestAnalyzeCategory:
         assert change["winner"]["keyword"] == "шампунь для ручной мойки"  # Higher volume
         assert len(change["losers"]) == 1
         assert change["losers"][0]["keyword"] == "шампунь ручной мойки"
+
+
+def _category(root, keywords):
+    path = root / "categories" / "cat" / "data" / "cat_clean.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"keywords": keywords}, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def _keywords_after_cleanup(path):
+    apply_cleanup(path.parent.parent)
+    return json.loads(path.read_text(encoding="utf-8"))["keywords"]
+
+
+class TestApplyCleanup:
+    @pytest.mark.parametrize("duplicate", ["конфеты оптом", "оптом конфеты"])
+    def test_primary_keyword_beats_higher_volume(self, tmp_path, duplicate):
+        main = {"keyword": "конфеты оптом", "volume": 900}
+        other = {"keyword": "вафли", "volume": 10}
+        path = _category(
+            tmp_path,
+            {"primary": [main], "supporting": [{"keyword": duplicate, "volume": 3000}, other]},
+        )
+
+        assert _keywords_after_cleanup(path) == {"primary": [main], "supporting": [other]}
+
+    def test_main_keyword_beats_higher_volume_in_primary(self, tmp_path):
+        main = {"keyword": "конфеты оптом", "volume": 900}
+        path = _category(
+            tmp_path, {"primary": [main, {"keyword": "оптом конфеты", "volume": 3000}]}
+        )
+
+        assert _keywords_after_cleanup(path) == {"primary": [main]}
+
+    def test_highest_volume_wins_outside_primary(self, tmp_path):
+        winner = {"keyword": "оптом конфеты", "volume": 3000}
+        other = {"keyword": "вафли", "volume": 10}
+        path = _category(
+            tmp_path,
+            {
+                "secondary": [{"keyword": "конфеты оптом", "volume": 900}],
+                "supporting": [other, winner],
+            },
+        )
+
+        assert _keywords_after_cleanup(path) == {"secondary": [], "supporting": [other, winner]}
+
+    def test_other_groups_survive_in_place(self, tmp_path):
+        main = {"keyword": "конфеты оптом", "volume": 900}
+        extra = [{"keyword": "оптом конфеты", "volume": 5}, {"keyword": "пряники", "volume": 7}]
+        path = _category(
+            tmp_path,
+            {
+                "synonyms_base": extra,
+                "primary": [main],
+                "supporting": [{"keyword": "оптом конфеты", "volume": 5}],
+            },
+        )
+
+        keywords = _keywords_after_cleanup(path)
+
+        assert keywords == {"synonyms_base": extra, "primary": [main], "supporting": []}
+        assert list(keywords) == ["synonyms_base", "primary", "supporting"]
+
+    def test_prints_each_removed_keyword(self, tmp_path, capsys):
+        path = _category(
+            tmp_path,
+            {
+                "primary": [{"keyword": "конфеты оптом", "volume": 900}],
+                "secondary": [{"keyword": "оптом конфеты", "volume": 3000}],
+                "supporting": [{"keyword": "конфеты оптом", "volume": 900}],
+            },
+        )
+
+        apply_cleanup(path.parent.parent)
+
+        out = capsys.readouterr().out
+        assert "cat: removed 'оптом конфеты' (secondary), kept 'конфеты оптом' (primary)" in out
+        assert "cat: removed 'конфеты оптом' (supporting), kept 'конфеты оптом' (primary)" in out
+
+    def test_unsaved_file_prints_no_removal(self, tmp_path, capsys):
+        path = _category(
+            tmp_path,
+            {
+                "primary": [{"keyword": "конфеты оптом", "volume": 900}],
+                "supporting": [
+                    {"keyword": "оптом конфеты", "volume": 3000},
+                    {"keyword": "вафли", "volume": None},
+                ],
+            },
+        )
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["stats"] = {"total_volume": 3900}
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        before = path.read_bytes()
+
+        with pytest.raises(TypeError):
+            apply_cleanup(path.parent.parent)
+
+        assert path.read_bytes() == before
+        assert "removed" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("command", ["report", "analyze"])
+@pytest.mark.parametrize("with_category", [True, False])
+def test_report_on_new_data_root(tmp_path, command, with_category):
+    if with_category:
+        _category(
+            tmp_path,
+            {
+                "primary": [{"keyword": "конфеты оптом", "volume": 900}],
+                "supporting": [{"keyword": "оптом конфеты", "volume": 3000}],
+            },
+        )
+
+    result = subprocess.run(
+        [sys.executable, "-m", "llm_keywords_pipeline.core.synonyms", command],
+        env={**os.environ, "LLM_KEYWORDS_PROJECT_ROOT": str(tmp_path), "PYTHONIOENCODING": "utf-8"},
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+
+    assert result.returncode == 0, result.stderr
+    report = (tmp_path / "data" / "tasks" / "synonym_cleanup_report.md").read_text(encoding="utf-8")
+    assert ("**Keep**: `конфеты оптом` (900)" in report) is with_category
 
 
 def test_report_file_lives_under_config_tasks_dir():
