@@ -28,13 +28,13 @@ def test_missing_file_is_empty_config(tmp_path):
 
 def test_partial_file_fills_only_given_keys(tmp_path):
     (tmp_path / "project.toml").write_text(
-        '[project]\nbrand = "Genesis"\n\n[paths]\nsemantics_csv = "data/s.csv"\n',
+        '[project]\nbrand = "SweetCo"\n\n[paths]\nsemantics_csv = "data/s.csv"\n',
         encoding="utf-8",
     )
 
     project = load_project(tmp_path)
 
-    assert project.brand == "Genesis"
+    assert project.brand == "SweetCo"
     assert project.semantics_csv == "data/s.csv"
     assert project.site == ""
     assert project.languages == ()

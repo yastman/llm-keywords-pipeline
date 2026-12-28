@@ -135,7 +135,7 @@ def build_description(lang: str, primary_kw: str, name: str, types: list[str]) -
         description = template.format(
             keyword=primary_kw, name=name, types=types_str, brand=project.brand
         ).strip()
-        # An empty placeholder: "Genesis. ." and "Genesis: ." -> "Genesis."
+        # An empty placeholder: "SweetCo. ." and "SweetCo: ." -> "SweetCo."
         description = re.sub(r"[\s.,:;—–-]*\s\.", ".", description)
     else:
         description = f"{primary_kw}. {types_str}." if types_str else f"{primary_kw}."

@@ -1,0 +1,61 @@
+# Shop settings, with an invented sweets shop as the example.
+# Copy the keys you need to project.toml in the data folder ($LLM_KEYWORDS_PROJECT_ROOT).
+# Every key is optional: without it the rule is off. A command that cannot run without a
+# key stops before it writes anything and names the key.
+# A full example of another niche: tests/fixtures/project_ultimate.toml
+
+[project]
+brand = "SweetBox"            # meta title suffix " | SweetBox"; unset = no suffix
+site = "shop.example"         # read into the config; no command uses it yet
+languages = ["uk", "ru"]      # read into the config; no command uses it yet
+
+[paths]
+# Structure CSV, relative to the data root. batch.generate needs it; analyze.category
+# and extract.export_uk_texts use it when set, else the category folders.
+semantics_csv = "data/structure.csv"
+
+[meta]
+required_phrases = { uk = ["\\bопт(ом)?\\b"], ru = [] }  # validate.meta: regexes, FAIL if missing
+recommended_phrases = { uk = ["роздріб"] }       # validate.meta: regexes, WARNING if missing
+# generate.all_meta description per language; placeholders {keyword} {name} {types} {brand}.
+# Nothing is added to a template: its own text must reach the minimum length and hold the
+# phrases above. {types} is empty when the _clean.json lists no entities.
+description_template = { uk = "{keyword} оптом і вроздріб від {brand}. Ціни, фасування та наявність кожної позиції дивіться на сторінках товарів у каталозі." }
+type_skip_brands = ["haribo"]  # generate.all_meta: entities with one are not product types
+
+[slugs.ru]                    # category name -> slug; a name not listed = slugify(name)
+"Шоколадные конфеты" = "shokoladnye-konfety"
+[slugs.uk]
+"Шоколадні цукерки" = "shokoladnye-konfety"
+
+[markers]
+commercial = { uk = ["оптом"], ru = ["оптом"] }  # analyze.category: split only keywords without a group
+
+[synonyms]
+strip_terms = ["солодощі"]     # core.synonyms: dropped from a keyword before comparing
+stems = { "шоколадн" = "шоколад" }  # core.synonyms: word prefix -> stem
+map = { "цукерки" = "конфеты" }    # analyze.duplicates: substring -> replacement
+
+[blacklist]
+brands = ["chupa chups"]      # audit.ner_brands: competitor brands reported in the text
+cities = true                 # audit.ner_brands city check; false = off
+phrases_allow = ["широкий асортимент"]  # strict phrases not checked
+
+[density.category_substrings.ru]  # validate.density (ru): substrings per slug
+shokoladnye-konfety = { primary = ["конфет", "шоколад"], anti = ["печень"] }
+
+[structure.l2_forbidden]      # validate.structural: slug -> regexes its RU/UK text and keywords must not match
+konditerskie-izdeliya = ["шоколадн.*конфет"]
+
+[content_standards]           # validate.content quality mode; each false when not set
+safety_block = false
+howto_steps = true
+evergreen_math = false
+warnings = false
+
+[niche]
+tone = "эксперт по оптовым поставкам сладостей"  # analyze.category: brief editorial tone
+
+[opencart]                    # generate.sql; no default
+table_prefix = "oc_"          # table <prefix>category_description
+language_ids = { ru = 3, uk = 1 }  # language_id of each language in the shop database

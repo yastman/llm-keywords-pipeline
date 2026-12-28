@@ -3,8 +3,7 @@
 Client-specific rules live in this file, not in code. No file means an empty
 config: no client rule applies; generic defaults stay in code.
 
-Every key, the module that reads it and a commented example: AGENTS.md, section
-"New client".
+Every key, the module that reads it and an example: project.toml.example.
 """
 
 import re

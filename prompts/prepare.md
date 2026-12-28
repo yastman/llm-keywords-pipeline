@@ -1,101 +1,59 @@
-# PREPARE Prompt — Category Initialization
+# PREPARE: keywords of one category
 
-> Public reference template. This file documents the category-initialization stage of an
-> external LLM workflow. It is not directly executable from a fresh clone because it
-> requires project category data and an LLM orchestrator.
+**Input:** `brief.md`, the owner's keyword export, `{slug}` and the category name.
+**Output:** `{dir}/data/{slug}_clean.json` with the keywords in four groups.
 
-**Purpose:** create the folder/data scaffold for one SEO category.
-**Inputs:** `slug` and category `name`.
-**Outputs:** category folders and keyword JSON.
-**Required infrastructure:** compatible project data layout and external orchestration.
+Drop a keyword only by a rule of `brief.md`, and record it: `prompts/intake.md`, section
+Excluding keywords.
 
-**Этап:** 1/3 (PREPARE)
-**Задача:** Подготовить структуру и данные для категории
+## 1. Get the keywords into the file
 
----
-
-## Input Parameters
-
-- `slug`: {slug}
-- `name`: {name}
-
----
-
-## Steps
-
-### Step 1: Init Folders
-
-Создать структуру категории:
-
-```text
-$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/
-├── content/
-├── meta/
-└── data/
-```
-
-### Step 2: Keywords JSON
-
-Ключи категории попадают в `{slug}_clean.json` из master CSV
-(`$LLM_KEYWORDS_PROJECT_ROOT/data/ru_semantics_master.csv`; колонки и правила: `AGENTS.md`,
-раздел Workflow). Сначала dry run, потом запись:
+**Russian:** from the master CSV (`AGENTS.md`, Workflow, step 1). Dry run first, then write:
 
 ```bash
 uv run python -m llm_keywords_pipeline.sync.semantics --categories {slug}
 uv run python -m llm_keywords_pipeline.sync.semantics --apply --categories {slug}
 ```
 
-**Output:** `$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/data/{slug}_clean.json`
+- The CSV decides which keywords a file holds: an entry the CSV lacks is dropped, a new one
+  lands in `supporting`.
+- A second spelling of a key the CSV still has stays in the file: only an edit of the JSON
+  removes it.
+- An empty `use_in` cell keeps the file's value; to remove `use_in`, edit the JSON.
+- A new file gets the slug as `name`: replace it with the category name.
+- A category with no CSV rows is only reported; name it in `--categories` to clear it, before
+  you run `sync.merge_master`.
 
-В новом файле sync ставит в `name` slug: заменить на `{name}`.
+**Ukrainian:** there is no CSV and no sync. Translate and adapt the Russian `_clean.json` into
+`{dir}/data/{slug}_clean.json`, same shape.
 
-### Step 3: Кластеризация
+## 2. Group them
 
-Sync кладёт новые ключи в `supporting`. Разложить их вручную по группам `primary`,
-`secondary`, `supporting`, `commercial`; первый ключ `primary` — главный.
+Move each keyword into one group:
 
-Ключ убирается только по правилу из `brief.md` (`prompts/intake.md`): каждый убранный ключ
-записывается в `excluded` файла `_clean.json` с причиной, которая ссылается на бриф.
-Дубли и сливаемые в кластер ключи сюда не относятся.
+| Group | What goes there |
+| --- | --- |
+| `primary` | the main terms; the first entry is the main keyword of the page |
+| `secondary` | related terms with the same intent |
+| `supporting` | long-tail and context phrases |
+| `commercial` | buy, price and order phrases, each with `"use_in": "meta_only"` |
 
-Без дублей density остаётся в коридоре 1.0-2.5% валидатора (ограничитель, не цель текста).
+Done when `primary` is not empty and `supporting` holds only what belongs there.
 
----
+## Other keyword commands
 
-## Output Report
+They work on the Russian files only and change them in place.
 
-Вернуть краткий отчёт:
-
-```
-✅ PREPARE завершён для {slug}
-
-Папка: $LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/
-Keywords JSON: $LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/data/{slug}_clean.json
-
-Keywords Stats:
-- Main keyword: "{main_keyword}" (volume: {volume})
-- Total keywords: {count}
-- Total volume: {total_volume}
-
-Следующий этап: PRODUCE
-```
-
----
-
-## Error Handling
-
-### Если CSV не найден
-
-```
-❌ ERROR: CSV file not found
-Path: $LLM_KEYWORDS_PROJECT_ROOT/data/ru_semantics_master.csv
-Action: Write the master CSV first (AGENTS.md, Workflow, step 1)
+```bash
+uv run python -m llm_keywords_pipeline.sync.merge_master [--excel "$LLM_KEYWORDS_PROJECT_ROOT/f.xlsx" ...]
+uv run python -m llm_keywords_pipeline.sync.update_volume
+uv run python -m llm_keywords_pipeline.core.synonyms report    # then: cleanup
 ```
 
----
-
-## Success Criteria
-
-- [ ] Папки созданы
-- [ ] `$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/data/{slug}_clean.json` создан
-- [ ] В `primary` есть главный ключ, остальные ключи разложены по группам
+- `sync.merge_master` rebuilds the master CSV from the `_clean.json` files. Sync pending CSV
+  edits first: rows not yet in a file are lost.
+- Rows that `--excel` adds get the category `uncategorized`, which `sync.semantics` skips: give
+  each row you keep a real category.
+- `sync.update_volume` writes the volumes of `key_all.csv` into the files. Run
+  `sync.merge_master` after it, or the next sync writes the old CSV volumes back.
+- `core.synonyms cleanup` removes duplicate spellings: read its report first.

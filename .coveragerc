@@ -2,11 +2,6 @@
 source = src/llm_keywords_pipeline
 branch = True
 data_file = artifacts/pytest/.coverage
-omit =
-    */tests/*
-    */venv/*
-    */__pycache__/*
-    */site-packages/*
 
 [report]
 precision = 2

@@ -69,7 +69,7 @@ Site: <url>. Collected: <date>.
 - Deferral for new clients? Asked 2026-11-17.
 ```
 
-`project.toml` keys the brief fills (shape and comments: `AGENTS.md`, section New client):
+`project.toml` keys the brief fills (shape and comments: `project.toml.example`):
 
 - `[project] brand`, `site`, `languages`
 - `[meta] required_phrases`, `recommended_phrases` from required phrases and the
@@ -84,8 +84,8 @@ Site: <url>. Collected: <date>.
 Each keyword dropped because of the brief goes out of
 `$LLM_KEYWORDS_PROJECT_ROOT/data/ru_semantics_master.csv` (a key left there
 comes back into `supporting` on the next sync) and into a top-level `excluded`
-list of the category's `_clean.json` with a reason that cites the brief (UK has no CSV:
-the UK file gets only the `excluded` entry):
+list of the category's `_clean.json` with a reason that cites the brief. UK has no CSV and
+no sync: also remove the keyword from the groups of the UK file by hand.
 
 ```json
 "excluded": [
@@ -94,6 +94,7 @@ the UK file gets only the `excluded` entry):
 ```
 
 Sync keeps top-level keys it does not own, and no command reads `excluded`, so the list
-stays as written. `sync.merge_master --excel "$LLM_KEYWORDS_PROJECT_ROOT/f.xlsx"` adds
+stays as written. Sync pending CSV edits before `sync.merge_master`: it overwrites the CSV.
+`sync.merge_master --excel "$LLM_KEYWORDS_PROJECT_ROOT/f.xlsx"` adds
 every Excel keyword missing from the `_clean.json` files back to the master CSV as an `uncategorized` row (sync skips such
 rows): delete the rows of excluded keys, so none is given a category again.

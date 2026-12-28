@@ -23,19 +23,15 @@ repos:
     rev: v5.0.0
     hooks:
       - id: check-json
-        exclude: ^(\.vscode/|\.claude/)
       - id: check-toml
       - id: check-yaml
       - id: check-merge-conflict
       - id: check-added-large-files
-        stages: [pre-commit]
       - id: detect-private-key
       - id: trailing-whitespace
         exclude: \.(csv|md)$
-        stages: [pre-commit]
       - id: end-of-file-fixer
         exclude: \.csv$
-        stages: [pre-commit]
 
 default_language_version:
   python: python3

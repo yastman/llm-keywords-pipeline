@@ -362,7 +362,7 @@ class TestMainLanguagePrecedence:
 GOOD = {
     "ru": {
         "h1": "Шоколадные конфеты",
-        "title": "Шоколадные конфеты — купить, цены | Genesis",
+        "title": "Шоколадные конфеты — купить, цены | SweetCo",
         "description": (
             "Шоколадные конфеты в коробках и на развес: молочные, тёмные и с начинкой. "
             "Состав, вес и фасовка указаны в карточке товара."
@@ -371,7 +371,7 @@ GOOD = {
     },
     "uk": {
         "h1": "Шоколадні цукерки",
-        "title": "Шоколадні цукерки — купити, ціни | Genesis",
+        "title": "Шоколадні цукерки — купити, ціни | SweetCo",
         "description": (
             "Шоколадні цукерки в коробках і на вагу: молочні, темні та з начинкою. "
             "Склад, вага й фасування вказані в картці товару."
@@ -539,7 +539,7 @@ class TestVerdicts:
     def test_title_length_counts_the_brand_suffix(self, lang):
         """30-60 chars with the suffix: 60 pass, 61 warn; the part before it is below 60."""
         head = GOOD[lang]["title"].split(" | ")[0].ljust(50, "а")
-        for brand, code in (("Genesis", 0), ("Genesis1", 1)):
+        for brand, code in (("SweetCo", 0), ("SweetCo1", 1)):
             title = f"{head} | {brand}"
             assert len(title) == 60 + code
             meta = Path(f"{brand}.json")
@@ -548,7 +548,7 @@ class TestVerdicts:
             assert self._run(str(meta), "--lang", lang)[0] == code
 
     def test_short_title_passes_with_its_suffix(self, lang):
-        title = f"{GOOD[lang]['h1']} | Genesis Trade"
+        title = f"{GOOD[lang]['h1']} | SweetCo Trade"
         assert len(title.split(" | ")[0]) < 30 <= len(title)
         meta, clean = self._write(lang, title=title)
 

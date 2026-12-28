@@ -1,7 +1,7 @@
 [project]
 name = "llm-keywords-pipeline"
 version = "0.1.0"
-description = "Python toolkit for automating SEO keyword, content, and metadata validation workflows."
+description = "Keywords in, SEO category texts and meta out, every text checked. RU and UK online shops."
 readme = "README.md"
 license = "MIT"
 authors = [
@@ -91,8 +91,8 @@ executor = { type = "simple" }
 
 [tool.poe.tasks]
 lock = "uv lock --check"
-lint = "ruff check src tests"
-fmt = "ruff format --check src tests"
+lint = "ruff check src tests scripts"
+fmt = "ruff format --check src tests scripts"
 typecheck = "ty check"
 test = "pytest -q -n auto --dist=worksteal --cov-fail-under=86"
 check = ["lock", "lint", "fmt", "typecheck", "test"]

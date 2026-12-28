@@ -1,43 +1,23 @@
-# Prompts — Workflow Templates
+# Prompts
 
-Prompt templates for the LLM-driven content workflow: a client intake, then 3 stages.
-Most templates are in Russian because the primary target content is in Russian.
+The four steps an agent follows for a shop, in this order. `AGENTS.md` holds the data
+layout and the full table of checks.
 
-**Note:** These prompts depend on external infrastructure (an LLM orchestrator, seed
-data sources, and a `categories/` data directory). They are preserved as public
-reference templates and are not directly runnable from a fresh clone.
+| File | Once per | Result |
+| --- | --- | --- |
+| [intake.md](intake.md) | shop | `brief.md` and `project.toml` |
+| [prepare.md](prepare.md) | category and language | `{slug}_clean.json` with grouped keywords |
+| [produce.md](produce.md) | category and language | text and meta |
+| [deliver.md](deliver.md) | category and language | checked files and a report |
 
-These files are included to show the staged content workflow behind the pipeline. They
-are not required for running the public test suite.
+## Placeholders
 
-## Structure
+Replace them before you use a prompt:
 
-| File                          | Stage     | Description                         |
-| ----------------------------- | --------- | ----------------------------------- |
-| **[intake.md](intake.md)**     | INTAKE    | Client brief: brief.md + project.toml |
-| **[prepare.md](prepare.md)**   | PREPARE   | Category init: folders, keywords     |
-| **[produce.md](produce.md)**   | PRODUCE   | Category/home text (RU) + meta       |
-| **[deliver.md](deliver.md)**   | DELIVER   | Validation + hand-over               |
+| Placeholder | Russian | Ukrainian |
+| --- | --- | --- |
+| `{lang}` | `ru` | `uk` |
+| `{dir}` | `$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}` | `$LLM_KEYWORDS_PROJECT_ROOT/uk/categories/{slug}` |
 
-## Workflow
-
-```
-Orchestrator
-    ├──→ INTAKE   → brief.md + project.toml
-    ├──→ PREPARE  → Folders + JSON
-    ├──→ PRODUCE  → Content + Meta
-    └──→ DELIVER  → Validation + hand-over
-```
-
-## Parameters
-
-Replace the `{...}` placeholders with actual values before using a template:
-
-- `intake.md`: none.
-- `prepare.md`: `{slug}`, `{name}`.
-- `produce.md`, `deliver.md`: `{slug}`, `{main_keyword}`.
-
-## Limitations
-
-- A template names a pipeline module by its short name (e.g. `validate.content`); run it as
-  `uv run python -m llm_keywords_pipeline.validate.content`.
+- `{slug}`: the category slug, the same in both languages; the home page uses `home`.
+- `{main_keyword}`: the first entry of `primary` in `{slug}_clean.json` of that language.

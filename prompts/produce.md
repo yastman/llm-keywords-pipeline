@@ -1,43 +1,32 @@
-# PRODUCE Prompt — SEO Content Reference
+# PRODUCE: text and meta of one page
 
-> Public reference template. This file documents the content-production stage of an
-> external LLM workflow. It is not directly executable from a fresh clone because it
-> requires category keyword JSON and an LLM orchestrator.
+**Input:** `{dir}/data/{slug}_clean.json`, `brief.md`, `{main_keyword}`.
+**Output:** `{dir}/content/{slug}_{lang}.md` and `{dir}/meta/{slug}_meta.json`, both in the
+language `{lang}`.
 
-**Purpose:** generate Russian SEO content and meta tags for one category or the home page.
-**Inputs:** category keyword JSON, `slug`, `main_keyword`, `brief.md`.
-**Outputs:** Markdown content and meta JSON.
-**Required infrastructure:** compatible category data layout, web research capability,
-and external orchestration.
+You are an experienced SEO copywriter for online shops. Write a text that does the jobs of
+section Why the text exists, for this page only.
 
-**Role:** You are an expert SEO copywriter and e-commerce content strategist.
-**Goal:** a text that does the jobs of section Why the text exists, for this page only.
-**Workflow:** research context -> draft -> deterministic validation.
+## 1. Context
 
----
+1. **Keywords and brief.** No `_clean.json` yet: do `prompts/prepare.md` first. Then
 
-## Workflow Reference
+   ```bash
+   uv run python -m llm_keywords_pipeline.analyze.category {slug} --lang {lang}
+   ```
 
-### Phase 1: Context & Research
+   prints the keyword groups and the coverage target.
+2. **Live web research**, required:
+   - buyers' real questions: search `{main_keyword}` with "отзывы" / "відгуки" or "форум";
+   - how the top 3 competitors build the page: `{main_keyword}` with "купить" / "купити";
+   - new products or packings of the current year.
 
-1. **Read Keywords:**
-    * Look for `$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/data/{slug}_clean.json`.
-    * If missing, run `prompts/prepare.md` first.
-    * Identify: `main_keyword` (the first entry of `primary`), the `secondary` and
-      `supporting` keys, `entity_dictionary` (technical terms) if present.
-2. **Live Web Research (MANDATORY):**
-    * **User Intent:** Search for "{main_keyword} отзывы" or "{main_keyword} форум" to
-      find real user problems/questions.
-    * **Competitors:** Search for "{main_keyword} купить" to analyze the structure of
-      TOP-3 competitors.
-    * **Freshness:** Check for new products or packing formats of the current year.
-    * *Action:* Use this data for the differences section and the FAQ.
+   Use it for the differences section and the FAQ.
 
-### Phase 2: Draft Content (Markdown)
+## 2. Text
 
-Create `$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md`. The site
-shows it under the product grid: the buyer sees the products first, and the text serves
-whoever scrolls past them.
+Create `{dir}/content/{slug}_{lang}.md`. The site shows it under the product grid: the buyer
+sees the products first, and the text serves whoever scrolls past them.
 
 **Why the text exists.** Each sentence does at least one of these jobs:
 
@@ -69,11 +58,16 @@ pages.
 6. **H2 FAQ:** 3-4 questions about the product (choice, storage, shelf life, packing).
    Delivery and payment questions belong to the terms pages.
 
-**Keywords:** `main_keyword` in H1, title and the first sentence, and its words in at
-least two H2 (`check-seo` warns otherwise); secondary keys where their meaning fits, in
-H2 and text. The `commercial` group (`use_in: meta_only`) goes into meta.
+**Keywords** (`check-seo` and `validate.content` check them):
 
-**Home page text:** the same file shape (H1, opening paragraph, H2), with these rules:
+- `main_keyword` in H1, title and the first 150 characters of the text: missing there is a FAIL;
+- its words in at least two H2 and the whole phrase 3-7 times in the text: otherwise a WARNING,
+  over 10 times a FAIL;
+- secondary and supporting keys where their meaning fits, up to the coverage target that
+  `analyze.category` prints;
+- the `commercial` group (`use_in: meta_only`) goes into meta.
+
+**Home page text** (slug `home`): the same file shape (H1, opening paragraph, H2), with these rules:
 
 - written for the store's main key cluster, the broadest keys of the whole catalog;
 - the opening says explicitly what the store sells and how (wholesale, retail: by
@@ -95,69 +89,34 @@ inside, never a reason to add words.
 
 **Style Rules:**
 
-* **No Fluff:** Ban phrases like "в современном мире", "ни для кого не секрет".
-* **Evergreen:** No specific prices (use "от 100 грн"), no dates.
+* **No Fluff:** Ban phrases like "в современном мире", "у сучасному світі".
+* **Evergreen:** No prices, no dates.
 * **Formatting:** Use bold for key terms, lists for readability.
 
-### Phase 3: Meta Tags (JSON)
+## 3. Meta
 
-Create `$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/meta/{slug}_meta.json` in the shape
-`validate.meta` reads:
+Create `{dir}/meta/{slug}_meta.json` in the shape `validate.meta` reads:
 
 ```json
 {"h1": "...", "meta": {"title": "...", "description": "..."}}
 ```
 
-* `h1`: Same as in Markdown.
-* `title`: 30-60 chars including the ` | {brand}` suffix (`[project] brand` of
-  `project.toml` in the data root; no brand, no suffix). Contains the main keyword, no colon.
-* `description`: 100-160 chars. Contains the main keyword; state only facts about
-  the store given in the inputs.
-* Client phrases: only those `[meta] required_phrases` of `project.toml` lists for the
-  language; none listed, none required.
+* `h1`: the same as in the Markdown.
+* `title`: 30-60 chars including the ` | {brand}` suffix (`[project] brand` of `project.toml`;
+  no brand, no suffix). Contains the main keyword. A colon is a FAIL; words such as «быстро»,
+  «швидко», «качественный», «якісний», «лучшие цены», «найкращі ціни» give a WARNING.
+* `description`: 100-160 chars. Contains the main keyword; states only facts of `brief.md`.
+* Client phrases of `project.toml` for the language: `[meta] required_phrases` (FAIL when
+  missing) and `recommended_phrases` (WARNING). None listed, none needed.
 
-Then validate it:
+## 4. Check and fix
 
-```bash
-uv run python -m llm_keywords_pipeline.validate.meta \
-  "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/meta/{slug}_meta.json" \
-  --keywords "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/data/{slug}_clean.json"
-```
+Run the six checks of `prompts/deliver.md`, fix the text and the meta, and run them again. The
+hand-over rules for a WARNING you keep are there too.
 
-### Phase 4: Self-Correction
+Before you hand the page to that step:
 
-**CRITICAL STEP:** Do not stop after writing.
-
-1. **Run Validation:**
-
-    ```bash
-    uv run python -m llm_keywords_pipeline.validate.content \
-      "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md" \
-      "{main_keyword}" --with-analysis {slug}
-    ```
-
-    Without `--with-analysis` coverage passes on zero keywords. The other validators run
-    in `prompts/deliver.md`.
-
-2. **Analyze Output:**
-    * If `overall: FAIL`: Fix the blockers (usually H1 or opening-paragraph keyword).
-    * If `overall: WARNING`: Check the issues.
-    * *Water/Nausea?* If slight deviation, ignore. If high, tighten the text.
-    * *Structure?* Fix missing sections.
-    * *Blacklist?* Remove spam phrases.
-3. **Re-run Validation:** Ensure status is PASS or acceptable WARNING.
-4. **Check Sync:** Ensure the Markdown H1 matches `h1` of the meta JSON.
-
----
-
-## Checklist for Final Output
-
-* [ ] File `$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md` created.
-* [ ] File `$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/meta/{slug}_meta.json` created.
-* [ ] H1 matches in both files.
-* [ ] `validate.content` and `validate.meta` pass, each run with its keyword source.
-* [ ] Text is helpful, structured, and free of "SEO spam".
-* [ ] Every structure item above is present, links included. Category: no terms line
-      and no terms-page link. Home: one line of links to the terms pages.
-* [ ] No placeholder or confirmation marker; each unconfirmed fact is an owner question
-      in `brief.md` and the hand-over.
+* [ ] H1 is the same in the Markdown and in the meta.
+* [ ] Every structure item above is present, links included.
+* [ ] Category: no terms line and no link to a terms page. Home: one line of links to them.
+* [ ] No placeholder or marker; each unconfirmed fact is an owner question in `brief.md`.

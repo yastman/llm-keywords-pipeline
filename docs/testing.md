@@ -23,12 +23,6 @@ To inspect collection:
 uv run pytest --collect-only -q
 ```
 
-Coverage:
-
-```bash
-uv run pytest --cov=src/llm_keywords_pipeline --cov-report=term-missing
-```
-
 ## Dependabot PRs
 
 No remote CI runs on a Dependabot PR, and its branch never passes the local hooks. Check it
@@ -53,6 +47,7 @@ uv run --frozen poe check
 | Integration | `tests/integration/` | File and pipeline interactions using fixtures or temporary paths. |
 | Smoke | `tests/smoke/` | Broad sanity checks for important modules. |
 | Fixtures | `tests/fixtures/` | Synthetic public data used by tests. |
+| Helpers | `tests/helpers/` | Builders of test files. |
 
 ## Category Fixtures
 
@@ -74,5 +69,3 @@ git config core.hooksPath hooks
 - `hooks/pre-push` runs `uv run --frozen poe check` on the working tree, not on the pushed commit: commit or remove local changes first.
 - A checkout of a commit without `hooks/` runs no hooks, and git gives no warning.
 - `uv build` is not part of any hook; run it by hand when packaging changes.
-
-If local commands change, update README (all three languages), this file and `tests/README.md` together.
