@@ -3,7 +3,10 @@
 
 import csv
 import json
+import sys
+from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 from llm_keywords_pipeline.core.clean_json import keyword_entries
 from llm_keywords_pipeline.core.config import PROJECT_ROOT
@@ -68,8 +71,28 @@ def collect_from_clean_json(clean_file: Path) -> list[dict]:
     return rows
 
 
-def load_excel_keywords(excel_path: Path) -> dict[str, int]:
-    """Загружает ключи из Excel файла. Возвращает {keyword: volume}."""
+def parse_volume(cell: Any) -> int | None:
+    """Volume of an Excel cell ("1 900" is 1900); None when it holds no number."""
+    try:
+        return int("".join(cell.split()) if isinstance(cell, str) else cell)
+    except (ValueError, TypeError):
+        return None
+
+
+def combine_volumes(pairs: Iterable[tuple[str, int | None]]) -> dict[str, int | None]:
+    """Combine by keyword_key: the first spelling stays, the last known volume wins."""
+    spellings: dict[str, str] = {}
+    volumes: dict[str, int] = {}
+    for kw, vol in pairs:
+        key = keyword_key(kw)
+        spellings.setdefault(key, kw)
+        if vol is not None:
+            volumes[key] = vol
+    return {kw: volumes.get(key) for key, kw in spellings.items()}
+
+
+def load_excel_keywords(excel_path: Path) -> dict[str, int | None]:
+    """Загружает ключи из Excel файла. Возвращает {keyword: volume}, None = объём не прочитан."""
     import pandas as pd
 
     df = pd.read_excel(excel_path)
@@ -81,30 +104,26 @@ def load_excel_keywords(excel_path: Path) -> dict[str, int]:
             kw_col = col
             break
 
-    # Find volume column
+    # Find volume column; the broad "Показов в месяц" only when no other one fits
     vol_col = None
-    for col in df.columns:
-        if "вхожд" in col.lower() or "volume" in col.lower() or "частот" in col.lower():
-            vol_col = col
-            break
+    for names in (("вхожд", "volume", "частот"), ("показов",)):
+        for col in df.columns:
+            if vol_col is None and any(name in col.lower() for name in names):
+                vol_col = col
 
     if not kw_col or not vol_col:
         raise ValueError(f"Cannot find keyword/volume columns in {excel_path}")
 
-    result = {}
+    pairs = []
     for _, row in df.iterrows():
         kw = str(row[kw_col]).strip()
-        try:
-            vol = int(row[vol_col])
-        except (ValueError, TypeError):
-            vol = 0
         if kw and kw != "nan":
-            result[kw] = vol
+            pairs.append((kw, parse_volume(row[vol_col])))
 
-    return result
+    return combine_volumes(pairs)
 
 
-def merge_keywords(existing: list[dict], excel_volumes: dict[str, int]) -> list[dict]:
+def merge_keywords(existing: list[dict], excel_volumes: dict[str, int | None]) -> list[dict]:
     """Объединяет ключи: обновляет volume, добавляет новые, дедуплицирует."""
     # Index existing by (category, type, keyword): the same phrase may live in
     # several categories or as both keyword and synonym
@@ -118,8 +137,9 @@ def merge_keywords(existing: list[dict], excel_volumes: dict[str, int]) -> list[
     for kw, vol in excel_volumes.items():
         kw_key = keyword_key(kw)
         matches = [r for (_, _, k), r in by_key.items() if k == kw_key]
-        for r in matches:
-            r["volume"] = vol
+        if vol is not None:
+            for r in matches:
+                r["volume"] = vol
         if not matches:
             # New keyword from Excel
             by_key[("uncategorized", "keyword", kw_key)] = {
@@ -131,6 +151,16 @@ def merge_keywords(existing: list[dict], excel_volumes: dict[str, int]) -> list[
             }
 
     return list(by_key.values())
+
+
+def count_dropped_rows(old_csv: Path, merged: list[dict]) -> int:
+    """How many rows of the current master CSV the merged rows do not carry over."""
+    if not old_csv.exists():
+        return 0
+    with open(old_csv, encoding="utf-8-sig", newline="") as f:
+        old = [(r["category"], r["type"], keyword_key(r["keyword"])) for r in csv.DictReader(f)]
+    new = {(r["category"], r["type"], keyword_key(r["keyword"])) for r in merged}
+    return len(old) - len(new.intersection(old))
 
 
 def save_master_csv(rows: list[dict], output_path: Path):
@@ -158,36 +188,42 @@ def main():
     clean_files = find_clean_json_files(args.categories)
     print(f"   Found {len(clean_files)} _clean.json files")
 
+    failed = []
     all_rows = []
     for f in clean_files:
         try:
             rows = collect_from_clean_json(f)
             all_rows.extend(rows)
         except Exception as e:
-            print(f"   Warning: Error in {f.name}: {e}")
+            failed.append(f"{f}: {e}")
 
     print(f"   Collected {len(all_rows)} keywords")
 
-    # Load Excel if provided. Sources combine by keyword_key: the last source's
-    # volume wins whatever its spelling; a new keyword keeps the first spelling seen.
-    excel_volumes: dict[str, int] = {}
-    spellings: dict[str, str] = {}
+    # Load Excel if provided
+    excel_pairs: list[tuple[str, int | None]] = []
     if args.excel:
         for excel_file in args.excel:
             print(f"\nLoading {excel_file.name}...")
             try:
                 vols = load_excel_keywords(excel_file)
-                for kw, vol in vols.items():
-                    key = keyword_key(kw)
-                    spellings.setdefault(key, kw)
-                    excel_volumes[key] = vol
+                if not vols:
+                    raise ValueError("no keywords in the file")
+                excel_pairs.extend(vols.items())
                 print(f"   Loaded {len(vols)} keywords")
+                unread = [kw for kw, vol in vols.items() if vol is None]
+                if unread:
+                    print(f"   Warning: no volume read for {len(unread)}: {', '.join(unread)}")
             except Exception as e:
-                print(f"   Warning: Error: {e}")
+                failed.append(f"{excel_file}: {e}")
+
+    if not all_rows:
+        failed.append(f"{args.categories}: no keywords in _clean.json files")
+    if failed:
+        sys.exit("\n".join(["Error: master CSV not written", *failed]))
 
     # Merge
     print("\nMerging...")
-    merged = merge_keywords(all_rows, {spellings[key]: vol for key, vol in excel_volumes.items()})
+    merged = merge_keywords(all_rows, combine_volumes(excel_pairs))
     print(f"   Result: {len(merged)} unique keywords")
 
     # Count uncategorized
@@ -196,6 +232,7 @@ def main():
         print(f"   Warning: {uncategorized} uncategorized keywords")
 
     # Save
+    print(f"   Rows of the old CSV that disappear: {count_dropped_rows(args.output, merged)}")
     save_master_csv(merged, args.output)
     print(f"\nSaved to {args.output}")
 
