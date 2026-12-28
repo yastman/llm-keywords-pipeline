@@ -6,6 +6,7 @@ import sys
 import pytest
 
 from llm_keywords_pipeline.analyze import category
+from llm_keywords_pipeline.audit import ner_brands
 from llm_keywords_pipeline.audit.water import calculate_metrics_from_text, check_water
 from llm_keywords_pipeline.core.project import load_project
 from llm_keywords_pipeline.validate import content
@@ -327,3 +328,49 @@ def test_water_names_the_reason_only_in_its_own_report(tmp_path, capsys, lang):
     md.write_text("", encoding="utf-8")
     assert check_water(md, lang=lang) == 1
     assert "не содержит кириллических слов" in capsys.readouterr().out
+
+
+TABLE = {
+    "ru": "| Вид | Упаковка | Вес |\n| --- | --- | --- |\n| Трюфель | Коробка | Кило |",
+    "uk": "| Вид | Пакування | Вага |\n| --- | --- | --- |\n| Трюфель | Коробка | Кіло |",
+}
+
+
+@LANGS
+def test_water_equals_audit_water(run, tmp_path, lang):
+    """A second cleaning would read the one-line text after a bar as a table row."""
+    body = "\n\n".join([BODY[lang], TABLE[lang], INTRO[lang], "Опт | і | в | на", TABLE[lang]])
+    text = page(lang, h1=H1[lang].replace("# ", "# | "), body=body)
+    _, out = run(text, KEYWORD[lang], "--lang", lang, "--json")
+    quality = json.loads(out)["checks"]["quality"]
+    audit = calculate_metrics_from_text(text, lang)
+    plain = calculate_metrics_from_text(text.replace(TABLE[lang], ""), lang)
+    assert quality["water"]["value"] == round(audit["water_percent"], 1)
+    assert quality["nausea_classic"]["value"] == round(audit["classic_nausea"], 2)
+    assert audit == plain
+
+
+@pytest.mark.parametrize("prefix", ["", "\ufeff", "\n"])
+@LANGS
+def test_front_matter_changes_no_check(run, data_root, lang, prefix):
+    header = {
+        "ru": "title: Шоколадные конфеты, купить трюфель в Одессе",
+        "uk": "title: Шоколадні цукерки, купити трюфель в Одесі",
+    }[lang]
+    write_clean(
+        data_root,
+        lang,
+        json.dumps(
+            {
+                "keywords": {
+                    "primary": [{"keyword": KEYWORD[lang], "volume": 10}],
+                    "secondary": [{"keyword": "трюфель", "volume": 5}],
+                }
+            }
+        ),
+    )
+    args = ("--with-analysis", "konfety", "--lang", lang, "--json")
+    plain = run(page(lang), *args)
+    assert run(f"{prefix}---\nslug: test\n{header}\n---\n{page(lang)}", *args) == plain
+    assert json.loads(plain[1])["checks"]["coverage"]["core"]["missing_keywords"] == ["трюфель"]
+    assert ner_brands.analyze_file(str(data_root / "page.md")) == 0

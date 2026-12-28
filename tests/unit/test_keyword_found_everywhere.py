@@ -1,8 +1,11 @@
 """One answer to "is the keyword in the text" in validate.meta, validate.content, check-seo, density."""
 
+import json
+
 import pytest
 
 from llm_keywords_pipeline.core.keywords import KeywordMatcher, keyword_tokens
+from llm_keywords_pipeline.validate import density as density_module
 from llm_keywords_pipeline.validate.content import (
     check_keyword_coverage,
     check_primary_keyword,
@@ -295,3 +298,32 @@ def test_table_cells_stay_out_of_the_word_total():
         check_keyword_density(text, "конфеты", "ru")["total_words"]
         == (analyze_text(text, lang="ru")["total_words"])
     )
+
+
+@pytest.mark.parametrize("cells", [("Конфеты", "Вес", "Цена"), ("Вага", "Цукерки", "Ціна")])
+def test_column_order_does_not_change_density(cells):
+    lang = "ru" if "Вес" in cells else "uk"
+
+    def analysis(order):
+        row = f"| {' | '.join(order)} |\n"
+        return analyze_text(
+            "Коробка на вес.\n\n" + row + "| --- | --- | --- |\n" + row * 6, lang=lang
+        )
+
+    assert analysis(cells) == analysis(cells[::-1]) == analysis([cells[1], cells[0], cells[2]])
+
+
+@pytest.mark.parametrize(
+    ("lang", "keyword", "text"),
+    [
+        ("ru", "шоколадные конфеты", "Шоколадные конфеты в коробках."),
+        ("uk", "шоколадні цукерки", "Шоколадні цукерки в коробках."),
+    ],
+)
+def test_density_command_skips_front_matter(tmp_path, monkeypatch, capsys, lang, keyword, text):
+    monkeypatch.setattr(density_module, "load_keywords_from_json", lambda slug: [keyword])
+    md = tmp_path / "page.md"
+    md.write_text(f"\ufeff---\ntitle: {keyword}\n---\n{text}\n", encoding="utf-8")
+    density_module.main([str(md), "--lang", lang, "--with-keywords", "konfety", "--json"])
+    (checked,) = json.loads(capsys.readouterr().out)["keywords_check"]
+    assert (checked["exact_count"], checked["total_words"]) == (1, 4)

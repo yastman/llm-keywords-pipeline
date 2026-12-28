@@ -32,7 +32,7 @@ from llm_keywords_pipeline.core.config import (
 )
 from llm_keywords_pipeline.core.keywords import MorphAnalyzer
 from llm_keywords_pipeline.core.project import get_project
-from llm_keywords_pipeline.core.text import clean_markdown
+from llm_keywords_pipeline.core.text import clean_markdown, strip_front_matter
 from llm_keywords_pipeline.validate.seo import detect_language
 
 try:
@@ -466,7 +466,7 @@ def analyze_file(filepath: str, output_json: bool = False) -> int:
         print(f"❌ Файл не найден: {filepath}")
         return 2
 
-    text = path.read_text(encoding="utf-8")
+    text = strip_front_matter(path.read_text(encoding="utf-8"))
 
     lang = detect_language(str(path))
     blacklist_results = check_blacklist(text, lang)

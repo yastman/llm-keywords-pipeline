@@ -1,6 +1,16 @@
 # tests/unit/test_text_utils.py
 """Tests for text_utils.py — SSOT for text processing."""
 
+import pytest
+
+from llm_keywords_pipeline.core.text import (
+    clean_markdown,
+    extract_intro,
+    normalize_text,
+    strip_front_matter,
+    tokenize,
+)
+
 
 def test_get_stopwords_ru_returns_frozenset():
     """get_stopwords('ru') returns frozenset with Russian stopwords."""
@@ -118,15 +128,87 @@ def test_extract_intro_returns_first_paragraph():
     assert "This is the intro paragraph" in result
 
 
-def test_extract_intro_max_lines():
-    """extract_intro respects max_lines parameter."""
-    from llm_keywords_pipeline.core.text import extract_intro
+@pytest.mark.parametrize(
+    ("h1", "words"),
+    [
+        ("Шоколадные конфеты", "Шоколадные конфеты на вес и в коробках для магазина"),
+        ("Шоколадні цукерки", "Шоколадні цукерки на вагу та в коробках для магазину"),
+    ],
+)
+class TestExtractIntro:
+    """The opening: from H1 to the next heading, whatever the line wraps."""
 
-    text = "# Title\n\nLine 1\nLine 2\nLine 3\nLine 4\nLine 5\nLine 6\n\n## Section"
-    result = extract_intro(text, max_lines=3)
-    assert "Line 1" in result
-    assert "Line 3" in result
-    assert "Line 6" not in result
+    @pytest.mark.parametrize("separator", ["\n", "\r\n", "\n\n"])
+    @pytest.mark.parametrize("level", ["#", "##", "###", "  ####"])
+    def test_reads_to_the_next_heading(self, h1, words, separator, level):
+        text = f"# {h1}\n\n{separator.join(words.split())}\n\n{level} Дальше\n\nХвост\n"
+        assert extract_intro(text) == words
+
+    @pytest.mark.parametrize("level", ["##", "###"])
+    def test_heading_is_not_the_opening(self, h1, words, level):
+        assert extract_intro(f"# {h1}\n\n{level} {h1}\n\n{words}\n") == ""
+
+    def test_without_h1_starts_with_the_text(self, h1, words):
+        assert extract_intro(f"{words}\n\n## {h1}\n\nХвост\n") == words
+        assert extract_intro(f"## {h1}\n\n{words}\n") == ""
+
+    def test_table_is_not_part_of_it(self, h1, words):
+        table = f"| {h1} | Вес |\n| --- | --- |\n| Коробка | 1 кг |"
+        assert extract_intro(f"# {h1}\n\n{words}\n\n{table}\n\n## Дальше\n") == words
+
+
+TABLES = [
+    "| {0} | {1} | {2} |\n| --- | :-: | --- |\n| {2} | {0} | {1} |",
+    "{0} | {1} | {2}\n--- | --- | ---\n{2} | {0} | {1}",
+    "{0} | {1} | {2}\r\n|---|---|---|\r\n{2} | {0} | {1}\r",
+    "| {0} | {1} |",
+]
+
+
+@pytest.mark.parametrize("clean", [clean_markdown, normalize_text])
+@pytest.mark.parametrize("table", TABLES)
+@pytest.mark.parametrize(
+    "cells",
+    [
+        ("карамель", "коробка", "вес"),
+        ("вес", "карамель", "коробка"),
+        ("цукерки", "пакунок", "вага"),
+    ],
+)
+def test_whole_table_rows_are_dropped(clean, table, cells):
+    assert clean(f"Текст до\n\n{table.format(*cells)}\n\nтекст після") == "Текст до текст після"
+
+
+@pytest.mark.parametrize("clean", [clean_markdown, normalize_text])
+@pytest.mark.parametrize("line", ["Опт | розница | доставка", "Опт | роздріб | доставка"])
+def test_bars_of_an_ordinary_line_keep_the_text(clean, line):
+    assert clean(f"{line}\n\nТекст") == f"{line} Текст"
+
+
+@pytest.mark.parametrize("prefix", ["", "\ufeff", "\n", "\ufeff\n\n"])
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+@pytest.mark.parametrize(
+    ("title", "body"),
+    [("Купить конфеты", "# Конфеты\n\nТекст\n"), ("Купити цукерки", "# Цукерки\n\nТекст\n")],
+)
+def test_front_matter_is_dropped(prefix, newline, title, body):
+    header = f"{prefix}---\nslug: test\ntitle: {title}\n---\n"
+    text = (header + body).replace("\n", newline)
+    assert strip_front_matter(text) == body.replace("\n", newline)
+    assert clean_markdown(text) == clean_markdown(body)
+
+
+@pytest.mark.parametrize("title", ["Конфеты", "Цукерки"])
+def test_text_between_two_rules_is_not_front_matter(title):
+    text = f"---\n\n# {title}\n\nТекст\n\n---\n\nХвост\n"
+    assert strip_front_matter(text) == text
+    assert strip_front_matter("\ufeff" + text) == text
+
+
+@pytest.mark.parametrize("apostrophe", "'’‘ʼ")
+@pytest.mark.parametrize(("lang", "word"), [("uk", "м{}який"), ("ru", "д{}артаньян")])
+def test_apostrophe_keeps_the_word_whole(apostrophe, lang, word):
+    assert tokenize(word.format(apostrophe), lang=lang) == [word.format("'")]
 
 
 def test_count_words_basic():
