@@ -52,6 +52,8 @@ TITLE_MAX_LENGTH = QUALITY_THRESHOLDS["title_max"]
 DESC_MIN_LENGTH = QUALITY_THRESHOLDS["description_min"]
 DESC_MAX_LENGTH = QUALITY_THRESHOLDS["description_max"]
 
+H1_EMPTY = "H1 is empty or missing"
+
 # Patterns to detect
 MARKETING_FLUFF = [
     r"\bбыстро\b",
@@ -81,7 +83,7 @@ def get_primary_keywords(keywords_data: dict[str, Any]) -> list[str]:
     """The main keyword of a _clean.json as a list of one, lowercase; [] when it has none."""
     main = main_keyword(keywords_data)
     keyword = main.get("keyword") if isinstance(main, dict) else main
-    return [keyword.lower()] if keyword else []
+    return [keyword.lower()] if keyword and keyword.strip() else []
 
 
 def keyword_matches(keyword: str, text: str, lang: str = "ru") -> bool:
@@ -418,7 +420,7 @@ def validate_meta_file(
     # Extract values
     title = meta.get("meta", {}).get("title", "")
     description = meta.get("meta", {}).get("description", "")
-    h1 = meta.get("h1", "")
+    h1 = (meta.get("h1") or "").strip()
 
     results["h1"] = {"value": h1}
 
@@ -431,11 +433,13 @@ def validate_meta_file(
     if keywords_path is not None:
         try:
             primary_keywords = get_primary_keywords(load_json(keywords_path))
+            if not primary_keywords:
+                results["errors"].append(f"No main keyword in keywords file: {keywords_path}")
         except Exception as e:
             results["errors"].append(f"Cannot load keywords file: {e}")
-            return results
-        if not primary_keywords:
-            results["errors"].append(f"No main keyword in keywords file: {keywords_path}")
+        if results["errors"]:
+            if not h1:
+                results["errors"].append(H1_EMPTY)
             return results
     else:
         primary_keywords = get_primary_keywords({"keywords": meta.get("keywords_in_content")})
@@ -454,7 +458,7 @@ def validate_meta_file(
     }
 
     if not h1:
-        h1_validation.update(passed=False, message="H1 is empty or missing")
+        h1_validation.update(passed=False, message=H1_EMPTY)
     elif primary_keywords:
         h1_validation = validate_h1(h1, primary_keywords[0], lang=lang)
 

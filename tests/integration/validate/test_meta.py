@@ -435,6 +435,26 @@ class TestVerdicts:
             code, out = self._run(*argv)
             assert code == 2, out
             assert reason in out
+            assert "H1 is empty" not in out
+
+    @pytest.mark.parametrize("h1", ["", " ", None])
+    @pytest.mark.parametrize(
+        ("clean", "reason"),
+        [
+            ("{ broken", "Cannot load keywords file"),
+            ({"keywords": {"primary": [{"keyword": ""}]}}, "No main keyword in keywords file"),
+            ({"keywords": {"primary": [{"keyword": " "}]}}, "No main keyword in keywords file"),
+        ],
+    )
+    def test_keyword_source_error_keeps_the_empty_h1_reason(self, lang, clean, reason, h1):
+        meta, clean_path = self._write(lang, clean, h1=h1)
+
+        for argv in ([meta, "--keywords", clean_path], ["--all"]):
+            for tail in ([], ["--json"]):
+                code, out = self._run(*argv, *tail)
+                assert code == 2, out
+                assert reason in out
+                assert "H1 is empty or missing" in out
 
     @pytest.mark.parametrize("path", ["no_such.json", ""])
     def test_missing_keywords_file_fails(self, lang, path):
@@ -484,7 +504,7 @@ class TestVerdicts:
 
         assert self._run(meta, "--keywords", clean)[0] == code
 
-    @pytest.mark.parametrize("h1", ["", None])
+    @pytest.mark.parametrize("h1", ["", " ", None])
     def test_empty_h1_fails_with_the_reason(self, lang, h1):
         meta, clean = self._write(lang, h1=h1)
 
