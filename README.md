@@ -60,8 +60,7 @@ The project keeps several paths for that handoff:
 - raw category JSON, such as `categories/{slug}/data/{slug}.json`: produced outside this
   package (no module writes it); the pipeline only reads it;
 - clustered clean JSON, such as `categories/{slug}/data/{slug}_clean.json`;
-- master CSV sync into `_clean.json`;
-- CSV compare utilities for drift, missing keywords, and changed volumes.
+- master CSV sync into `_clean.json`.
 
 The D+E fallback pattern prefers `_clean.json` first, then raw parsed JSON, then CSV
 fallback. In practice, `_clean.json` is the main working artifact for the next stages.
@@ -165,10 +164,10 @@ lemmatizes with pymorphy3.
 | SERP TOP-10 overlap | Uses search-result URL intersections to decide whether keywords belong in one cluster or represent different intents. |
 | Synonym cleanup | Detects near-duplicates and normalizes competing keyword variants. |
 | Research prompt workflow | Turns clustered keywords/entities/product insights into a research prompt contract; public docs preserve `RESEARCH_PROMPT.md` → `RESEARCH_DATA.md` as the brief workflow. |
-| Content validation | Checks H1, intro, headings, keyword coverage, meta sync, and language-specific rules. |
+| Content validation | Checks H1, intro, headings, keyword coverage, and language-specific rules. |
 | Density and spam | Counts keywords by lemma n-grams (exact) and single lemmas (partial), plus stem groups and category substrings, against warning/spam thresholds. |
 | Water and nausea | Calculates water (stop-word share, calibrated), classic nausea (√ of the top lemma frequency), academic nausea (top lemma share among repeated significant lemmas), and lemma repetition. |
-| Generation | Produces meta artifacts, SQL exports, and semantic review files. |
+| Generation | Produces meta artifacts and SQL exports. |
 | Sync | Pushes the master CSV into clean JSON, updates volumes, and merges master keyword data (one row per category, type and phrase; the higher volume wins). |
 
 ---
@@ -177,13 +176,12 @@ lemmatizes with pymorphy3.
 
 ```text
 src/llm_keywords_pipeline/
-  analyze/      category and metadata analysis for LLM briefs
-  audit/        water, nausea, coverage, blacklist, H1, and quality audits
+  analyze/      category analysis for LLM briefs, duplicate keywords
+  audit/        water, nausea, and blacklist audits
   core/         keyword matching, morphology, SEO rules, text utilities
-  generate/     meta, semantic review, and SQL export tools
-  validate/     content, meta, heading, density, language, and data validators
+  generate/     meta and SQL export tools
+  validate/     content, meta, heading, density, and structure validators
   sync/         CSV/master-data synchronization into _clean.json
-  compare/      keyword distribution and dataset comparison helpers
 tests/          pytest suite and public fixtures
 prompts/        prepare/produce/deliver LLM workflow templates
 docs/           architecture, testing, and public-version notes

@@ -11,11 +11,7 @@ from pathlib import Path
 import pytest
 
 from llm_keywords_pipeline.analyze import duplicates as analyze_duplicates
-from llm_keywords_pipeline.analyze import meta as analyze_meta
-from llm_keywords_pipeline.analyze import order as analyze_order
-from llm_keywords_pipeline.analyze import synonyms as analyze_synonyms
 from llm_keywords_pipeline.core.clean_json import keyword_entries, keyword_groups
-from llm_keywords_pipeline.extract import all_keywords, ru_keywords_list
 from llm_keywords_pipeline.generate.all_meta import get_primary_keyword
 from llm_keywords_pipeline.sync import merge_master, update_volume
 from llm_keywords_pipeline.sync.semantics import group_by_category, load_master_csv, sync_category
@@ -159,54 +155,12 @@ class TestReadersAcceptDict:
         assert get_primary_keyword(DICT_DATA) == "главный"
         assert get_primary_keyword(FLAT_DATA) == "главный"
 
-    def test_analyze_order_checks_each_group(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(analyze_order, "ROOT", tmp_path)
-        result = analyze_order.analyze_category(write_clean(tmp_path, DICT_DATA))
-        assert result["keywords_order_wrong"] is False
-        data = copy.deepcopy(DICT_DATA)
-        data["keywords"]["secondary"].append({"keyword": "больше", "volume": 70})
-        result = analyze_order.analyze_category(write_clean(tmp_path, data))
-        assert result["keywords_order_wrong"] is True
-
-    def test_extractors(self, tmp_path):
-        clean = write_clean(tmp_path, DICT_DATA)
-        expected = {"главный": "главный", "второй": "второй"}
-        assert ru_keywords_list.extract_keywords_from_file(clean) == expected
-        rows = all_keywords.extract_from_file(clean)
-        assert [(r["keyword"], r["source_type"]) for r in rows] == [
-            ("главный", "keyword"),
-            ("второй", "synonym"),
-        ]
-        flat_rows = all_keywords.extract_from_file(write_clean(tmp_path, FLAT_DATA))
-        assert [r["source_type"] for r in flat_rows] == ["keyword", "keyword"]
-
 
 SHAPES = pytest.mark.parametrize("data", [DICT_DATA, FLAT_DATA], ids=["dict", "flat"])
 
 
 class TestReaderCallers:
     """Each reader called on a dict and a flat file returns the same keywords."""
-
-    @SHAPES
-    def test_analyze_meta(self, tmp_path, monkeypatch, data):
-        monkeypatch.setattr(analyze_meta, "ROOT", tmp_path)
-        clean = write_clean(tmp_path, data)
-        meta = clean.parent.parent / "meta" / "cat_meta.json"
-        meta.parent.mkdir()
-        meta_data = {"meta": {"title": "Главный", "description": "главный"}, "h1": "Главный"}
-        meta.write_text(json.dumps(meta_data, ensure_ascii=False), encoding="utf-8")
-        result = analyze_meta.analyze_category(clean.parent.parent)
-        assert result is not None
-        assert (result["main_keyword"], result["main_volume"]) == ("главный", 100)
-        assert [kw["keyword"] for kw in result["keywords_top3"]] == ["главный", "второй"]
-        assert result["issues"] == []
-
-    @SHAPES
-    def test_analyze_synonyms(self, tmp_path, monkeypatch, data):
-        monkeypatch.setattr(analyze_synonyms, "ROOT", tmp_path)
-        result = analyze_synonyms.analyze_category(write_clean(tmp_path, data))
-        assert result["keywords_count"] == 2
-        assert [kw["keyword"] for kw in result["keywords"]] == ["главный", "второй"]
 
     @SHAPES
     def test_analyze_duplicates(self, tmp_path, data):
@@ -221,14 +175,6 @@ class TestReaderCallers:
         assert result is not None
         assert [len(d["variants"]) for d in result["duplicates"]] == [2]
         assert len(result["all_keywords"]) == 3
-
-    def test_analyze_order_flat(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(analyze_order, "ROOT", tmp_path)
-        result = analyze_order.analyze_category(write_clean(tmp_path, FLAT_DATA))
-        assert (result["keywords_order_wrong"], result["keywords_zero"]) == (False, [])
-        data = {"keywords": [{"keyword": "a", "volume": 0}, {"keyword": "b", "volume": 5}]}
-        result = analyze_order.analyze_category(write_clean(tmp_path, data))
-        assert (result["keywords_order_wrong"], result["keywords_zero"]) == (True, ["a"])
 
 
 class TestSourcePrecedence:

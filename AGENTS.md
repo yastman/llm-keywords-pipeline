@@ -201,7 +201,7 @@ tone = "эксперт по оптовым поставкам сладостей
 
 [opencart]                    # generate.sql (RU only); no default
 table_prefix = "oc_"          # table <prefix>category_description
-language_ids = { uk = 1, ru = 3 }  # language_id of each language in the shop database
+language_ids = { ru = 3 }     # language_id of RU in the shop database
 ```
 
 ## Changing the code

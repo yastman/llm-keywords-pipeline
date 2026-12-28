@@ -10,15 +10,6 @@ class TestAnalyzePackageImports:
     def test_duplicates_importable(self):
         from llm_keywords_pipeline.analyze import duplicates  # noqa: F401
 
-    def test_order_importable(self):
-        from llm_keywords_pipeline.analyze import order  # noqa: F401
-
-    def test_synonyms_importable(self):
-        from llm_keywords_pipeline.analyze import synonyms  # noqa: F401
-
-    def test_meta_importable(self):
-        from llm_keywords_pipeline.analyze import meta  # noqa: F401
-
 
 class TestNormalizeKeyword:
     """analyze.duplicates.normalize_keyword must handle basic cases."""
