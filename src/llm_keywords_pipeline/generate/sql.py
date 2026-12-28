@@ -7,8 +7,9 @@ This module is intentionally test-first friendly:
 - Safe SQL escaping
 - File-based orchestration in `main()`
 
-Writes RU content (`{slug}_ru.md`). Table and language id come from [opencart] of
-<data root>/project.toml: `table_prefix` and `language_ids.ru`; unset stops the command.
+Writes the content of one language, `--lang ru` (default) or `uk`, to a file of its own.
+Table and language id come from [opencart] of <data root>/project.toml: `table_prefix` and
+`language_ids.<lang>`; unset stops the command.
 Category ids come from `slug_to_id` of <data root>/data/opencart_mapping.json.
 """
 
@@ -27,7 +28,10 @@ from llm_keywords_pipeline.core.project import load_project, required
 from llm_keywords_pipeline.core.seo import parse_front_matter
 
 PROJECT_DIR = PROJECT_ROOT
-OUTPUT_FILE = PROJECT_DIR / "content_updates.sql"
+OUTPUT_FILES = {
+    "ru": PROJECT_DIR / "content_updates.sql",
+    "uk": PROJECT_DIR / "content_updates_uk.sql",
+}
 
 
 def opencart_target(root: Path, lang: str) -> tuple[str, int]:
@@ -108,15 +112,20 @@ class CategoryMeta:
     description: str = ""
 
 
-def _read_category_md(slug: str) -> str | None:
-    path = PROJECT_DIR / "categories" / slug / "content" / f"{slug}_ru.md"
+def _category_dir(slug: str, lang: str) -> Path:
+    base = PROJECT_DIR / "uk" if lang == "uk" else PROJECT_DIR
+    return base / "categories" / slug
+
+
+def _read_category_md(slug: str, lang: str) -> str | None:
+    path = _category_dir(slug, lang) / "content" / f"{slug}_{lang}.md"
     if not path.exists():
         return None
     return path.read_text(encoding="utf-8")
 
 
-def _read_category_meta(slug: str) -> CategoryMeta:
-    meta_path = PROJECT_DIR / "categories" / slug / "meta" / f"{slug}_meta.json"
+def _read_category_meta(slug: str, lang: str) -> CategoryMeta:
+    meta_path = _category_dir(slug, lang) / "meta" / f"{slug}_meta.json"
     if not meta_path.exists():
         return CategoryMeta()
 
@@ -132,13 +141,13 @@ def _read_category_meta(slug: str) -> CategoryMeta:
     )
 
 
-def generate_update_sql(slug: str, category_id: int) -> str:
-    table, language_id = opencart_target(PROJECT_DIR, "ru")
-    h1, html = md_to_html(_read_category_md(slug) or "")
+def generate_update_sql(slug: str, category_id: int, lang: str = "ru") -> str:
+    table, language_id = opencart_target(PROJECT_DIR, lang)
+    h1, html = md_to_html(_read_category_md(slug, lang) or "")
     if not h1 and not html:
         return f"-- {slug} (category_id: {category_id})\n-- Нет контента\n"
 
-    meta = _read_category_meta(slug)
+    meta = _read_category_meta(slug, lang)
     fields = {
         "description": html,
         "meta_title": meta.title,
@@ -177,28 +186,36 @@ def _header_sql(category_count: int) -> str:
 
 
 def main(argv: list[str] | None = None) -> None:
-    argparse.ArgumentParser(
+    parser = argparse.ArgumentParser(
         prog="python -m llm_keywords_pipeline.generate.sql",
-        description=f"Write OpenCart SQL updates for RU category content to {OUTPUT_FILE.name}.",
+        description="Write OpenCart SQL updates for category content to "
+        + " or ".join(f"{path.name} ({lang})" for lang, path in OUTPUT_FILES.items())
+        + ".",
         allow_abbrev=False,
-    ).parse_args(argv)
+    )
+    parser.add_argument("--lang", choices=["ru", "uk"], default="ru", help="language (default ru)")
+    lang = parser.parse_args(argv).lang
+    output_file = OUTPUT_FILES[lang]
 
     # Check [opencart] before writing anything, even with no category to update
-    opencart_target(PROJECT_DIR, "ru")
+    opencart_target(PROJECT_DIR, lang)
     slug_to_id = load_slug_to_id(PROJECT_DIR)
-    chunks = [generate_update_sql(slug, category_id) for slug, category_id in slug_to_id.items()]
+    chunks = [
+        generate_update_sql(slug, category_id, lang) for slug, category_id in slug_to_id.items()
+    ]
     update_count = sum("\nUPDATE `" in chunk for chunk in chunks)
     if not update_count:
         raise SystemExit(
-            "No category mapped in data/opencart_mapping.json has RU content "
-            f"(categories/<slug>/content/<slug>_ru.md); {OUTPUT_FILE} is not written"
+            f"No category mapped in data/opencart_mapping.json has {lang.upper()} content "
+            f"({_category_dir('<slug>', lang).relative_to(PROJECT_DIR)}/content/<slug>_{lang}.md); "
+            f"{output_file} is not written"
         )
 
-    OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT_FILE.write_text(
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    output_file.write_text(
         "\n".join([_header_sql(update_count), *chunks]).strip() + "\n", encoding="utf-8"
     )
-    print(f"SQL сохранён: {OUTPUT_FILE}")
+    print(f"SQL сохранён: {output_file}")
 
 
 if __name__ == "__main__":

@@ -176,10 +176,10 @@ class TestGenerateUpdateSqlOpencart:
         assert "project.toml" in str(exc.value)
 
 
-def _run_cli(root):
+def _run_cli(root, *args):
     env = {**os.environ, "LLM_KEYWORDS_PROJECT_ROOT": str(root), "PYTHONIOENCODING": "utf-8"}
     return subprocess.run(
-        [sys.executable, "-m", "llm_keywords_pipeline.generate.sql"],
+        [sys.executable, "-m", "llm_keywords_pipeline.generate.sql", *args],
         env=env,
         capture_output=True,
         text=True,
@@ -215,6 +215,76 @@ def test_cli_exports_the_mapped_categories(tmp_path):
     assert "`meta_h1` = 'Активная пена для мойки автомобиля'" in sql
     assert "<h1>" not in sql
     assert "template: category" not in sql
+
+
+def _add_uk(root, language_ids="{ ru = 3, uk = 1 }"):
+    """UK text and meta for `with-text`, and an earlier UK export."""
+    (root / "project.toml").write_text(
+        f'[opencart]\ntable_prefix = "oc_"\nlanguage_ids = {language_ids}\n', encoding="utf-8"
+    )
+    category = root / "uk" / "categories" / "with-text"
+    (category / "content").mkdir(parents=True)
+    (category / "content" / "with-text_uk.md").write_text("# Піна\n\nТекст", encoding="utf-8")
+    (category / "meta").mkdir()
+    (category / "meta" / "with-text_meta.json").write_text(
+        '{"meta": {"title": "Купити піну", "description": ""}}', encoding="utf-8"
+    )
+    (root / "content_updates_uk.sql").write_text("previous uk export", encoding="utf-8")
+
+
+def test_cli_lang_uk_exports_uk_texts_and_keeps_the_ru_export(tmp_path):
+    root = _data_root(tmp_path, '{"slug_to_id": {"with-text": 7, "no-text": 8}}')
+    _add_uk(root)
+
+    result = _run_cli(root, "--lang", "uk")
+
+    assert result.returncode == 0, result.stderr
+    sql = (root / "content_updates_uk.sql").read_text(encoding="utf-8")
+    assert sql.count("UPDATE `") == 1
+    assert (
+        "SET\n"
+        "    `description` = '<p>Текст</p>',\n"
+        "    `meta_title` = 'Купити піну',\n"
+        "    `meta_h1` = 'Піна'\n"
+        "WHERE `category_id` = 7 AND `language_id` = 1;"
+    ) in sql
+    assert (root / "content_updates.sql").read_text(encoding="utf-8") == "previous export"
+
+
+@pytest.mark.parametrize("args", [[], ["--lang", "ru"]])
+def test_cli_ru_export_keeps_the_uk_export(tmp_path, args):
+    root = _data_root(tmp_path, '{"slug_to_id": {"with-text": 7}}')
+    _add_uk(root)
+
+    result = _run_cli(root, *args)
+
+    assert result.returncode == 0, result.stderr
+    sql = (root / "content_updates.sql").read_text(encoding="utf-8")
+    assert "WHERE `category_id` = 7 AND `language_id` = 3;" in sql
+    assert "Піна" not in sql
+    uk_export = root / "content_updates_uk.sql"
+    assert uk_export.read_text(encoding="utf-8") == "previous uk export"
+
+
+@pytest.mark.parametrize(
+    ("language_ids", "slug", "message"),
+    [
+        ("{ ru = 3 }", "with-text", "[opencart] language_ids.uk is not set"),
+        ("{ ru = 3, uk = 1 }", "no-text", "<slug>_uk.md"),
+    ],
+)
+def test_cli_lang_uk_failure_keeps_both_exports(tmp_path, language_ids, slug, message):
+    root = _data_root(tmp_path, json.dumps({"slug_to_id": {slug: 7}}))
+    _add_uk(root, language_ids)
+
+    result = _run_cli(root, "--lang", "uk")
+
+    uk_export = root / "content_updates_uk.sql"
+    assert uk_export.read_text(encoding="utf-8") == "previous uk export"
+    assert (root / "content_updates.sql").read_text(encoding="utf-8") == "previous export"
+    assert result.returncode == 1
+    assert message in result.stderr
+    assert "Traceback" not in result.stderr
 
 
 @pytest.mark.parametrize(
