@@ -55,7 +55,8 @@ directory, not the data root.
 
 0. **Intake** by `prompts/intake.md`: `brief.md` and `project.toml` come before any keyword
    is grouped or dropped.
-1. **Keywords in.** The slug of a category is the last part of its URL. Give each keyword of the owner's export a category slug and a type
+1. **Keywords in.** The slug of a category is the last part of its URL;
+   with no readable URL, transliterate the category name. Give each keyword of the owner's export a category slug and a type
    (`keyword` or `synonym`) and write `data/ru_semantics_master.csv`. Drop a keyword only by
    a rule of `brief.md`.
 2. **Per-category JSON** by `prompts/prepare.md`: sync the CSV into `_clean.json` files, then

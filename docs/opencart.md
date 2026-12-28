@@ -27,7 +27,7 @@ uv run python -m llm_keywords_pipeline.generate.sql --lang uk   # UK: content_up
 
 - The file appears in the data folder and covers only the slugs of the mapping.
 - Exit 1 with "SQL сохранён" means the file is written without the listed slugs: add their ids and rerun.
-- `home` is not a category and has no id: it is always listed. Publish its text by hand.
+- `home` is not a category and has no id: once it has a text, it is always listed. Publish its text by hand.
 
 ## Upload
 
