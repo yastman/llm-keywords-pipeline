@@ -79,8 +79,8 @@ Keywords are grouped into practical SEO roles:
 
 The LLM agent assigns the groups; the CSV sync only puts a new keyword into `supporting`.
 
-Duplicate and synonym cleanup tools normalize close variants, choose stronger winners by
-volume and phrase quality, and remove weaker duplicates.
+Duplicate and synonym cleanup tools normalize close variants, keep the `primary` keyword
+or else the one with the highest volume, and remove the other duplicates.
 
 ### 3. Generate category research
 
