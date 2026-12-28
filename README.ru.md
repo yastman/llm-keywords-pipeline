@@ -21,9 +21,7 @@
 
 ```bash
 uv sync --frozen
-uv run ruff check src tests
-uv run mypy
-uv run pytest
+uv run poe check
 uv build
 ```
 
@@ -208,15 +206,18 @@ git clone https://github.com/yastman/llm-keywords-pipeline.git
 cd llm-keywords-pipeline
 
 uv sync --frozen
-uv run pre-commit install --hook-type pre-commit --hook-type pre-push
-uv run ruff check src tests
-uv run mypy
-uv run pytest
+git config core.hooksPath hooks
+uv run poe check
 ```
 
-Pre-commit hook запускает ruff (check и format) и file hygiene checks на staged files;
-pre-push hook запускает `uv lock --check`, `uv run ruff check src tests`, `uv run mypy` и
-`uv run pytest -q --cov-fail-under=20`. Remote CI нет: эти hooks единственный gate.
+`uv run poe check` запускает все проверки: lockfile, ruff (lint и format), mypy и тесты с порогом coverage.
+
+`git config core.hooksPath hooks` включает оба git hooks, один раз на clone:
+
+- `hooks/pre-commit` запускает ruff (check и format) и file hygiene checks на staged files.
+- `hooks/pre-push` запускает `poe check`.
+
+Remote CI нет: эти hooks единственный gate.
 
 `uv sync` ставит default groups `nlp`, `dev` и `test`. Группа `nlp`: pymorphy3 с
 русским и украинским словарями, natasha, snowballstemmer и pymarkdownlnt. Если словаря

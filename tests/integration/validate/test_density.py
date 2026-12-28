@@ -127,7 +127,7 @@ class TestCountStemFrequencies:
         # Should have entries for stems
         assert len(result) > 0
         # Each stem should have count and forms/example
-        for stem, data in result.items():
+        for data in result.values():
             assert "count" in data
             assert "forms" in data or "example" in data
 

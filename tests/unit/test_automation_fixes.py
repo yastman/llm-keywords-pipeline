@@ -46,14 +46,17 @@ def client(monkeypatch):
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404])
 def test_client_error_is_not_retried(client, status):
-    with patch("requests.post", return_value=_resp(status)) as post, pytest.raises(Exception):
+    with (
+        patch("requests.post", return_value=_resp(status)) as post,
+        pytest.raises(requests.HTTPError),
+    ):
         client.complete("hi")
     assert post.call_count == 1
 
 
 @pytest.mark.parametrize("body", [{}, {"choices": []}, {"choices": [{"message": {}}]}])
 def test_paid_200_with_bad_shape_is_not_retried(client, body):
-    with patch("requests.post", return_value=_resp(200, body)) as post, pytest.raises(Exception):
+    with patch("requests.post", return_value=_resp(200, body)) as post, pytest.raises(LookupError):
         client.complete("hi")
     assert post.call_count == 1
 
@@ -61,7 +64,7 @@ def test_paid_200_with_bad_shape_is_not_retried(client, body):
 def test_200_with_invalid_json_is_not_retried(client):
     resp = _resp(200)
     resp.json.side_effect = requests.JSONDecodeError("bad", "doc", 0)
-    with patch("requests.post", return_value=resp) as post, pytest.raises(Exception):
+    with patch("requests.post", return_value=resp) as post, pytest.raises(requests.JSONDecodeError):
         client.complete("hi")
     assert post.call_count == 1
 
