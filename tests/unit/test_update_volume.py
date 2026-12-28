@@ -1,6 +1,9 @@
 """Tests for update_volume.py"""
 
 import json
+import os
+import subprocess
+import sys
 
 import pytest
 
@@ -159,6 +162,34 @@ class TestCommand:
         path = tmp_path / "categories" / "cat_clean.json"
         assert json.loads(path.read_text(encoding="utf-8")) == data
         assert "→" not in capsys.readouterr().out
+
+    @pytest.mark.parametrize(
+        ("missing", "message"),
+        [("key_all.csv", "File not found"), ("categories", "Directory not found")],
+    )
+    def test_missing_input_is_named_in_one_line(self, tmp_path, missing, message):
+        if missing != "categories":
+            (tmp_path / "categories").mkdir()
+        if missing != "key_all.csv":
+            (tmp_path / "key_all.csv").write_text(
+                "Ключевое слово,Показов в месяц\na,1\n", encoding="utf-8"
+            )
+        result = subprocess.run(
+            [sys.executable, "-m", "llm_keywords_pipeline.sync.update_volume"],
+            env={
+                **os.environ,
+                "LLM_KEYWORDS_PROJECT_ROOT": str(tmp_path),
+                "PYTHONIOENCODING": "utf-8",
+            },
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        assert result.returncode == 1
+        # runpy may warn first that sync/__init__ imported the module
+        lines = [line for line in result.stderr.splitlines() if "<frozen runpy>" not in line]
+        assert lines == [f"❌ {message}: {tmp_path / missing}"]
+        assert result.stdout == ""
 
 
 class TestStatsTotalVolume:

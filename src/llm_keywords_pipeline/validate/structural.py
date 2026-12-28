@@ -1,5 +1,6 @@
 import json
 import re
+import sys
 
 from llm_keywords_pipeline.core.config import CATEGORIES_DIR
 from llm_keywords_pipeline.core.project import get_project
@@ -47,6 +48,9 @@ def check_category(slug: str) -> dict:
 
 
 def main():
+    if not CATEGORIES_DIR.is_dir():
+        sys.exit(f"❌ Directory not found: {CATEGORIES_DIR}")
+
     print(f"{'CATEGORY':<35} | {'TYPE':<5} | {'COUNT':<5} | {'STATUS'}")
     print("-" * 70)
 
