@@ -190,8 +190,8 @@ class TestValidateH1:
 class TestGetPrimaryKeywords:
     """Tests for get_primary_keywords function."""
 
-    def test_clean_json_format(self):
-        """Should extract MAX volume keyword from _clean.json format."""
+    def test_flat_list(self):
+        """A flat list has no groups: the highest volume is the main keyword."""
         from llm_keywords_pipeline.validate.meta import get_primary_keywords
 
         data = {
@@ -206,8 +206,8 @@ class TestGetPrimaryKeywords:
 
         assert result == ["активная пена"]
 
-    def test_old_format(self):
-        """Should handle old format with nested primary list."""
+    def test_dict_of_groups(self):
+        """A dict of groups gives the first primary entry."""
         from llm_keywords_pipeline.validate.meta import get_primary_keywords
 
         data = {"keywords": {"primary": [{"keyword": "активная пена"}]}}

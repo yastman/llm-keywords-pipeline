@@ -1115,6 +1115,8 @@ def main():
         core_keywords = keywords["core_keywords"]
         commercial_keywords = keywords["commercial_keywords"]
         if primary_keyword is None:
+            if not keywords["primary"]:
+                _fail(f"No main keyword for {slug}: its `primary` group is empty", output_json)
             primary_keyword = keywords["primary"]["keyword"]
 
     if primary_keyword is None:

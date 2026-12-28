@@ -32,6 +32,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from llm_keywords_pipeline.core.clean_json import main_keyword
 from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS
 from llm_keywords_pipeline.core.keywords import KeywordMatcher, keyword_matches_text
 from llm_keywords_pipeline.core.project import get_project
@@ -78,36 +79,10 @@ def load_json(path: str) -> dict[str, Any]:
 
 
 def get_primary_keywords(keywords_data: dict[str, Any]) -> list[str]:
-    """
-    Extract primary keyword from keywords JSON.
-
-    Supports two formats:
-    1. _clean.json: {"keywords": [{"keyword": "...", "volume": N}, ...]} → MAX(volume)
-    2. Old format: {"keywords": {"primary": [...]}}
-    """
-    keywords = []
-
-    if "keywords" in keywords_data:
-        kw_section = keywords_data["keywords"]
-
-        # Format 1: _clean.json with list of {keyword, volume}
-        if isinstance(kw_section, list) and kw_section:
-            # Find keyword with MAX volume
-            max_item = max(
-                kw_section, key=lambda x: x.get("volume", 0) if isinstance(x, dict) else 0
-            )
-            if isinstance(max_item, dict) and max_item.get("keyword"):
-                keywords.append(max_item["keyword"].lower())
-
-        # Format 2: Old format with {"primary": [...]}
-        elif isinstance(kw_section, dict) and "primary" in kw_section:
-            for item in kw_section["primary"]:
-                if isinstance(item, dict):
-                    keywords.append(item.get("keyword", "").lower())
-                else:
-                    keywords.append(str(item).lower())
-
-    return keywords
+    """The main keyword of a _clean.json as a list of one, lowercase; [] when it has none."""
+    main = main_keyword(keywords_data)
+    keyword = main.get("keyword") if isinstance(main, dict) else main
+    return [keyword.lower()] if keyword else []
 
 
 def keyword_matches(keyword: str, text: str, lang: str = "ru") -> bool:
@@ -469,13 +444,7 @@ def validate_meta_file(
     if keywords_path:
         try:
             keywords_data = load_json(keywords_path)
-
-            # Priority: category_title > primary_keyword (MAX volume)
-            # category_title используется для составных категорий (Губки и варежки, Керамика и жидкое стекло)
-            if keywords_data.get("category_title"):
-                primary_keywords = [keywords_data["category_title"].lower()]
-            else:
-                primary_keywords = get_primary_keywords(keywords_data)
+            primary_keywords = get_primary_keywords(keywords_data)
         except Exception as e:
             results["errors"].append(f"Cannot load keywords file: {e}")
 
@@ -483,7 +452,7 @@ def validate_meta_file(
     if not primary_keywords and "keywords_in_content" in meta:
         kic = meta["keywords_in_content"]
         if "primary" in kic:
-            primary_keywords = [k.lower() for k in kic["primary"]]
+            primary_keywords = [k.lower() for k in kic["primary"][:1]]
 
     # Validate title (with language support)
     results["title"] = validate_title(title, primary_keywords, lang=lang)

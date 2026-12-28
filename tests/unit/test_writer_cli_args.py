@@ -1,5 +1,5 @@
 """Writing commands parse their arguments before any write (generate.all_meta, generate.sql,
-batch.generate)."""
+batch.generate, sync.update_volume)."""
 
 import json
 import os
@@ -12,6 +12,7 @@ SLUG = "test-cat"
 ALL_META = "llm_keywords_pipeline.generate.all_meta"
 SQL = "llm_keywords_pipeline.generate.sql"
 BATCH = "llm_keywords_pipeline.batch.generate"
+VOLUME = "llm_keywords_pipeline.sync.update_volume"
 
 
 def _add_category(categories_dir, clean=True):
@@ -26,13 +27,16 @@ def _add_category(categories_dir, clean=True):
 
 @pytest.fixture
 def root(tmp_path):
-    """Data root where each of the three commands has something to write."""
+    """Data root where each of the commands has something to write."""
     (tmp_path / "project.toml").write_text(
         '[paths]\nsemantics_csv = "structure.csv"\n\n'
         '[opencart]\ntable_prefix = "oc_"\nlanguage_ids = { ru = 3 }\n',
         encoding="utf-8",
     )
     (tmp_path / "structure.csv").write_text("", encoding="utf-8")
+    (tmp_path / "key_all.csv").write_text(
+        "Ключевое слово,Показов в месяц\nтест ключ,99\n", encoding="utf-8"
+    )
     _add_category(tmp_path / "categories")
     _add_category(tmp_path / "uk" / "categories")
     content = tmp_path / "categories" / SLUG / "content" / f"{SLUG}_ru.md"
@@ -65,7 +69,7 @@ def _meta(root, lang):
     return base / "categories" / SLUG / "meta" / f"{SLUG}_meta.json"
 
 
-@pytest.mark.parametrize("module", [ALL_META, SQL, BATCH])
+@pytest.mark.parametrize("module", [ALL_META, SQL, BATCH, VOLUME])
 def test_help_prints_usage_and_writes_nothing(root, module):
     before = _files(root)
 
@@ -90,6 +94,9 @@ def test_help_prints_usage_and_writes_nothing(root, module):
         (BATCH, ["--lang", "uk"]),
         (BATCH, [SLUG, "--lang", "uk"]),
         (BATCH, [SLUG, "--all"]),
+        (VOLUME, ["--dry-run"]),
+        (VOLUME, ["--hel"]),
+        (VOLUME, [SLUG]),
     ],
 )
 def test_bad_arguments_fail_before_any_write(root, module, args):
@@ -180,6 +187,15 @@ def test_sql_without_arguments_writes_the_file(root):
 
     assert result.returncode == 0, result.stderr
     assert (root / "content_updates.sql").exists()
+
+
+def test_update_volume_without_arguments_rewrites_the_volume(root):
+    result = _run(root, VOLUME)
+
+    assert result.returncode == 0, result.stderr
+    clean = root / "categories" / SLUG / "data" / f"{SLUG}_clean.json"
+    data = json.loads(clean.read_text(encoding="utf-8"))
+    assert data["keywords"]["primary"] == [{"keyword": "тест ключ", "volume": 99}]
 
 
 def test_batch_without_arguments_prints_the_docstring(root):

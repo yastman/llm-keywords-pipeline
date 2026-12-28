@@ -53,13 +53,21 @@ def keyword_groups(data: dict[str, Any]) -> dict[str, list[dict]]:
 
 
 def keyword_entries(data: dict[str, Any]) -> list[dict]:
-    """All keyword entries: ``primary`` first, then the other groups in file order.
-
-    Callers take entry [0] as the main keyword, so ``primary`` leads whatever its JSON position.
-    """
+    """All keyword entries: ``primary`` first, then the other groups in file order."""
     groups = keyword_groups(data)
     rest = [kw for group, items in groups.items() if group != "primary" for kw in items]
     return [*groups.get("primary", []), *rest]
+
+
+def main_keyword(data: dict[str, Any]) -> dict | None:
+    """The main keyword's entry: ``primary[0]``; in a flat list, the highest volume.
+
+    None when there is no such entry: volume never stands in for an empty ``primary`` group.
+    """
+    groups = keyword_groups(data)
+    if FLAT_GROUP in groups:
+        return max(groups[FLAT_GROUP], key=lambda kw: kw.get("volume") or 0, default=None)
+    return next(iter(groups.get("primary", [])), None)
 
 
 def refresh_stats_totals(data: dict[str, Any]) -> None:

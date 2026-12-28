@@ -149,6 +149,19 @@ def test_failed_analysis_stops_with_json(run, data_root, lang, broken, with_keyw
 
 
 @LANGS
+def test_analysis_without_a_main_keyword_needs_the_argument(run, data_root, lang):
+    entry = {"keyword": KEYWORD[lang], "volume": 10}
+    write_clean(data_root, lang, json.dumps({"keywords": {"secondary": [entry]}}))
+    args = ("--with-analysis", "konfety", "--lang", lang, "--mode", "seo", "--json")
+
+    code, out = run(page(lang), *args)
+
+    assert code == 2
+    assert "No main keyword for konfety" in json.loads(out)["error"]
+    assert run(page(lang), KEYWORD[lang], *args)[0] == 0
+
+
+@LANGS
 def test_failed_analysis_is_named_in_text_output(run, lang):
     code, out = run(page(lang), KEYWORD[lang], "--with-analysis", "konfety", "--lang", lang)
 
