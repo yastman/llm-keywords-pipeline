@@ -1,0 +1,172 @@
+"""Writing commands parse their arguments before any write (generate.all_meta, generate.sql,
+batch.generate)."""
+
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+SLUG = "test-cat"
+ALL_META = "llm_keywords_pipeline.generate.all_meta"
+SQL = "llm_keywords_pipeline.generate.sql"
+BATCH = "llm_keywords_pipeline.batch.generate"
+
+
+def _add_category(categories_dir, clean=True):
+    data_dir = categories_dir / SLUG / "data"
+    data_dir.mkdir(parents=True)
+    if clean:
+        data = {"name": "тест", "keywords": {"primary": [{"keyword": "тест ключ", "volume": 10}]}}
+        (data_dir / f"{SLUG}_clean.json").write_text(
+            json.dumps(data, ensure_ascii=False), encoding="utf-8"
+        )
+
+
+@pytest.fixture
+def root(tmp_path):
+    """Data root where each of the three commands has something to write."""
+    (tmp_path / "project.toml").write_text(
+        '[paths]\nsemantics_csv = "structure.csv"\n\n'
+        '[opencart]\ntable_prefix = "oc_"\nlanguage_ids = { ru = 3 }\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "structure.csv").write_text("", encoding="utf-8")
+    _add_category(tmp_path / "categories")
+    _add_category(tmp_path / "uk" / "categories")
+    return tmp_path
+
+
+def _run(root, module, *args):
+    env = {**os.environ, "LLM_KEYWORDS_PROJECT_ROOT": str(root), "PYTHONIOENCODING": "utf-8"}
+    return subprocess.run(
+        [sys.executable, "-m", module, *args],
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+
+
+def _files(root):
+    return {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+def _meta(root, lang):
+    base = root if lang == "ru" else root / "uk"
+    return base / "categories" / SLUG / "meta" / f"{SLUG}_meta.json"
+
+
+@pytest.mark.parametrize("module", [ALL_META, SQL, BATCH])
+def test_help_prints_usage_and_writes_nothing(root, module):
+    before = _files(root)
+
+    result = _run(root, module, "--help")
+
+    assert _files(root) == before
+    assert result.returncode == 0
+    assert result.stdout.startswith("usage:")
+
+
+@pytest.mark.parametrize(
+    ("module", "args"),
+    [
+        (ALL_META, ["--dryrun"]),
+        (ALL_META, ["--dry"]),
+        (ALL_META, ["--lang=xx"]),
+        (SQL, ["--dry-run"]),
+        (SQL, ["--hel"]),
+        (BATCH, ["--unknown"]),
+        (BATCH, ["--analyze"]),
+        (BATCH, ["--lang", "uk"]),
+        (BATCH, [SLUG, "--lang", "uk"]),
+        (BATCH, [SLUG, "--all"]),
+    ],
+)
+def test_bad_arguments_fail_before_any_write(root, module, args):
+    before = _files(root)
+
+    result = _run(root, module, *args)
+
+    assert _files(root) == before
+    assert result.returncode == 2
+    assert "error:" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("args", "lang"),
+    [
+        ([], "ru"),
+        (["--lang=uk"], "uk"),
+        (["--lang", "uk"], "uk"),
+        (["uk"], "uk"),
+        (["ru"], "ru"),
+        (["--force", "uk"], "uk"),
+    ],
+)
+def test_all_meta_writes_only_the_asked_language(root, args, lang):
+    result = _run(root, ALL_META, *args)
+
+    assert result.returncode == 0, result.stderr
+    assert json.loads(_meta(root, lang).read_text(encoding="utf-8"))["language"] == lang
+    assert not _meta(root, "uk" if lang == "ru" else "ru").exists()
+
+
+def test_all_meta_dry_run_writes_nothing(root):
+    before = _files(root)
+
+    result = _run(root, ALL_META, "--dry-run")
+
+    assert result.returncode == 0, result.stderr
+    assert "Would generate" in result.stdout
+    assert _files(root) == before
+
+
+def test_all_meta_force_replaces_and_default_preserves(root):
+    meta = _meta(root, "ru")
+    meta.parent.mkdir()
+    meta.write_text('{"meta": {"title": "manual"}}', encoding="utf-8")
+
+    preserved = _run(root, ALL_META)
+    assert preserved.returncode == 0, preserved.stderr
+    assert "manual" in meta.read_text(encoding="utf-8")
+
+    forced = _run(root, ALL_META, "--force")
+    assert forced.returncode == 0, forced.stderr
+    assert "manual" not in meta.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("args", [[], ["--dry-run"]])
+def test_all_meta_without_categories_directory_fails(tmp_path, args):
+    result = _run(tmp_path, ALL_META, *args)
+
+    assert result.returncode == 1
+    assert "Directory not found" in result.stderr
+
+
+@pytest.mark.parametrize("args", [[], ["--dry-run"]])
+def test_all_meta_without_any_clean_json_fails(tmp_path, args):
+    _add_category(tmp_path / "categories", clean=False)
+
+    result = _run(tmp_path, ALL_META, *args)
+
+    assert result.returncode == 1
+    assert "No category with a _clean.json" in result.stderr
+
+
+def test_sql_without_arguments_writes_the_file(root):
+    result = _run(root, SQL)
+
+    assert result.returncode == 0, result.stderr
+    assert (root / "content_updates.sql").exists()
+
+
+def test_batch_without_arguments_prints_the_docstring(root):
+    before = _files(root)
+
+    result = _run(root, BATCH)
+
+    assert result.returncode == 0, result.stderr
+    assert "batch.generate --resume" in result.stdout
+    assert _files(root) == before

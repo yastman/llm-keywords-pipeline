@@ -15,6 +15,7 @@ Options:
     --lang      Language: ru (default) or uk
 """
 
+import argparse
 import json
 import sys
 from datetime import date
@@ -183,10 +184,10 @@ def process_categories(
     meta_generator = generate_meta_ru if lang == "ru" else generate_meta_uk
 
     if not categories_dir.exists():
-        print(f"❌ Directory not found: {categories_dir}")
-        return 0, 0, 0
+        sys.exit(f"❌ Directory not found: {categories_dir}")
 
     generated, skipped, preserved = 0, 0, 0
+    has_clean_json = False
 
     for category_dir in sorted(categories_dir.iterdir()):
         if not category_dir.is_dir():
@@ -201,6 +202,7 @@ def process_categories(
             print(f"  ⚠️ {slug}: No _clean.json, skipping")
             skipped += 1
             continue
+        has_clean_json = True
 
         existing_meta = load_json(meta_file, silent=True)
 
@@ -224,19 +226,35 @@ def process_categories(
             else:
                 skipped += 1
 
+    if not has_clean_json:
+        sys.exit(f"❌ No category with a _clean.json in {categories_dir}")
+
     return generated, skipped, preserved
 
 
-def main():
-    dry_run = "--dry-run" in sys.argv
-    force = "--force" in sys.argv
-    lang = "ru"
-
-    for arg in sys.argv[1:]:
-        if arg.startswith("--lang="):
-            lang = arg.split("=")[1]
-        elif arg in ["ru", "uk"]:
-            lang = arg
+def main(argv: list[str] | None = None):
+    parser = argparse.ArgumentParser(
+        prog="python -m llm_keywords_pipeline.generate.all_meta",
+        description="Generate meta tags for all categories of one language.",
+        allow_abbrev=False,
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="show what would be generated, write nothing"
+    )
+    parser.add_argument(
+        "--force", action="store_true", help="regenerate all meta files, even existing ones"
+    )
+    parser.add_argument("--lang", choices=["ru", "uk"], default="ru", help="language (default ru)")
+    # Same dest as --lang; SUPPRESS keeps an absent token from overwriting it.
+    parser.add_argument(
+        "lang",
+        nargs="?",
+        choices=["ru", "uk"],
+        default=argparse.SUPPRESS,
+        help="same as --lang",
+    )
+    args = parser.parse_args(argv)
+    dry_run, force, lang = args.dry_run, args.force, args.lang
 
     print(f"\n{'=' * 60}")
     print(f"Meta Generation for {lang.upper()} categories")

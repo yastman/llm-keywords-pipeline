@@ -13,6 +13,7 @@ Writes RU content (`{slug}_ru.md`). Table and language id come from [opencart] o
 
 from __future__ import annotations
 
+import argparse
 import json
 from dataclasses import dataclass
 from datetime import datetime
@@ -165,7 +166,13 @@ def _header_sql() -> str:
     )
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    argparse.ArgumentParser(
+        prog="python -m llm_keywords_pipeline.generate.sql",
+        description=f"Write OpenCart SQL updates for RU category content to {OUTPUT_FILE.name}.",
+        allow_abbrev=False,
+    ).parse_args(argv)
+
     # Check [opencart] before writing anything, even with no category to update
     opencart_target(PROJECT_DIR, "ru")
     chunks: list[str] = [_header_sql()]
