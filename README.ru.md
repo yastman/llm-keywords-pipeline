@@ -252,7 +252,7 @@ deployment recipe.
 | --- | --- |
 | [AGENTS.md](AGENTS.md) | Как LLM-агент ведёт workflow: раскладка данных, команды, валидаторы. |
 | [Architecture](docs/architecture.md) | Package map, workflow boundaries и supported public surface. |
-| [Testing](docs/testing.md) | Test tiers, default commands, local git hooks, data-required skips. |
+| [Testing](docs/testing.md) | Test tiers, default commands, local git hooks, category fixtures. |
 | [Research Workflow](docs/research-workflow.md) | Как clustered keywords превращались в `RESEARCH_PROMPT.md`, `RESEARCH_DATA.md` и content brief. |
 | [Public Version](docs/public-version.md) | Что включено, что исключено и зачем оставлены prompts. |
 | [Prompt Templates](prompts/README.md) | Prepare/produce/deliver LLM workflow templates. |

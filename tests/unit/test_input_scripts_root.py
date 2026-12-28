@@ -19,9 +19,7 @@ PROBE = (
 )
 
 
-def _run(
-    code: str, args: list[str], cwd: Path, env_root: str | None, check: bool = True
-) -> list[str]:
+def _run(code: str, args: list[str], cwd: Path, env_root: str | None) -> list[str]:
     env = {k: v for k, v in os.environ.items() if k != "LLM_KEYWORDS_PROJECT_ROOT"}
     if env_root is not None:
         env["LLM_KEYWORDS_PROJECT_ROOT"] = env_root
@@ -31,8 +29,8 @@ def _run(
         env=env,
         capture_output=True,
         text=True,
-        check=check,
     )
+    assert result.returncode == 0, result.stdout + result.stderr
     return result.stdout.splitlines()
 
 
@@ -55,6 +53,4 @@ def test_config_and_scripts_honour_env_root(tmp_path):
 def test_suite_ignores_callers_env_root(tmp_path):
     code = "import sys, pytest; sys.exit(pytest.main(sys.argv[1:]))"
     args = ["-q", "--no-cov", "--color=no", "tests/unit/test_text_cli_project_root.py"]
-    summary = _run(code, args, REPO_ROOT, str(tmp_path), check=False)[-1]
-    assert "passed" in summary
-    assert "failed" not in summary
+    _run(code, args, REPO_ROOT, str(tmp_path))

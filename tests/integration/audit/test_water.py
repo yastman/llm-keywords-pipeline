@@ -20,10 +20,10 @@ class TestCalculateMetrics:
         result = calculate_metrics_from_text(text, lang="ru")
 
         assert result is not None
-        assert "total_words" in result
-        assert "water_percent" in result
-        assert "classic_nausea" in result
-        assert "academic_nausea" in result
+        assert (result["total_words"], result["water_count"]) == (22, 5)
+        assert result["water_percent"] == pytest.approx(5 / 22 * 240)
+        assert result["classic_nausea"] == math.sqrt(2)
+        assert result["academic_nausea"] == 100.0
 
     def test_water_percent_is_positive(self):
         """Water percent should be positive for normal text."""
@@ -31,7 +31,7 @@ class TestCalculateMetrics:
         result = calculate_metrics_from_text(text, lang="ru")
 
         assert result is not None
-        assert result["water_percent"] >= 0
+        assert result["water_percent"] == 30.0  # 1 of 8 words x 2.4
 
     def test_classic_nausea_is_positive(self):
         """Classic nausea should be positive."""
@@ -57,7 +57,7 @@ class TestCalculateMetrics:
         result = calculate_metrics_from_text(text, lang="uk")
 
         assert result is not None
-        assert result["total_words"] > 0
+        assert (result["total_words"], result["water_count"]) == (8, 1)
 
     def test_uk_forms_share_one_lemma(self):
         """UK forms піна/піну/піною must be lemmatized by Ukrainian morphology."""
@@ -75,12 +75,13 @@ class TestWaterCalculation:
     def test_high_stopword_text_has_high_water(self):
         """Text with many stopwords should have high water percent."""
         # Text with many stopwords
-        text = "Это и есть то что нужно для того чтобы было хорошо и правильно"
+        text = "Это и есть то что нужно и для мойки и для кузова"
         result = calculate_metrics_from_text(text, lang="ru")
 
         assert result is not None
-        # Should have relatively high water due to stopwords
-        assert result["water_count"] > 0
+        # All but "мойки" and "кузова"
+        assert (result["water_count"], result["total_words"]) == (10, 12)
+        assert result["water_percent"] == 200.0
 
 
 class TestNauseaCalculation:

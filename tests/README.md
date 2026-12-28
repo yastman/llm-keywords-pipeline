@@ -32,5 +32,4 @@ tests/
 └── conftest.py    # shared fixtures
 ```
 
-Some tests are data-required and may skip when private category/content datasets are not
-available. Public tests should prefer fixtures and `tmp_path`.
+Tests read only `tests/fixtures/` and `tmp_path`, never private category data.

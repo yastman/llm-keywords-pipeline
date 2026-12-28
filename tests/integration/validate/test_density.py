@@ -12,8 +12,8 @@ class TestCheckKeywordDensity:
         result = check_keyword_density(text, "активная пена")
 
         assert result["keyword"] == "активная пена"
-        assert result["exact_count"] >= 1
-        assert result["exact_density"] > 0
+        assert (result["exact_count"], result["total_words"]) == (2, 9)
+        assert (result["exact_density"], result["status"]) == (22.22, "SPAM")
 
     def test_keyword_not_found(self):
         """Keyword not in text should have zero density."""
@@ -41,10 +41,14 @@ class TestAnalyzeText:
         """
         result = analyze_text(text, top_n=10)
 
-        assert "total_words" in result
-        assert "word_frequencies" in result
-        assert result["total_words"] > 0
-        assert len(result["word_frequencies"]) > 0
+        assert (result["total_words"], result["content_words"]) == (26, 22)
+        assert len(result["word_frequencies"]) == 10
+        assert result["word_frequencies"][0] == {
+            "word": "пена",
+            "count": 3,
+            "density": 11.54,
+            "status": "SPAM",
+        }
 
     def test_stem_frequencies(self):
         """Stem-based analysis should group word forms."""
@@ -52,14 +56,13 @@ class TestAnalyzeText:
 
         text = """
         Полировка кузова. Полировальная машинка для полировки.
-        Полировочные пасты и полировальные круги.
+        Полировочные пасты и круги под полировку.
         """
         result = analyze_text(text, top_n=10)
 
-        assert "stem_frequencies" in result
-        # Stems should group related words (returned as list)
-        stems = result["stem_frequencies"]
-        assert isinstance(stems, list)
+        [stem] = result["stem_frequencies"]
+        assert (stem["stem"], stem["count"]) == ("полировк*", 3)
+        assert stem["forms"] == "полировка, полировки, полировку"
 
 
 class TestGetDensityStatus:
@@ -124,12 +127,10 @@ class TestCountStemFrequencies:
         ]
         result = count_stem_frequencies(words, lang="ru")
 
-        # Should have entries for stems
-        assert len(result) > 0
-        # Each stem should have count and forms/example
-        for data in result.values():
-            assert "count" in data
-            assert "forms" in data or "example" in data
+        assert {k: (v["count"], v["forms"]) for k, v in result.items()} == {
+            "машин": (3, {"машина", "машины", "машину"}),
+            "полировк": (3, {"полировка", "полировки", "полировку"}),
+        }
 
     def test_ukrainian_lang(self):
         """Ukrainian language should work (MIN_STEM_FREQUENCY=3)."""
@@ -146,7 +147,7 @@ class TestCountStemFrequencies:
         ]
         result = count_stem_frequencies(words, lang="uk")
 
-        assert len(result) > 0
+        assert {k: v["count"] for k, v in result.items()} == {"машина": 3, "полірування": 3}
 
     def test_ukrainian_forms_grouped_by_lemma(self):
         """UK word forms of one lemma form one group (audit C4)."""

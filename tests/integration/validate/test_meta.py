@@ -17,7 +17,10 @@ class TestValidateMetaFile:
             "language": "ru",
             "meta": {
                 "title": "Тестовый товар — купить, цены | Ultimate",
-                "description": "Тестовый товар от производителя Ultimate. Опт и розница. Доставка по Украине.",
+                "description": (
+                    "Тестовый товар от производителя Ultimate. Опт и розница. Доставка по Украине. "
+                    "Подбор по размеру и цвету."
+                ),
             },
             "h1": "Тестовый товар",
         }
@@ -27,8 +30,7 @@ class TestValidateMetaFile:
 
         result = validate_meta_file(str(meta_file))
 
-        assert result["overall"] in ["PASS", "WARNING"]
-        assert not result.get("errors")
+        assert (result["overall"], result["errors"]) == ("PASS", [])
 
     def test_missing_h1_fails(self, tmp_path: Path):
         """Meta file without H1 should fail validation."""
@@ -175,7 +177,7 @@ class TestValidateH1:
         result = validate_h1("Активные пены", "активная пена")
 
         assert result["passed"]
-        assert result["form"] in ["plural", "morphological"]
+        assert result["form"] == "plural"
 
     def test_h1_no_match(self):
         """H1 without keyword should fail."""
@@ -235,8 +237,10 @@ class TestMainLanguageFromPath:
         from llm_keywords_pipeline.validate import meta
 
         monkeypatch.setattr("sys.argv", ["meta", *argv, "--json"])
-        with pytest.raises(SystemExit):
+        with pytest.raises(SystemExit) as exc:
             meta.main()
+        # A one-letter title and description warn; --all also needs the absent _clean.json
+        assert exc.value.code == (2 if "--all" in argv else 1)
         out = json.loads(capsys.readouterr().out)
         return out if isinstance(out, list) else [out]
 
@@ -307,8 +311,10 @@ class TestMainLanguagePrecedence:
         from llm_keywords_pipeline.validate import meta
 
         monkeypatch.setattr("sys.argv", ["meta", *argv, "--json"])
-        with pytest.raises(SystemExit):
+        with pytest.raises(SystemExit) as exc:
             meta.main()
+        # A one-letter title and description warn; --all also needs the absent _clean.json
+        assert exc.value.code == (2 if "--all" in argv else 1)
         out = json.loads(capsys.readouterr().out)
         return out if isinstance(out, list) else [out]
 

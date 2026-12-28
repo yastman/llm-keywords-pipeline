@@ -1,319 +1,257 @@
 # tests/integration/test_validation_pipeline.py
-"""Integration tests for full validation pipeline."""
+"""Integration tests for the full validation pipeline on the RU and UK fixtures."""
 
 import json
-from pathlib import Path
 
 import pytest
 
+from llm_keywords_pipeline.analyze import category
 from llm_keywords_pipeline.core.clean_json import keyword_entries
-from tests.fixtures.real_data import (
-    UK_FIXTURE_CLEAN,
-    UK_FIXTURE_CONTENT,
-    UK_FIXTURE_META,
-    UK_FIXTURE_SLUG,
-)
+from llm_keywords_pipeline.core.text import extract_h1
+from llm_keywords_pipeline.validate import content, meta
+from llm_keywords_pipeline.validate.content import validate_content
+from llm_keywords_pipeline.validate.density import analyze_text
+from llm_keywords_pipeline.validate.meta import validate_meta_file
+from tests.fixtures.real_data import SLUG, fixture_file, place_category
 
-PROJECT_ROOT = Path(__file__).parent.parent.parent
-
-
-def find_ru_content(slug: str) -> Path | None:
-    """Find RU content file recursively in categories."""
-    for p in PROJECT_ROOT.glob(f"categories/**/{slug}/content/{slug}_ru.md"):
-        return p
-    return None
-
-
-def find_ru_meta(slug: str) -> Path | None:
-    """Find RU meta file recursively in categories."""
-    for p in PROJECT_ROOT.glob(f"categories/**/{slug}/meta/{slug}_meta.json"):
-        return p
-    return None
+MAIN_KEYWORD = {"ru": "активная пена", "uk": "активна піна"}
+MISSING = {
+    "ru": {"core": "пена для мойки двигателя", "commercial": "активная пена цена"},
+    "uk": {"core": "піна для миття двигуна", "commercial": "активна піна ціна"},
+}
+# Without this keyword core coverage is 3 of 5, below the target
+KEYWORD_GONE = {"ru": ("еногенератор", "рибор"), "uk": ("іногенератор", "рилад")}
+H1_WITHOUT_KEYWORD = {
+    "ru": ("# Активная пена", "# Густая пена"),
+    "uk": ("# Активна піна", "# Густа піна"),
+}
 
 
-def find_ru_clean(slug: str) -> Path | None:
-    """Find RU clean JSON recursively in categories."""
-    for p in PROJECT_ROOT.glob(f"categories/**/{slug}/data/{slug}_clean.json"):
-        return p
-    return None
+def _read(path):
+    return path.read_text(encoding="utf-8")
 
 
-def find_uk_content(slug: str) -> Path | None:
-    """Find UK content file in uk/categories, else the hand-written fixture."""
-    path = PROJECT_ROOT / "uk" / "categories" / slug / "content" / f"{slug}_uk.md"
-    if path.exists():
-        return path
-    return UK_FIXTURE_CONTENT if slug == UK_FIXTURE_SLUG else None
+def _replace(path, old, new):
+    text = _read(path)
+    assert old in text
+    path.write_text(text.replace(old, new), encoding="utf-8")
 
 
-def find_uk_meta(slug: str) -> Path | None:
-    """Find UK meta file in uk/categories, else the hand-written fixture."""
-    path = PROJECT_ROOT / "uk" / "categories" / slug / "meta" / f"{slug}_meta.json"
-    if path.exists():
-        return path
-    return UK_FIXTURE_META if slug == UK_FIXTURE_SLUG else None
+def _split(lang):
+    """Core and commercial keywords of the fixture _clean.json."""
+    groups = json.loads(_read(fixture_file(lang, SLUG, "clean")))["keywords"]
+    core = [k["keyword"] for g in ("primary", "secondary", "supporting") for k in groups[g]]
+    return core, [k["keyword"] for k in groups["commercial"]]
 
 
-def find_uk_clean(slug: str) -> Path | None:
-    """Find UK clean JSON in uk/categories, else the hand-written fixture."""
-    path = PROJECT_ROOT / "uk" / "categories" / slug / "data" / f"{slug}_clean.json"
-    if path.exists():
-        return path
-    return UK_FIXTURE_CLEAN if slug == UK_FIXTURE_SLUG else None
+@pytest.fixture
+def run(data_root, monkeypatch, capsys):
+    """Run a validator's main() with --json; return its exit code and result."""
+    monkeypatch.setattr(category, "PROJECT_ROOT", data_root)
+    monkeypatch.setattr(category, "SEMANTICS_CSV", None)
+
+    def _run(module, *argv):
+        monkeypatch.setattr("sys.argv", ["prog", *map(str, argv), "--json"])
+        with pytest.raises(SystemExit) as exc:
+            module.main()
+        return exc.value.code, json.loads(capsys.readouterr().out)
+
+    return _run
 
 
 class TestFullValidationPipeline:
-    """Test complete validation workflow on real categories."""
+    """The commands of the workflow, with the keyword source, on one category."""
 
-    @pytest.fixture
-    def category_slug(self):
-        return "aktivnaya-pena"
+    @staticmethod
+    def _content(run, files, lang):
+        return run(content, files["content"], "--with-analysis", SLUG, "--lang", lang)
 
-    def test_full_ru_validation_pipeline(self, category_slug):
-        """Full RU validation pipeline works end-to-end."""
-        # Paths
-        meta_path = find_ru_meta(category_slug)
-        content_path = find_ru_content(category_slug)
-        clean_path = find_ru_clean(category_slug)
+    @staticmethod
+    def _meta(run, files, lang):
+        return run(meta, files["meta"], "--keywords", files["clean"], "--lang", lang)
 
-        if not all([meta_path, content_path, clean_path]):
-            pytest.skip("Category data not complete")
+    def _check_good_category(self, run, root, lang):
+        files = place_category(root, lang, SLUG)
 
-        # 1. Load clean.json for primary keyword
-        clean_data = json.loads(clean_path.read_text(encoding="utf-8"))
-        keywords = keyword_entries(clean_data)
-        primary_keyword = (
-            keywords[0].get("keyword", "активная пена") if keywords else "активная пена"
+        code, result = self._meta(run, files, lang)
+        assert (code, result["overall"], result["errors"]) == (0, "PASS", [])
+        assert result["title"]["checks"]["primary_keyword"]["message"] == (
+            f"Found: {MAIN_KEYWORD[lang]}"
         )
+        assert result["h1"]["validation"]["form"] == "exact"
 
-        # 2. Validate meta
-        from llm_keywords_pipeline.validate.meta import validate_meta_file
+        code, result = self._content(run, files, lang)
+        assert code == 0
+        assert result["summary"] == {"overall": "PASS", "blockers": [], "warnings": []}
+        assert result["primary_keyword"] == MAIN_KEYWORD[lang]
+        coverage = result["checks"]["coverage"]
+        assert coverage["overall"] == "PASS"
+        assert coverage["core"] == {
+            "total": 5,
+            "found": 4,
+            "coverage_percent": 80.0,
+            "target": 70,
+            "passed": True,
+            "missing_keywords": [MISSING[lang]["core"]],
+        }
+        commercial = coverage["commercial"]
+        assert (commercial["found"], commercial["total"]) == (1, 2)
+        assert commercial["coverage_percent"] == 50.0
+        assert commercial["missing_keywords"] == [MISSING[lang]["commercial"]]
 
-        meta_result = validate_meta_file(str(meta_path), lang="ru")
-        assert meta_result is not None
-        assert "overall" in meta_result
+        density = analyze_text(_read(files["content"]), lang=lang)
+        assert (density["total_words"], density["spam_detected"]) == (257, False)
 
-        # 3. Validate content
-        from llm_keywords_pipeline.validate.content import validate_content
+    def test_full_ru_validation_pipeline(self, run, data_root):
+        """RU category: every step passes with the expected coverage."""
+        self._check_good_category(run, data_root, "ru")
 
-        content_result = validate_content(
-            str(content_path),
-            primary_keyword=primary_keyword,
-            mode="seo",
-            lang="ru",
-        )
-        assert "summary" in content_result
-        assert "overall" in content_result["summary"]
+    def test_full_uk_validation_pipeline(self, run, data_root):
+        """UK category: every step passes with the expected coverage."""
+        self._check_good_category(run, data_root, "uk")
 
-        # 4. Check density
-        from llm_keywords_pipeline.validate.density import analyze_text
+    @pytest.mark.parametrize("lang", ["ru", "uk"])
+    def test_coverage_below_the_target_warns(self, run, data_root, lang):
+        files = place_category(data_root, lang, SLUG)
+        _replace(files["content"], *KEYWORD_GONE[lang])
 
-        text = content_path.read_text(encoding="utf-8")
-        density_result = analyze_text(text, lang="ru")
-        assert density_result["total_words"] > 0
+        code, result = self._content(run, files, lang)
 
-        # Integration assertion: pipeline completes without errors
-        print(f"\nPipeline results for {category_slug}:")
-        print(f"  Meta: {meta_result.get('overall', 'N/A')}")
-        print(f"  Content: {content_result['summary']['overall']}")
-        print(f"  Density: {density_result['total_words']} words")
+        assert code == 1
+        assert result["summary"] == {"overall": "WARNING", "blockers": [], "warnings": ["coverage"]}
+        coverage = result["checks"]["coverage"]
+        assert coverage["overall"] == "WARNING"
+        core = coverage["core"]
+        assert (core["found"], core["total"], core["coverage_percent"]) == (3, 5, 60.0)
+        assert core["passed"] is False
 
-    def test_full_uk_validation_pipeline(self, category_slug):
-        """Full UK validation pipeline works end-to-end."""
-        # Paths
-        meta_path = find_uk_meta(category_slug)
-        content_path = find_uk_content(category_slug)
-        clean_path = find_uk_clean(category_slug)
+    @pytest.mark.parametrize("lang", ["ru", "uk"])
+    def test_main_keyword_missing_from_h1_fails(self, run, data_root, lang):
+        files = place_category(data_root, lang, SLUG)
+        _replace(files["content"], *H1_WITHOUT_KEYWORD[lang])
 
-        if not all([meta_path, content_path, clean_path]):
-            pytest.skip("UK category data not complete")
+        code, result = self._content(run, files, lang)
 
-        # 1. Load clean.json for primary keyword
-        clean_data = json.loads(clean_path.read_text(encoding="utf-8"))
-        keywords = keyword_entries(clean_data)
-        primary_keyword = keywords[0].get("keyword", "активна піна") if keywords else "активна піна"
-        if clean_path == UK_FIXTURE_CLEAN:
-            # Differs from the default above, so a wrong read of the fixture fails here
-            assert primary_keyword == "активна піна для авто"
+        assert code == 2
+        assert result["summary"] == {
+            "overall": "FAIL",
+            "blockers": ["primary_keyword"],
+            "warnings": [],
+        }
 
-        # 2. Validate meta
-        from llm_keywords_pipeline.validate.meta import validate_meta_file
+    @pytest.mark.parametrize("lang", ["ru", "uk"])
+    @pytest.mark.parametrize(
+        ("suffix", "verdict", "code"), [(" x" * 15, "WARNING", 1), (": x", "FAIL", 2)]
+    )
+    def test_broken_title_changes_the_meta_verdict(
+        self, run, data_root, lang, suffix, verdict, code
+    ):
+        files = place_category(data_root, lang, SLUG)
+        title = json.loads(_read(files["meta"]))["meta"]["title"]
+        _replace(files["meta"], f'"{title}"', f'"{title}{suffix}"')
 
-        meta_result = validate_meta_file(str(meta_path), lang="uk")
-        assert meta_result is not None
-        assert "overall" in meta_result
+        result = self._meta(run, files, lang)
 
-        # 3. Validate content
-        from llm_keywords_pipeline.validate.content import validate_content
-
-        content_result = validate_content(
-            str(content_path),
-            primary_keyword=primary_keyword,
-            mode="seo",
-            lang="uk",
-        )
-        assert "summary" in content_result
-
-        # Integration assertion
-        print(f"\nUK Pipeline results for {category_slug}:")
-        print(f"  Meta: {meta_result.get('overall', 'N/A')}")
-        print(f"  Content: {content_result['summary']['overall']}")
+        assert (result[0], result[1]["overall"]) == (code, verdict)
+        assert result[1]["title"]["overall"] == verdict
+        assert result[1]["description"]["overall"] == "PASS"
 
 
 class TestCrossValidation:
     """Test validation consistency across components."""
 
     def test_meta_content_h1_consistency(self):
-        """H1 in meta and content share core keyword."""
-        slug = "aktivnaya-pena"
+        """The fixtures of one category carry one H1."""
+        meta_h1 = json.loads(_read(fixture_file("ru", SLUG, "meta")))["h1"]
 
-        meta_path = find_ru_meta(slug)
-        content_path = find_ru_content(slug)
-
-        if not meta_path or not content_path:
-            pytest.skip("Data not available")
-
-        # Load meta H1
-        meta_data = json.loads(meta_path.read_text(encoding="utf-8"))
-        meta_h1 = meta_data.get("h1", "")
-
-        # Extract content H1
-        from llm_keywords_pipeline.core.text import extract_h1
-
-        content_text = content_path.read_text(encoding="utf-8")
-        content_h1 = extract_h1(content_text)
-
-        # Both should exist
-        assert meta_h1, "Meta H1 should exist"
-        assert content_h1, "Content H1 should exist"
-
-        # They should share at least one meaningful word (e.g., "пена")
-        meta_words = set(meta_h1.lower().split())
-        content_words = set(content_h1.lower().split())
-
-        # Filter out short words (stopwords)
-        meta_words = {w for w in meta_words if len(w) > 2}
-        content_words = {w for w in content_words if len(w) > 2}
-
-        # Should have at least one common word
-        common = meta_words & content_words
-        assert len(common) > 0, (
-            f"No common words between meta H1 '{meta_h1}' and content H1 '{content_h1}'"
-        )
+        assert meta_h1 == "Активная пена для бесконтактной мойки"
+        assert extract_h1(_read(fixture_file("ru", SLUG, "content"))) == meta_h1
 
     def test_keywords_in_content(self):
-        """Keywords from clean.json appear in content."""
-        slug = "aktivnaya-pena"
+        """The keywords of _clean.json the text holds verbatim, main keyword first."""
+        text = _read(fixture_file("ru", SLUG, "content")).lower()
+        entries = keyword_entries(json.loads(_read(fixture_file("ru", SLUG, "clean"))))
 
-        clean_path = find_ru_clean(slug)
-        content_path = find_ru_content(slug)
-
-        if not clean_path or not content_path:
-            pytest.skip("Data not available")
-
-        # Load keywords
-        clean_data = json.loads(clean_path.read_text(encoding="utf-8"))
-        keywords = keyword_entries(clean_data)
-
-        if not keywords:
-            pytest.skip("No keywords in clean.json")
-
-        # Get first 3 keywords
-        kw_list = []
-        for kw in keywords[:3]:
-            if isinstance(kw, dict):
-                kw_list.append(kw.get("keyword", "").lower())
-            else:
-                kw_list.append(str(kw).lower())
-
-        # Check they appear in content
-        content_text = content_path.read_text(encoding="utf-8").lower()
-
-        found_count = sum(1 for kw in kw_list if kw in content_text)
-
-        # At least primary keyword should be present
-        assert found_count >= 1, f"Expected at least 1 keyword from {kw_list} in content"
+        assert [k["keyword"] for k in entries if k["keyword"] in text] == [
+            "активная пена",
+            "пена для бесконтактной мойки",
+            "концентрат для мойки",
+            "пеногенератор",
+            "купить активную пену",
+        ]
 
 
 class TestValidationModes:
-    """Test different validation modes."""
+    """One text with core coverage below the target, in both modes."""
 
-    def test_seo_mode_returns_expected_structure(self):
-        """SEO mode returns expected validation structure."""
-        content_path = find_ru_content("aktivnaya-pena")
-        if content_path is None:
-            pytest.skip("Content not available")
-
-        from llm_keywords_pipeline.validate.content import validate_content
-
-        result = validate_content(
-            str(content_path),
+    @staticmethod
+    def _validate(tmp_path, mode):
+        text = tmp_path / "text.md"
+        text.write_text(_read(fixture_file("ru", SLUG, "content")), encoding="utf-8")
+        _replace(text, *KEYWORD_GONE["ru"])
+        core, commercial = _split("ru")
+        return validate_content(
+            str(text),
             primary_keyword="активная пена",
-            mode="seo",
+            core_keywords=core,
+            commercial_keywords=commercial,
+            mode=mode,
             lang="ru",
         )
 
-        # Should have expected keys
-        assert "checks" in result
-        assert "summary" in result
+    def test_seo_mode_returns_expected_structure(self, tmp_path):
+        """SEO mode reports the coverage figures but does not count them."""
+        result = self._validate(tmp_path, "seo")
 
-        # Checks should have structure and primary_keyword
-        assert "structure" in result["checks"]
-        assert "primary_keyword" in result["checks"]
+        assert result["summary"] == {"overall": "PASS", "blockers": [], "warnings": []}
+        checks = result["checks"]
+        assert checks["structure"]["overall"] == "PASS"
+        assert checks["primary_keyword"]["overall"] == "PASS"
+        assert checks["coverage"]["overall"] == "INFO"
+        assert checks["coverage"]["core"]["coverage_percent"] == 60.0
+        assert checks["quality"]["overall"] == "SKIPPED"
 
-    def test_quality_mode_returns_expected_structure(self):
-        """Quality mode returns expected validation structure."""
-        content_path = find_ru_content("aktivnaya-pena")
-        if content_path is None:
-            pytest.skip("Content not available")
+    def test_quality_mode_returns_expected_structure(self, tmp_path):
+        """Quality mode warns about the same coverage and measures the text."""
+        result = self._validate(tmp_path, "quality")
 
-        from llm_keywords_pipeline.validate.content import validate_content
-
-        result = validate_content(
-            str(content_path),
-            primary_keyword="активная пена",
-            mode="quality",
-            lang="ru",
-        )
-
-        # Should have expected keys
-        assert "checks" in result
-        assert "summary" in result
+        assert result["summary"] == {"overall": "WARNING", "blockers": [], "warnings": ["coverage"]}
+        checks = result["checks"]
+        assert checks["coverage"]["overall"] == "WARNING"
+        assert checks["coverage"]["core"]["coverage_percent"] == 60.0
+        assert checks["quality"]["overall"] == "PASS"
 
 
 class TestLanguageSupport:
     """Test RU/UK language switching."""
 
     def test_meta_validation_respects_lang_parameter(self):
-        """validate.meta uses correct patterns for language."""
-        uk_meta_path = find_uk_meta("aktivnaya-pena")
+        """The lang argument wins over the "language" key of the meta file."""
+        path = str(fixture_file("uk", SLUG, "meta"))
+        clean = str(fixture_file("uk", SLUG, "clean"))
 
-        if uk_meta_path is None:
-            pytest.skip("UK meta not available")
-
-        from llm_keywords_pipeline.validate.meta import validate_meta_file
-
-        result = validate_meta_file(str(uk_meta_path), lang="uk")
-
-        # Language should be detected/set
-        assert result.get("lang") == "uk"
+        for lang in ("uk", "ru"):
+            result = validate_meta_file(path, clean, lang=lang)
+            assert (result["lang"], result["overall"]) == (lang, "PASS")
 
     def test_content_validation_respects_lang_parameter(self):
-        """validate_content uses correct stopwords for language."""
-        uk_content_path = find_uk_content("aktivnaya-pena")
+        """UK text: PASS as uk; as ru its stopwords are unknown and the water is too low."""
+        core, commercial = _split("uk")
 
-        if uk_content_path is None:
-            pytest.skip("UK content not available")
+        def validate(lang):
+            return validate_content(
+                str(fixture_file("uk", SLUG, "content")),
+                primary_keyword="активна піна",
+                core_keywords=core,
+                commercial_keywords=commercial,
+                lang=lang,
+            )
 
-        from llm_keywords_pipeline.validate.content import validate_content
+        result = validate("uk")
+        assert result["summary"] == {"overall": "PASS", "blockers": [], "warnings": []}
+        assert result["checks"]["coverage"]["core"]["found"] == 4
+        assert result["checks"]["quality"]["water"]["value"] == 62.8
 
-        result = validate_content(
-            str(uk_content_path),
-            primary_keyword="активна піна",
-            mode="seo",
-            lang="uk",
-        )
-
-        # Should complete without error
-        assert "summary" in result
-        assert result["summary"]["overall"] in ("PASS", "WARN", "FAIL")
+        as_ru = validate("ru")
+        assert as_ru["checks"]["quality"]["water"]["status"] == "WARNING"
+        assert "quality" in as_ru["summary"]["warnings"]

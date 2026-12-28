@@ -202,8 +202,9 @@ def test_brief_and_content_show_one_coverage_target(
 
     args = ["content", str(text), "конфеты", "--with-analysis", SLUG, "--lang", lang]
     monkeypatch.setattr(sys, "argv", args)
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as exc:
         content.main()
+    assert exc.value.code == 2  # the one-line text has no intro
     assert f" target={target}%\n" in capsys.readouterr().out
 
 

@@ -178,6 +178,7 @@ def test_run_analyze_call_form_still_parses(monkeypatch):
         lambda slug, lang: seen.update(slug=slug, lang=lang) or {"error": "stop"},
     )
     monkeypatch.setattr(sys, "argv", ["category", *argv])
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as exc:
         category.main()
+    assert exc.value.code == 1  # the fake analysis is an error
     assert seen == {"slug": "antibitum", "lang": "ru"}

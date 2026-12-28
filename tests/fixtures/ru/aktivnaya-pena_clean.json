@@ -1,0 +1,22 @@
+{
+  "id": "aktivnaya-pena",
+  "name": "Активная пена",
+  "keywords": {
+    "primary": [
+      {"keyword": "активная пена", "volume": 100, "cluster": "main", "intent": "commercial"}
+    ],
+    "secondary": [
+      {"keyword": "пена для бесконтактной мойки", "volume": 50, "cluster": "main"},
+      {"keyword": "концентрат для мойки", "volume": 40, "cluster": "main"}
+    ],
+    "supporting": [
+      {"keyword": "пеногенератор", "volume": 30, "cluster": "related"},
+      {"keyword": "пена для мойки двигателя", "volume": 20, "cluster": "related"}
+    ],
+    "commercial": [
+      {"keyword": "купить активную пену", "volume": 15, "cluster": "commercial", "use_in": "meta_only"},
+      {"keyword": "активная пена цена", "volume": 10, "cluster": "commercial", "use_in": "meta_only"}
+    ]
+  },
+  "stats": {"before": 7, "after": 7, "total_volume": 265}
+}

@@ -38,22 +38,20 @@ class TestNormalizeKeyword:
 
         assert normalize_keyword("") == ""
 
-    def test_returns_string(self):
+    def test_outer_spaces_are_dropped(self):
         from llm_keywords_pipeline.analyze.duplicates import normalize_keyword
 
-        result = normalize_keyword("  купить авто  ")
-        assert isinstance(result, str)
+        assert normalize_keyword("  купить авто  ") == "купить авто"
 
 
 class TestFindDuplicatesInKeywords:
-    """find_duplicates_in_keywords must return a list."""
+    """find_duplicates_in_keywords returns only groups with duplicates."""
 
-    def test_returns_list(self):
+    def test_different_keywords_are_no_duplicates(self):
         from llm_keywords_pipeline.analyze.duplicates import find_duplicates_in_keywords
 
         kws = [{"keyword": "авто", "volume": 100}, {"keyword": "машина", "volume": 50}]
-        result = find_duplicates_in_keywords(kws)
-        assert isinstance(result, list)
+        assert find_duplicates_in_keywords(kws) == []
 
     def test_empty_input(self):
         from llm_keywords_pipeline.analyze.duplicates import find_duplicates_in_keywords
