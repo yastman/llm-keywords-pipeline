@@ -84,7 +84,7 @@ def execute_sql_file(conn, sql_path: Path) -> int:
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if not args:
-        print("Usage: python scripts/upload_to_db.py <file.sql>")
+        print("Usage: uv run python scripts/upload_to_db.py <file.sql>")
         return 1
 
     sql_path = Path(args[0])

@@ -17,7 +17,7 @@ operational data.
 
 - Production category datasets.
 - Private SEO content and generated reports.
-- Private `RESEARCH_PROMPT.md` / `RESEARCH_DATA.md` outputs and SERP exports.
+- Private `RESEARCH_PROMPT.md` / `RESEARCH_DATA.md` outputs.
 - External LLM orchestration and worker logs.
 - Local agent prompts, signal files, and session logs.
 - Deployment scripts and environment-specific infrastructure.

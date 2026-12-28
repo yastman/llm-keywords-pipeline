@@ -168,7 +168,7 @@ def _header_sql() -> str:
 
 def main(argv: list[str] | None = None) -> None:
     argparse.ArgumentParser(
-        prog="python -m llm_keywords_pipeline.generate.sql",
+        prog="uv run python -m llm_keywords_pipeline.generate.sql",
         description=f"Write OpenCart SQL updates for RU category content to {OUTPUT_FILE.name}.",
         allow_abbrev=False,
     ).parse_args(argv)

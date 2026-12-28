@@ -571,7 +571,7 @@ def list_all_categories():
 
 def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(
-        prog="python -m llm_keywords_pipeline.batch.generate",
+        prog="uv run python -m llm_keywords_pipeline.batch.generate",
         description="Analyze and validate RU category texts in batch.",
         allow_abbrev=False,
     )

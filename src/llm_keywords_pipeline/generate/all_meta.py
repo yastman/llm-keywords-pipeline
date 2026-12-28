@@ -234,7 +234,7 @@ def process_categories(
 
 def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(
-        prog="python -m llm_keywords_pipeline.generate.all_meta",
+        prog="uv run python -m llm_keywords_pipeline.generate.all_meta",
         description="Generate meta tags for all categories of one language.",
         allow_abbrev=False,
     )
