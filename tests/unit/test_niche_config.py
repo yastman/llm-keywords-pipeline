@@ -295,17 +295,10 @@ def test_each_content_standard_switch(data_root, key, issue):
 
     _toml(data_root, f"[content_standards]\n{key} = true\n")
 
-    issues = check_content_standards(SWEETS_RU, lang="ru")["issues"]
+    result = check_content_standards(SWEETS_RU, lang="ru")
 
-    assert len(issues) == 1 and issue in issues[0]
-
-
-def test_safety_switch_makes_warning(data_root):
-    from llm_keywords_pipeline.validate.content import check_content_standards
-
-    _toml(data_root, "[content_standards]\nsafety_block = true\n")
-
-    assert check_content_standards(SWEETS_RU, lang="ru")["overall"] == "WARNING"
+    assert len(result["issues"]) == 1 and issue in result["issues"][0]
+    assert result["overall"] == "WARNING"
 
 
 # --- editorial tone (analyze.category) -------------------------------------------------

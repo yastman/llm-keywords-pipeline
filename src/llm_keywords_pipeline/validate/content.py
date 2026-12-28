@@ -21,14 +21,15 @@ Usage:
 Exit codes:
     0 = PASS (all checks passed)
     1 = WARNING (minor issues)
-    2 = FAIL (blockers found)
+    2 = FAIL (blockers found), or the check could not run
 """
 
+import argparse
 import json
 import re
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 # Fix Windows encoding issues for emojis/Cyrillic
 if sys.platform == "win32":
@@ -57,6 +58,7 @@ from llm_keywords_pipeline.core.text import (
     extract_h2s,
     extract_intro,
 )
+from llm_keywords_pipeline.validate.seo import count_keyword_lemma_ngrams
 
 # MD-Linting (pymarkdownlnt)
 try:
@@ -75,12 +77,22 @@ VALIDATION_MODES = ("quality", "seo")
 # =============================================================================
 
 
+_FAQ_H2_RE = re.compile(r"^##\s.*(?:faq|вопрос|питан(?:ня|ь))", re.IGNORECASE)
+_BOLD_Q_RE = re.compile(r"\*\*[QВ][:.]")
+# An H3, or a bold phrase with a question mark that opens the line or the list item
+_FAQ_QUESTION_RE = re.compile(r"###\s+\S|\s*(?:[-*+]\s+|\d+[.)]\s+)?\*\*[^*]+(?:\?\*\*|\*\*\s*\?)")
+
+
 def count_faq(text: str) -> int:
-    """Count FAQ questions."""
-    # Look for **Q:** or **В:** patterns
-    q_pattern = r"\*\*[QВ][:\.]"
-    matches = re.findall(q_pattern, text)
-    return len(matches)
+    """Count FAQ questions: H3 and bold questions under a FAQ H2, `**Q:**`/`**В:**` anywhere."""
+    count = 0
+    in_faq = False
+    for line in text.splitlines():
+        if re.match(r"##?\s", line):
+            in_faq = bool(_FAQ_H2_RE.match(line))
+        elif _BOLD_Q_RE.search(line) or (in_faq and _FAQ_QUESTION_RE.match(line)):
+            count += 1
+    return count
 
 
 # =============================================================================
@@ -105,6 +117,7 @@ def check_structure(text: str) -> dict:
     h2_result: dict[str, Any] = {"passed": False, "count": 0}
     results: dict[str, Any] = {
         "h1": h1_result,
+        "h1_count": {"passed": False, "count": 0},
         "intro": {"passed": False, "words": 0},
         "h2_count": h2_result,
         "faq_count": {"info": True, "count": 0},
@@ -115,6 +128,8 @@ def check_structure(text: str) -> dict:
     h1 = extract_h1(text)
     results["h1"]["value"] = h1
     results["h1"]["passed"] = h1 is not None
+    h1_count = len(re.findall(r"^#\s+.+$", text, re.MULTILINE))
+    results["h1_count"] = {"passed": h1_count == 1, "count": h1_count}
 
     # Intro
     intro = extract_intro(text)
@@ -135,6 +150,7 @@ def check_structure(text: str) -> dict:
     # Overall
     blockers = [
         not results["h1"]["passed"],
+        not results["h1_count"]["passed"],
         not results["intro"]["passed"],
         not results["h2_count"]["passed"],
     ]
@@ -147,9 +163,11 @@ def check_structure(text: str) -> dict:
     return results
 
 
-def check_primary_keyword(text: str, primary_keyword: str, lang: str = "ru") -> dict:
+def check_primary_keyword(
+    text: str, primary_keyword: str, lang: str = "ru", use_semantic: bool = True
+) -> dict:
     """
-    Check primary keyword placement using morphology-aware matching.
+    Check primary keyword placement; use_semantic=False accepts only the exact form.
 
     BLOCKER:
     - Primary keyword in H1
@@ -168,31 +186,29 @@ def check_primary_keyword(text: str, primary_keyword: str, lang: str = "ru") -> 
         "overall": "FAIL",
     }
 
-    # Use KeywordMatcher for morphology-aware matching
     matcher = KeywordMatcher(lang=lang)
+
+    def find(part: str) -> tuple[bool, str | None]:
+        if use_semantic:
+            return matcher.find_in_text(primary_keyword, part)
+        found = matcher.match_exact(primary_keyword, part)
+        return found, primary_keyword if found else None
 
     # In H1
     h1 = extract_h1(text)
     if h1:
-        found, form = matcher.find_in_text(primary_keyword, h1)
+        found, form = find(h1)
         results["in_h1"]["passed"] = found
         results["in_h1"]["form"] = form
 
     # In intro
     intro = extract_intro(text)
-    found_intro, form_intro = matcher.find_in_text(primary_keyword, intro)
+    found_intro, form_intro = find(intro)
     results["in_intro"]["passed"] = found_intro
     results["in_intro"]["form"] = form_intro
 
-    # Frequency (informational) - count all morphological forms
-    keyword_lower = primary_keyword.lower()
-    text_lower = text.lower()
-    # Basic count for exact match
-    count = text_lower.count(keyword_lower)
-    # Also count morphological variations
-    _, all_forms = matcher.find_in_text(primary_keyword, text)
-    if all_forms and all_forms != keyword_lower:
-        count += text_lower.count(all_forms.lower())
+    # Frequency (informational): the check-seo counter, inflected forms included
+    count = count_keyword_lemma_ngrams(text, primary_keyword, lang)
     results["frequency"]["count"] = count
 
     if count < QUALITY_THRESHOLDS["keyword_freq_min"]:
@@ -211,84 +227,13 @@ def check_primary_keyword(text: str, primary_keyword: str, lang: str = "ru") -> 
     return results
 
 
-def check_primary_keyword_semantic(
-    text: str, primary_keyword: str, use_llm: bool = False, lang: str = "ru"
+def check_keyword_coverage(
+    text: str, keywords: list[str], lang: str = "ru", use_semantic: bool = True
 ) -> dict:
-    """
-    Semantic check for primary keyword using morphology-aware matching.
-
-    Uses KeywordMatcher for proper Russian morphology instead of manual stemming.
-
-    Instead of exact match, checks semantic equivalence:
-    - "чернитель резины" ≈ "чернители шин" (singular/plural + synonym)
-    - "очиститель дисков" ≈ "очистители дисков" (singular/plural)
-
-    Args:
-        text: Full content text
-        primary_keyword: Target keyword
-        use_llm: If True, generates prompt for external LLM check
-
-    Returns:
-        Dict with semantic analysis
-    """
-    h1 = extract_h1(text) or ""
-    intro = extract_intro(text)
-
-    results: dict[str, Any] = {
-        "keyword": primary_keyword,
-        "h1": h1,
-        "intro_preview": intro[:200],
-        "semantic_h1": False,
-        "semantic_intro": False,
-        "confidence": 0,
-        "overall": "PENDING",
-        "llm_prompt": None,
-    }
-
-    # Use KeywordMatcher for morphology-aware matching
-    matcher = KeywordMatcher(lang=lang)
-
-    # Check H1 semantically
-    h1_matched, _ = matcher.find_in_text(primary_keyword, h1)
-    results["semantic_h1"] = h1_matched
-
-    # Check intro semantically
-    intro_matched, _ = matcher.find_in_text(primary_keyword, intro)
-    results["semantic_intro"] = intro_matched
-
-    # Calculate confidence
-    if results["semantic_h1"] and results["semantic_intro"]:
-        results["confidence"] = 90
-        results["overall"] = "PASS"
-    elif results["semantic_h1"]:
-        results["confidence"] = 60
-        results["overall"] = "WARNING"
-    else:
-        results["confidence"] = 30
-        results["overall"] = "FAIL"
-
-    # Generate LLM prompt for verification
-    if use_llm:
-        results["llm_prompt"] = f"""Проверь семантическое покрытие ключевого слова.
-
-KEYWORD: "{primary_keyword}"
-H1: "{h1}"
-INTRO: "{intro[:300]}..."
-
-ВОПРОСЫ:
-1. H1 семантически покрывает keyword? (учитывай ед/мн число, синонимы)
-2. Intro содержит keyword или семантический эквивалент?
-
-Ответь: {{"h1_ok": bool, "intro_ok": bool, "reason": "..."}}"""
-
-    return results
-
-
-def check_keyword_coverage(text: str, keywords: list[str], lang: str = "ru") -> dict:
     """
     Check keyword coverage (legacy, for backwards compatibility).
 
-    Uses CoverageChecker with morphology-aware matching.
+    Uses CoverageChecker; use_semantic=False accepts only the exact form.
 
     Adaptive targets:
     - ≤5 keywords: 70% coverage
@@ -310,7 +255,7 @@ def check_keyword_coverage(text: str, keywords: list[str], lang: str = "ru") -> 
         }
 
     checker = CoverageChecker(lang=lang)
-    result = checker.check(keywords, text, use_lemma=True)
+    result = checker.check(keywords, text, use_lemma=use_semantic)
 
     # Convert to legacy format (found_keywords as list of strings, not dicts)
     found_kw_strings = [item["keyword"] for item in result["found_keywords"]]
@@ -407,7 +352,11 @@ def check_quality(text: str, lang: str = "ru") -> dict:
 
     try:
         clean_text = clean_markdown(text)
-        metrics: dict = calculate_water_and_nausea(clean_text, lang=lang)  # ty: ignore[invalid-assignment]  # None (no Cyrillic words) ends in the except below as ERROR
+        metrics = calculate_water_and_nausea(clean_text, lang=lang)
+        if metrics is None:
+            results["error"] = "The text has no Cyrillic words: water and nausea are not measured"
+            results["overall"] = "ERROR"
+            return results
 
         # Water
         water = metrics.get("water_percent", 0)
@@ -693,14 +642,7 @@ def check_content_standards(text: str, lang: str = "ru") -> dict:
     crosslinks = re.findall(r"\]\(/", text)
     results["crosslinks_count"] = len(crosslinks)
 
-    # Determine overall status
-    critical_missing = required["safety_block"] and not results["safety_block"]
-    warnings_count = len(results["issues"])
-
-    if critical_missing or warnings_count >= 3:
-        results["overall"] = "WARNING"
-    else:
-        results["overall"] = "OK"
+    results["overall"] = "WARNING" if results["issues"] else "OK"
 
     return results
 
@@ -781,7 +723,7 @@ def validate_content(
         all_keywords: List of all keywords for coverage check (legacy)
         core_keywords: Topic/editorial keywords (v8.4)
         commercial_keywords: Transactional keywords (v8.4)
-        use_semantic: If True (default), use semantic matching (hybrid approach)
+        use_semantic: If True (default), inflected forms match; False needs the exact form
         mode: "quality" (default) or "seo" (simplified SEO mode)
 
     Returns:
@@ -791,7 +733,7 @@ def validate_content(
         return {"error": f"Invalid mode: {mode}. Expected one of: {', '.join(VALIDATION_MODES)}"}
 
     path = Path(file_path)
-    if not path.exists():
+    if not path.is_file():
         return {"error": f"File not found: {file_path}"}
 
     text = path.read_text(encoding="utf-8")
@@ -801,26 +743,7 @@ def validate_content(
     # intro length / H2 count as blockers (blockers are defined below).
     structure = check_structure(text)
 
-    # "semantic" here really means lemma/stem matching via KeywordMatcher.
-    # We allow it for both RU and UK to avoid forcing awkward exact forms.
-    semantic_allowed = use_semantic
-
-    # Primary keyword: exact or semantic check
-    primary_kw = check_primary_keyword(text, primary_keyword, lang=lang)
-    semantic_kw = None
-
-    if semantic_allowed and (use_semantic or primary_kw["overall"] == "FAIL"):
-        # Run semantic check as fallback or if requested
-        semantic_kw = check_primary_keyword_semantic(
-            text, primary_keyword, use_llm=semantic_allowed, lang=lang
-        )
-
-        # If semantic passes but exact fails, upgrade status
-        if primary_kw["overall"] == "FAIL" and semantic_kw["overall"] in ["PASS", "WARNING"]:
-            primary_kw["semantic_override"] = True
-            primary_kw["semantic_result"] = semantic_kw
-            primary_kw["overall"] = semantic_kw["overall"]
-            primary_kw["note"] = f"Semantic match (confidence: {semantic_kw['confidence']}%)"
+    primary_kw = check_primary_keyword(text, primary_keyword, lang=lang, use_semantic=use_semantic)
 
     # Coverage: use split if available (v8.4), otherwise legacy
     if core_keywords is not None or commercial_keywords is not None:
@@ -828,11 +751,13 @@ def validate_content(
             text,
             core_keywords or [],
             commercial_keywords or [],
-            use_semantic=semantic_allowed,
+            use_semantic=use_semantic,
             lang=lang,
         )
     else:
-        coverage = check_keyword_coverage(text, all_keywords or [], lang=lang)
+        coverage = check_keyword_coverage(
+            text, all_keywords or [], lang=lang, use_semantic=use_semantic
+        )
 
     if mode == "seo":
         # SEO mode: don't enforce quality metrics, md-lint; keep coverage as INFO.
@@ -992,20 +917,23 @@ def print_results(results: dict):
     icon = "✅" if struct["overall"] == "PASS" else "❌"
     print(f"{icon} STRUCTURE:")
     print(f"   H1: {'✓' if struct['h1']['passed'] else '✗'} {struct['h1']['value'] or 'missing'}")
+    if struct["h1_count"]["count"] > 1:
+        print(f"   H1 count: ✗ ({struct['h1_count']['count']}, exactly one is allowed)")
     print(
         f"   Intro: {'✓' if struct['intro']['passed'] else '✗'} ({struct['intro']['words']} words)"
     )
     print(
         f"   H2 count: {'✓' if struct['h2_count']['passed'] else '✗'} ({struct['h2_count']['count']})"
     )
+    print(f"   FAQ questions: {struct['faq_count']['count']}")
     print()
 
     # Primary Keyword
     pk = checks["primary_keyword"]
     icon = "✅" if pk["overall"] == "PASS" else "❌"
     print(f"{icon} PRIMARY KEYWORD:")
-    print(f"   In H1: {'✓' if pk['in_h1']['passed'] else '✗'}")
-    print(f"   In Intro: {'✓' if pk['in_intro']['passed'] else '✗'}")
+    print(f"   In H1: {'✓' if pk['in_h1']['passed'] else '✗ keyword not found'}")
+    print(f"   In Intro: {'✓' if pk['in_intro']['passed'] else '✗ keyword not found'}")
     print(f"   Frequency: {pk['frequency']['count']} ({pk['frequency']['status']})")
     print()
 
@@ -1062,7 +990,7 @@ def print_results(results: dict):
             f"   Academic Nausea: {qual['nausea_academic']['value']}% ({qual['nausea_academic']['status']})"
         )
     else:
-        print(f"   {qual.get('note', 'Unavailable')}")
+        print(f"   {qual.get('error') or qual.get('note', 'Unavailable')}")
     print()
 
     # Blacklist
@@ -1073,9 +1001,12 @@ def print_results(results: dict):
         print(f"   ❌ Strict phrases: {len(bl['strict_phrases'])}")
     if bl["brands"]:
         print(f"   ❌ Brands: {len(bl['brands'])}")
+    if bl["cities"]:
+        names = ", ".join(sorted({c["entity"] for c in bl["cities"]}))
+        print(f"   ⚠️  Cities: {len(bl['cities'])} ({names})")
     if bl["ai_fluff"]:
         print(f"   ⚠️  AI-fluff: {len(bl['ai_fluff'])}")
-    if bl["overall"] == "PASS":
+    if not (bl["strict_phrases"] or bl["brands"] or bl["cities"] or bl["ai_fluff"]):
         print("   No issues found")
     print()
 
@@ -1094,6 +1025,14 @@ def print_results(results: dict):
             print(f"   Target: {rec_min}-{rec_max} words")
     print(f"   Status: {length['status']}")
     print()
+
+    # Content standards
+    standards = checks["content_standards"]
+    if standards["issues"]:
+        print("⚠️ CONTENT STANDARDS:")
+        for issue in standards["issues"]:
+            print(f"   - {issue}")
+        print()
 
     # MD-Lint
     mdl = checks["md_lint"]
@@ -1129,93 +1068,70 @@ def print_results(results: dict):
     print()
 
 
-_COMMAND = "uv run python -m llm_keywords_pipeline.validate.content"
+def _fail(message: str, output_json: bool) -> NoReturn:
+    """Stop with exit 2; under --json the reason is a FAIL result on stdout."""
+    if output_json:
+        summary = {"overall": "FAIL", "blockers": ["error"], "warnings": []}
+        print(json.dumps({"error": message, "summary": summary}, ensure_ascii=False, indent=2))
+    else:
+        print(f"❌ {message}")
+    sys.exit(2)
 
 
 def main():
-    if len(sys.argv) < 2:
-        print(__doc__)
-        print("\nUsage:")
-        print(f'  {_COMMAND} <file.md> "<keyword>" [options]')
-        print(f"  {_COMMAND} <file.md> --with-analysis <slug> [options]")
-        print("\nOptions:")
-        print("  --no-semantic  Disable semantic matching (exact match only)")
-        print("  --json         Output results as JSON")
-        print("  --with-analysis <slug>  Load keywords from analysis")
-        print("  --mode <quality|seo>  Validation mode (default: quality)")
-        print("  --lang <ru|uk>  Language for stopwords (default: ru)")
-        sys.exit(1)
+    parser = argparse.ArgumentParser(
+        prog="uv run python -m llm_keywords_pipeline.validate.content",
+        description="Category text validation. Exit codes: 0 PASS, 1 WARNING, 2 FAIL or an error.",
+    )
+    parser.add_argument("file", help="Markdown file")
+    parser.add_argument(
+        "keyword", nargs="?", help="primary keyword (default: taken from --with-analysis)"
+    )
+    parser.add_argument("--with-analysis", metavar="SLUG", help="load the category keywords")
+    parser.add_argument(
+        "--no-semantic", action="store_true", help="exact keyword form only, no inflected forms"
+    )
+    parser.add_argument("--mode", type=str.lower, choices=VALIDATION_MODES, default="quality")
+    parser.add_argument("--lang", type=str.lower, choices=["ru", "uk"], default="ru")
+    parser.add_argument("--json", action="store_true", help="print the results as JSON")
+    args = parser.parse_args()
+    output_json = args.json
 
-    file_path = sys.argv[1]
-    primary_keyword: str | None = None
-
-    # Support both:
-    # - <file> "<keyword>" [options]
-    # - <file> --with-analysis <slug> [options]  (primary inferred from analysis)
-    if len(sys.argv) >= 3 and not sys.argv[2].startswith("--"):
-        primary_keyword = sys.argv[2]
-    output_json = "--json" in sys.argv
-    use_semantic = "--no-semantic" not in sys.argv  # semantic is default
-    mode = "quality"
-    lang = "ru"
-    if "--mode" in sys.argv:
-        idx = sys.argv.index("--mode")
-        if idx + 1 < len(sys.argv):
-            mode = sys.argv[idx + 1].strip().lower()
-    if "--lang" in sys.argv:
-        idx = sys.argv.index("--lang")
-        if idx + 1 < len(sys.argv):
-            lang = sys.argv[idx + 1].strip().lower()
-
-    # Optional: load all keywords from analysis
-    all_keywords = []
+    primary_keyword = args.keyword
     core_keywords = None
     commercial_keywords = None
 
-    if "--with-analysis" in sys.argv:
-        idx = sys.argv.index("--with-analysis")
-        if idx + 1 < len(sys.argv):
-            slug = sys.argv[idx + 1]
-            try:
-                from llm_keywords_pipeline.analyze.category import analyze_category
+    if args.with_analysis is not None:
+        from llm_keywords_pipeline.analyze.category import analyze_category
 
-                try:
-                    analysis = analyze_category(slug, lang=lang)
-                except TypeError:
-                    analysis = analyze_category(slug)
-                if "keywords" in analysis:
-                    all_keywords = [kw["keyword"] for kw in analysis["keywords"]["all_keywords"]]
-                    # v8.4: Use split keywords if available
-                    if "core_keywords" in analysis["keywords"]:
-                        core_keywords = analysis["keywords"]["core_keywords"]
-                        commercial_keywords = analysis["keywords"]["commercial_keywords"]
-                    if primary_keyword is None and "primary" in analysis["keywords"]:
-                        primary_keyword = analysis["keywords"]["primary"]["keyword"]
-            except Exception as e:
-                print(f"Warning: Could not load analysis for {slug}: {e}")
+        slug = args.with_analysis
+        try:
+            analysis = analyze_category(slug, lang=args.lang)
+        except Exception as e:
+            _fail(f"Could not load analysis for {slug}: {type(e).__name__}: {e}", output_json)
+        if "error" in analysis:
+            _fail(f"Could not load analysis for {slug}: {analysis['error']}", output_json)
+        keywords = analysis["keywords"]
+        core_keywords = keywords["core_keywords"]
+        commercial_keywords = keywords["commercial_keywords"]
+        if primary_keyword is None:
+            primary_keyword = keywords["primary"]["keyword"]
 
     if primary_keyword is None:
-        print(__doc__)
-        print("\nError: missing primary keyword.")
-        print("\nUsage:")
-        print(f'  {_COMMAND} <file.md> "<keyword>" [options]')
-        print(f"  {_COMMAND} <file.md> --with-analysis <slug> [options]")
-        sys.exit(1)
+        parser.error("a primary keyword is required unless --with-analysis is given")
 
     results = validate_content(
-        file_path,
+        args.file,
         primary_keyword,
-        all_keywords,
         core_keywords=core_keywords,
         commercial_keywords=commercial_keywords,
-        use_semantic=use_semantic,
-        mode=mode,
-        lang=lang,
+        use_semantic=not args.no_semantic,
+        mode=args.mode,
+        lang=args.lang,
     )
 
     if "error" in results:
-        print(f"❌ {results['error']}")
-        sys.exit(2)
+        _fail(results["error"], output_json)
 
     if output_json:
         print(json.dumps(results, ensure_ascii=False, indent=2))

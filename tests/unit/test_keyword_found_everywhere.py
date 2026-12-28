@@ -6,7 +6,6 @@ from llm_keywords_pipeline.core.keywords import KeywordMatcher, keyword_tokens
 from llm_keywords_pipeline.validate.content import (
     check_keyword_coverage,
     check_primary_keyword,
-    check_primary_keyword_semantic,
 )
 from llm_keywords_pipeline.validate.density import check_keyword_density
 from llm_keywords_pipeline.validate.meta import (
@@ -27,12 +26,6 @@ def _content_primary(text: str, keyword: str, lang: str) -> bool:
     return result["in_h1"]["passed"]
 
 
-def _content_semantic(text: str, keyword: str, lang: str) -> bool:
-    result = check_primary_keyword_semantic(_page(text), keyword, lang=lang)
-    assert result["semantic_h1"] == result["semantic_intro"]
-    return result["semantic_h1"]
-
-
 SURFACES = {
     "meta.title": lambda t, k, lang: validate_title(t, [k], lang)["checks"]["primary_keyword"][
         "passed"
@@ -42,7 +35,6 @@ SURFACES = {
     ]["passed"],
     "meta.h1": lambda t, k, lang: validate_h1(t, k, lang)["passed"],
     "content.primary": _content_primary,
-    "content.semantic": _content_semantic,
     "content.coverage": lambda t, k, lang: check_keyword_coverage(t, [k], lang)["found"] == 1,
     "seo.intro": lambda t, k, lang: check_keyword_in_intro(_page(t), k, lang=lang)["passed"],
     "seo.h2": lambda t, k, lang: check_keywords_in_h2(_page(t), k, lang)["with_keyword"] == 1,
