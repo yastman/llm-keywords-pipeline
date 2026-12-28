@@ -48,7 +48,7 @@ from llm_keywords_pipeline.core.keywords import (
     CoverageChecker,
     KeywordMatcher,
 )
-from llm_keywords_pipeline.core.project import get_project
+from llm_keywords_pipeline.core.project import ProjectConfigError, get_project
 from llm_keywords_pipeline.core.seo import get_adaptive_requirements
 from llm_keywords_pipeline.core.text import (
     clean_markdown,
@@ -1093,6 +1093,11 @@ def main():
     parser.add_argument("--json", action="store_true", help="print the results as JSON")
     args = parser.parse_args()
     output_json = args.json
+
+    try:
+        get_project()
+    except ProjectConfigError as exc:
+        _fail(str(exc), output_json)
 
     primary_keyword = args.keyword
     core_keywords = None

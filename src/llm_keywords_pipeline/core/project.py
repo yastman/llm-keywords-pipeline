@@ -172,8 +172,9 @@ def _content_standards(data: dict[str, Any], path: Path) -> dict[str, bool]:
             f"{path}: [content_standards] unknown keys {sorted(unknown)}; "
             f"known: {', '.join(CONTENT_STANDARD_KEYS)}"
         )
-    if not all(isinstance(v, bool) for v in table.values()):
-        raise ProjectConfigError(f"{path}: [content_standards] values must be true or false")
+    for key, value in table.items():
+        if not isinstance(value, bool):
+            raise ProjectConfigError(f"{path}: content_standards.{key} must be true or false")
     return {key: table.get(key, False) for key in CONTENT_STANDARD_KEYS}
 
 
@@ -250,3 +251,12 @@ def get_project() -> ProjectConfig:
     from llm_keywords_pipeline.core.config import PROJECT_ROOT
 
     return load_project(PROJECT_ROOT)
+
+
+def exit_on_broken_project() -> None:
+    """For a validator's main(): a broken project.toml is one line and exit 2, not a traceback."""
+    try:
+        get_project()
+    except ProjectConfigError as exc:
+        print(f"❌ {exc}")
+        raise SystemExit(2) from exc

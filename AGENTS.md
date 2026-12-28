@@ -144,7 +144,9 @@ validate.meta skips the primary-keyword check ("No keywords to check"); without
 `--with-keywords` density (RU) reports single words and stems, never a keyword phrase.
 
 Exit codes: 0 PASS, 1 WARNING, 2 FAIL, except audit-brands (1 for any hit, WARNING or
-FAIL) and audit-water (0 PASS or WARNING, 1 BLOCKER). `validate.meta --all` scans
+FAIL) and audit-water (0 PASS or WARNING, 1 BLOCKER). A broken `project.toml` is exit 2 in
+all six, with one line naming the file and the key, or the parse error when the file is not
+valid UTF-8 TOML. `validate.meta --all` scans
 `./categories` and `./uk/categories` of the current directory, so run it from the data
 root (`uv run --project <repo> ...`).
 
