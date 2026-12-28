@@ -1,6 +1,7 @@
 """One answer to "is the keyword in the text" in validate.meta, validate.content, check-seo, density."""
 
 import json
+from itertools import permutations
 
 import pytest
 
@@ -288,8 +289,8 @@ def test_keyword_in_a_table_cell(lang, keyword, table, cell, other, column):
     assert density["found"] is True
     assert check_keyword_coverage(text, [keyword], lang)["found"] == 1
     assert contains_keyword(text, keyword, lang)
-    assert density["exact_count"] == count_keyword_lemma_ngrams(text, keyword, lang) == 1
-    assert density["partial_count"] == 3
+    assert count_keyword_lemma_ngrams(text, keyword, lang) == 1
+    assert (density["exact_count"], density["partial_count"]) == (0, 0)
 
 
 def test_table_cells_stay_out_of_the_word_total():
@@ -327,3 +328,23 @@ def test_density_command_skips_front_matter(tmp_path, monkeypatch, capsys, lang,
     density_module.main([str(md), "--lang", lang, "--with-keywords", "konfety", "--json"])
     (checked,) = json.loads(capsys.readouterr().out)["keywords_check"]
     assert (checked["exact_count"], checked["total_words"]) == (1, 4)
+
+
+@pytest.mark.parametrize(
+    ("lang", "intro", "flavor"),
+    [
+        ("ru", "Выберите вкус и размер упаковки.", "Яблоко"),
+        ("uk", "Оберіть смак і розмір пакування.", "Яблуко"),
+    ],
+)
+def test_keyword_density_ignores_the_column_order(lang, intro, flavor):
+    """In one order the neighbour cells read as the keyword, in the others they do not."""
+    results = [
+        check_keyword_density(
+            f"# Мармелад 1 кг\n\n{intro}\n\n| {' | '.join(row)} |\n", "мармелад 1 кг", lang
+        )
+        for row in permutations(["Мармелад", "1 кг", flavor])
+    ]
+    assert [(r["exact_count"], r["partial_count"], r["exact_density"]) for r in results] == [
+        (1, 3, 12.5)
+    ] * 6

@@ -156,19 +156,21 @@ def count_substring_frequencies(words: list[str], substrings: Sequence[str]) -> 
 
 def check_keyword_density(text: str, keyword: str, lang: str = "ru") -> dict[str, Any]:
     """Check density of a specific keyword (exact + partial match by whole-token lemmas)."""
-    words = tokenize(clean_markdown(text), lang=lang, remove_stopwords=False)
+    clean_text = clean_markdown(text)
+    words = tokenize(clean_text, lang=lang, remove_stopwords=False)
     total_words = len(words)
 
-    # The keyword is matched in the raw text, as in validate.content and check-seo:
-    # clean_markdown drops table cells
+    # Presence reads the raw text, table cells included, as validate.content and check-seo do.
+    # The counts read the text of total_words, so table cells are not in the density.
     matcher = KeywordMatcher(lang)
     found, _ = matcher.find_in_text(keyword, text)
     # Exact: consecutive keyword tokens in the text (inflected forms count, longer words do not)
-    exact_count = matcher.count_in_row(keyword, text)
+    exact_count = matcher.count_in_row(keyword, clean_text)
     # Partial: text tokens equal to one of the keyword's tokens
     kw_tokens = significant_tokens(keyword)
     partial_count = sum(
-        any(matcher.morph.same_word(k, t) for k in kw_tokens) for t in significant_tokens(text)
+        any(matcher.morph.same_word(k, t) for k in kw_tokens)
+        for t in significant_tokens(clean_text)
     )
 
     exact_density = calculate_density(exact_count, total_words)
