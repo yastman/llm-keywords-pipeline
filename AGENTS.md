@@ -177,6 +177,7 @@ never from a prompt or this file. No validator checks grammar or spelling: proof
    `$LLM_KEYWORDS_PROJECT_ROOT/content_updates.sql`.
    With `--lang uk` it exports the UK ones to `$LLM_KEYWORDS_PROJECT_ROOT/content_updates_uk.sql`.
    Both cover only the slugs of `data/opencart_mapping.json`: take the ids from the shop database.
+   Exit 1 with "SQL сохранён" means the file is written without the listed slugs: add their ids and rerun.
    Upload each export with
    `uv run --env-file <file> python scripts/upload_to_db.py "$LLM_KEYWORDS_PROJECT_ROOT/<export file>"`.
    The env file holds the `DB_HOST`, `DB_PORT` and `MYSQL_*` names of `.env.example`;
