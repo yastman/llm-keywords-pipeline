@@ -71,7 +71,7 @@ QUALITY_THRESHOLDS = {
     "keyword_freq_min": 3,
     "keyword_freq_max": 7,
     "keyword_freq_spam": 10,
-    # Coverage (%) - adaptive by keywords count
+    # Coverage (%) - adaptive by core keywords count
     "coverage_shallow": 70,  # ≤5 keywords
     "coverage_medium": 60,  # 6-15 keywords
     "coverage_deep": 50,  # 16+ keywords
@@ -213,23 +213,15 @@ __updated__ = "2025-12-15"
 
 
 def get_adaptive_coverage_target(keywords_count: int) -> int:
-    """Get coverage target based on keywords count."""
-    if keywords_count <= 5:
+    """Coverage target (%) for a number of core keywords; 0 when there are none."""
+    if keywords_count == 0:
+        return 0
+    elif keywords_count <= 5:
         return int(QUALITY_THRESHOLDS["coverage_shallow"])
     elif keywords_count <= 15:
         return int(QUALITY_THRESHOLDS["coverage_medium"])
     else:
         return int(QUALITY_THRESHOLDS["coverage_deep"])
-
-
-def get_guidelines_coverage_target(keywords_count: int) -> int:
-    """Coverage target for content guidelines (legacy thresholds)."""
-    if keywords_count <= 10:
-        return 70
-    elif keywords_count <= 20:
-        return 60
-    else:
-        return 50
 
 
 def get_data_path(slug: str, clean: bool = True) -> Path:

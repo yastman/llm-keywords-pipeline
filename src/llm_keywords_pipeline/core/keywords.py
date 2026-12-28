@@ -25,6 +25,7 @@ import re
 import warnings
 from functools import lru_cache
 
+from llm_keywords_pipeline.core.config import get_adaptive_coverage_target
 from llm_keywords_pipeline.core.text import (
     _APOSTROPHES,
     STOPWORDS_RU,
@@ -479,22 +480,6 @@ class CoverageChecker:
         self.lang = lang
         self.matcher = KeywordMatcher(lang)
 
-    @staticmethod
-    def get_adaptive_target(keyword_count: int) -> float:
-        """
-        Адаптивный target coverage (ЕДИНСТВЕННАЯ ВЕРСИЯ).
-
-        <= 5 keywords: 70%
-        6-15 keywords: 60%
-        > 15 keywords: 50%
-        """
-        if keyword_count <= 5:
-            return 70.0
-        elif keyword_count <= 15:
-            return 60.0
-        else:
-            return 50.0
-
     def check(self, keywords: list[str], text: str, use_lemma: bool = True) -> dict:
         """
         Check keyword coverage in text.
@@ -504,18 +489,19 @@ class CoverageChecker:
                 "total": int,
                 "found": int,
                 "coverage_percent": float,
-                "target": float,
+                "target": int,
                 "passed": bool,
                 "found_keywords": [{"keyword": str, "form": str}, ...],
                 "missing_keywords": [str, ...]
             }
         """
+        target = get_adaptive_coverage_target(len(keywords))
         if not keywords:
             return {
                 "total": 0,
                 "found": 0,
                 "coverage_percent": 100.0,
-                "target": 0,
+                "target": target,
                 "passed": True,
                 "found_keywords": [],
                 "missing_keywords": [],
@@ -539,7 +525,6 @@ class CoverageChecker:
         total = len(keywords)
         found = len(found_keywords)
         coverage = (found / total) * 100
-        target = self.get_adaptive_target(total)
 
         return {
             "total": total,
@@ -576,11 +561,6 @@ class CoverageChecker:
 # =============================================================================
 # Backward-Compatible Functions
 # =============================================================================
-
-
-def get_adaptive_coverage_target(keyword_count: int) -> float:
-    """Backward-compatible wrapper."""
-    return CoverageChecker.get_adaptive_target(keyword_count)
 
 
 def keyword_matches_text(keyword: str, text: str, lang: str = "ru") -> bool:

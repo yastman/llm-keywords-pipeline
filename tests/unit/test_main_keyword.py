@@ -180,6 +180,33 @@ def test_content_takes_primary_0_and_leaves_meta_only_out_of_coverage(root, monk
     assert "леденцы" not in core["missing_keywords"]
 
 
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+@pytest.mark.parametrize(
+    ("core", "commercial", "target"),
+    [(0, 3, 0), (6, 0, 60), (6, 15, 60), (8, 1, 60), (10, 0, 60), (10, 11, 60), (16, 1, 50)],
+)
+def test_brief_and_content_show_one_coverage_target(
+    root, monkeypatch, capsys, lang, core, commercial, target
+):
+    groups = {
+        "primary": [{"keyword": f"конфеты {n}", "volume": 1} for n in range(core)],
+        "commercial": [{"keyword": f"купить {n}", "volume": 1} for n in range(commercial)],
+    }
+    write_clean(root, {"keywords": groups}, lang)
+    text = root / "text.md"
+    text.write_text("# Конфеты\n", encoding="utf-8")
+
+    monkeypatch.setattr(sys, "argv", ["category", SLUG, "--lang", lang])
+    category.main()
+    assert f"Coverage Target: {target}%\n" in capsys.readouterr().out
+
+    args = ["content", str(text), "конфеты", "--with-analysis", SLUG, "--lang", lang]
+    monkeypatch.setattr(sys, "argv", args)
+    with pytest.raises(SystemExit):
+        content.main()
+    assert f" target={target}%\n" in capsys.readouterr().out
+
+
 def test_content_without_a_main_keyword_asks_for_one(root, monkeypatch, capsys):
     write_clean(root, {"keywords": {"primary": [], "supporting": [{"keyword": "ирис"}]}})
     text = root / "text.md"

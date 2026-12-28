@@ -103,7 +103,7 @@ argument resolves against the current directory, not the data root.
    the RU `_clean.json` into
    `$LLM_KEYWORDS_PROJECT_ROOT/uk/categories/{slug}/data/{slug}_clean.json` (same shape).
 3. **Brief.** `uv run python -m llm_keywords_pipeline.analyze.category <slug> [--lang uk] [--json]`
-   prints the keyword groups and coverage target. Its length, structure (intro, buying
+   prints the keyword groups and the coverage target for core keywords. Its length, structure (intro, buying
    advice, table, types section, FAQ count) and trust signals are information: the
    structure of `prompts/produce.md` governs the text.
 4. **Text and meta.** Write the category or home text by `prompts/produce.md` (RU): it
@@ -149,7 +149,7 @@ FAIL) and audit-water (0 PASS or WARNING, 1 BLOCKER). `validate.meta --all` scan
 root (`uv run --project <repo> ...`).
 
 Niche rules come only from `project.toml` in the data root: category slugs (else
-slugify), synonyms, extra commercial words for the brief's intent split, the audit brand
+slugify), synonyms, extra commercial words (they split only keywords without a group), the audit brand
 blacklist, brands all_meta skips as product types,
 city check on/off, allowed strict phrases, density substrings, L2-forbidden patterns,
 content standards (Safety block, расход, warnings: off unless switched on) and the
@@ -212,7 +212,7 @@ type_skip_brands = ["roshen"]  # generate.all_meta: entities with one are not pr
 "Шоколадні цукерки" = "shokoladnye-konfety"
 
 [markers]
-commercial = { uk = ["оптом"], ru = ["оптом"] }  # core.seo / analyze.category intent split
+commercial = { uk = ["оптом"], ru = ["оптом"] }  # analyze.category: split only keywords without a group
 
 [synonyms]
 strip_terms = ["солодощі"]     # core.synonyms: dropped from a keyword before comparing

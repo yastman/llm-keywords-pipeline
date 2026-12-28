@@ -33,19 +33,9 @@ import yaml
 from llm_keywords_pipeline.core.config import (
     COMMERCIAL_MODIFIERS,
     QUALITY_THRESHOLDS,
-)
-
-# Keyword utilities (SSOT) - import from keyword_utils
-from llm_keywords_pipeline.core.keywords import (
-    get_adaptive_coverage_target as _get_adaptive_coverage_target,
+    get_adaptive_coverage_target,
 )
 from llm_keywords_pipeline.core.project import get_project
-
-
-def get_adaptive_coverage_target(keywords_count: int) -> int:
-    """Get coverage target based on keywords count (SSOT from keyword_utils)."""
-    return int(_get_adaptive_coverage_target(keywords_count))
-
 
 # ============================================================================
 # SEO Quality Thresholds (SSOT - Imported from config.py)

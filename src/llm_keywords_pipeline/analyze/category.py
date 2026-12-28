@@ -40,7 +40,7 @@ from llm_keywords_pipeline.core.clean_json import FLAT_GROUP, keyword_groups, ma
 from llm_keywords_pipeline.core.config import (
     PROJECT_ROOT,
     SEMANTICS_CSV,
-    get_guidelines_coverage_target,
+    get_adaptive_coverage_target,
 )
 from llm_keywords_pipeline.core.project import get_project
 from llm_keywords_pipeline.core.seo import (
@@ -412,7 +412,7 @@ def generate_content_guidelines(analysis: dict) -> dict:
         structure["types_section"] = {"required": True, "note": "Виды товаров с описанием"}
 
     # Keyword requirements
-    coverage_target = get_guidelines_coverage_target(count)
+    coverage_target = get_adaptive_coverage_target(analysis["core_count"])
     keyword_requirements = {
         "primary_in_h1": True,
         "primary_in_intro": True,
