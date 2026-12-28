@@ -42,12 +42,3 @@ class TestAuditModulesImportClean:
 
     def test_water_importable(self):
         import llm_keywords_pipeline.audit.water  # noqa: F401
-
-    def test_coverage_importable(self):
-        import llm_keywords_pipeline.audit.coverage  # noqa: F401
-
-    def test_h1_sync_importable(self):
-        import llm_keywords_pipeline.audit.h1_sync  # noqa: F401
-
-    def test_keyword_consistency_importable(self):
-        import llm_keywords_pipeline.audit.keyword_consistency  # noqa: F401

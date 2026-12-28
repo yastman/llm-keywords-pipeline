@@ -63,8 +63,7 @@ Workflow починається з експорту ключів: CSV або с�
 - raw category JSON, наприклад `categories/{slug}/data/{slug}.json`: створюється поза
   цим пакетом (жоден модуль його не пише), pipeline лише читає його;
 - кластеризований clean JSON, наприклад `categories/{slug}/data/{slug}_clean.json`;
-- синхронізація master CSV у `_clean.json`;
-- CSV compare utilities для drift, missing keywords і змінених volumes.
+- синхронізація master CSV у `_clean.json`.
 
 D+E fallback pattern спочатку бере `_clean.json`, потім raw parsed JSON, потім CSV
 fallback. На практиці `_clean.json` стає головним робочим артефактом для наступних
@@ -171,10 +170,10 @@ density і coverage ключів (validate.content) лишають слова з
 | SERP TOP-10 overlap | Використовує перетин URL у пошуковій видачі, щоб зрозуміти: ключі в один кластер чи це різні intents. |
 | Synonym cleanup | Знаходить near-duplicates і нормалізує конкуруючі варіанти ключів. |
 | Research prompt workflow | Перетворює clustered keywords/entities/product insights на research prompt contract; public docs зберігають workflow `RESEARCH_PROMPT.md` → `RESEARCH_DATA.md` → brief. |
-| Content validation | Перевіряє H1, intro, headings, keyword coverage, meta sync і мовні правила. |
+| Content validation | Перевіряє H1, intro, headings, keyword coverage і мовні правила. |
 | Density and spam | Рахує ключі за n-грамами лем (exact) і окремими лемами (partial), плюс stem-групи та category substrings, проти warning/spam thresholds. |
 | Water and nausea | Рахує воду (частка стоп-слів, калібрована), класичну нудоту (√ частоти топ-леми), академічну нудоту (частка топ-леми серед повторюваних значущих лем) і повтор лем. |
-| Generation | Генерує meta artifacts, SQL exports і semantic review files. |
+| Generation | Генерує meta artifacts і SQL exports. |
 | Sync | Переносить master CSV у `_clean.json`, оновлює volumes, merge master keyword data (один рядок на категорію, тип і фразу; перемагає більший volume). |
 
 ---
@@ -183,13 +182,12 @@ density і coverage ключів (validate.content) лишають слова з
 
 ```text
 src/llm_keywords_pipeline/
-  analyze/      аналіз категорії та metadata для LLM briefs
-  audit/        water, nausea, coverage, blacklist, H1 і quality audits
+  analyze/      аналіз категорії для LLM briefs, дублікати ключів
+  audit/        water, nausea і blacklist audits
   core/         keyword matching, morphology, SEO rules, text utilities
-  generate/     meta, semantic review і SQL export tools
-  validate/     content, meta, heading, density, language і data validators
+  generate/     meta і SQL export tools
+  validate/     content, meta, heading, density і structure validators
   sync/         CSV/master-data synchronization у _clean.json
-  compare/      keyword distribution і dataset comparison helpers
 tests/          pytest suite і public fixtures
 prompts/        prepare/produce/deliver LLM workflow templates
 docs/           architecture, testing і public-version notes

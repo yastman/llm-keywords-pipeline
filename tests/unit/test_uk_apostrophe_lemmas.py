@@ -2,7 +2,6 @@
 
 import pytest
 
-from llm_keywords_pipeline.core.coverage import PreparedText, check_keyword
 from llm_keywords_pipeline.core.keywords import KeywordMatcher, MorphAnalyzer
 from llm_keywords_pipeline.validate.density import check_keyword_density
 from llm_keywords_pipeline.validate.seo import (
@@ -52,9 +51,3 @@ def test_keyword_matcher_normalises_keyword_apostrophe(apostrophe):
     matcher = KeywordMatcher("uk")
     assert matcher.match_lemma(f"м{apostrophe}який віск", "Беріть м’якого воску трохи.")[0]
     assert matcher.match_lemma(f"м{apostrophe}який", "Візьміть м'якого воску") == (True, "м'якого")
-
-
-def test_coverage_lemma_match_apostrophe_keyword():
-    prepared = PreparedText("Якого кольору віск?", "uk")
-    assert not check_keyword("м'який віск", prepared, []).covered
-    assert check_keyword("м'який віск", PreparedText(UK_TEXT, "uk"), []).covered

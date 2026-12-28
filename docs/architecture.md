@@ -10,16 +10,16 @@ auditing, generation, extraction, and synchronization can evolve independently.
 source keyword/category data
         |
         v
-extract / compare / sync
+sync
         |
         v
-generate content artifacts and review files
+generate content artifacts
         |
         v
 validate meta, content, headings, density, and language rules
         |
         v
-audit coverage, semantic quality, brands, H1 sync, wateriness
+audit brands, wateriness
         |
         v
 regenerate affected artifacts
@@ -31,12 +31,11 @@ regenerate affected artifacts
 | --- | --- | --- |
 | `core` | Shared config, text, keyword, coverage, and SEO helpers. | Stable foundation for other modules. |
 | `validate` | Deterministic checks for SEO/content quality. | Main quality-gate layer. |
-| `audit` | Higher-level quality and consistency audits. | Useful for demonstrating pipeline quality controls. |
-| `generate` | Artifact generation for meta, SQL, and semantic review. | Some commands need project-specific input data; SQL needs `[opencart]` in `project.toml`. |
-| `extract` | Extracts category and keyword data from project files. | Input paths are project-dependent. |
+| `audit` | Brand, city, AI-fluff, water, and nausea audits. | Useful for demonstrating pipeline quality controls. |
+| `generate` | Artifact generation for meta and SQL. | Some commands need project-specific input data; SQL needs `[opencart]` in `project.toml`. |
+| `extract` | Exports UK category texts to CSV. | Input paths are project-dependent. |
 | `sync` | Synchronizes keyword and semantic data across files. | Public use requires compatible data layout. |
-| `analyze` | Category, synonym, duplicate, order, and meta analysis. | Mostly diagnostic tooling. |
-| `compare` | Compares clean/master keyword representations. | Data-layout dependent. |
+| `analyze` | Category brief and duplicate-keyword analysis. | Mostly diagnostic tooling. |
 | `batch` | Batch helpers for multi-category workflows. | Orchestration layer, not a stable public CLI. |
 
 ## Supported Public Surface

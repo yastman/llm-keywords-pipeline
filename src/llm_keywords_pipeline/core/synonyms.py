@@ -2,11 +2,6 @@
 """
 synonym_tools.py — Unified tool for synonym analysis and cleanup.
 
-Combines functionality of:
-- analyze_synonyms.py (Report)
-- batch_synonym_cleanup.py (Cleanup)
-- propose_synonyms.py (Proposal)
-
 Usage:
     uv run python -m llm_keywords_pipeline.core.synonyms analyze [--fix]
     uv run python -m llm_keywords_pipeline.core.synonyms report

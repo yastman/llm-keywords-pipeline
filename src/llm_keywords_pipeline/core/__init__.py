@@ -6,12 +6,6 @@ from llm_keywords_pipeline.core.config import (
     PROJECT_ROOT,
     QUALITY_THRESHOLDS,
 )
-from llm_keywords_pipeline.core.coverage import (
-    MatchResult,
-    PreparedText,
-    audit_category,
-    check_keyword,
-)
 from llm_keywords_pipeline.core.keywords import (
     CoverageChecker,
     KeywordMatcher,
@@ -45,11 +39,6 @@ __all__ = [
     "CoverageChecker",
     "MorphAnalyzer",
     "keyword_matches_text",
-    # Coverage
-    "MatchResult",
-    "PreparedText",
-    "audit_category",
-    "check_keyword",
     # SEO
     "parse_front_matter",
     "count_keyword_occurrences",
