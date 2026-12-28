@@ -18,7 +18,6 @@ D+E Fallback Pattern:
 
 Output:
 - JSON с метриками и рекомендациями для LLM
-- LLM решает длину контента на основе семантической глубины
 
 Usage:
     uv run python -m llm_keywords_pipeline.analyze.category <slug>
@@ -291,8 +290,6 @@ def analyze_keywords(keywords: list[dict], lang: str = "ru") -> dict:
             "count": 0,
             "total_volume": 0,
             "semantic_depth": "empty",
-            "content_format": "none",
-            "recommended_words": "0",
             "need_clustering": False,
             "all_keywords": [],
             "core_keywords": [],
@@ -319,16 +316,10 @@ def analyze_keywords(keywords: list[dict], lang: str = "ru") -> dict:
     # Determine semantic depth
     if count <= 5:
         semantic_depth = "shallow"
-        content_format = "compact"
-        recommended_words = "150-250"
     elif count <= 15:
         semantic_depth = "medium"
-        content_format = "standard"
-        recommended_words = "250-400"
     else:
         semantic_depth = "deep"
-        content_format = "comprehensive"
-        recommended_words = "400-600"
 
     # Need clustering?
     need_clustering = count > 20
@@ -341,8 +332,6 @@ def analyze_keywords(keywords: list[dict], lang: str = "ru") -> dict:
         "commercial_count": len(commercial_keywords),
         "core_count": len(core_keywords),
         "semantic_depth": semantic_depth,
-        "content_format": content_format,
-        "recommended_words": recommended_words,
         "need_clustering": need_clustering,
         "all_keywords": sorted_kws,
         "groups": groups,
@@ -366,53 +355,9 @@ def generate_content_guidelines(analysis: dict) -> dict:
     - Depth over length
     - Intent matching
     """
-    depth = analysis["semantic_depth"]
-    count = analysis["count"]
-
-    # Base structure (всегда)
-    structure = {
-        "h1": True,
-        "intro": {
-            "required": True,
-            "purpose": "Что это + зачем нужно",
-            "length": "2-4 предложения",
-        },
-        "buying_advice": {
-            "required": True,
-            "purpose": "Как выбрать / на что смотреть",
-            "format": "буллеты",
-        },
-        "trust_signals": {"required": True, "items": ["доставка", "наличие", "оплата"]},
-    }
-
-    # Adaptive elements based on semantic depth
-    if depth == "shallow":
-        structure["faq"] = {
-            "required": False,
-            "count": "0-1",
-            "note": "Только если есть практический вопрос",
-        }
-        structure["comparison_table"] = {"required": False}
-        structure["types_section"] = {"required": False}
-
-    elif depth == "medium":
-        structure["faq"] = {"required": True, "count": "2-3", "note": "Практические вопросы"}
-        structure["comparison_table"] = {"required": False}
-        structure["types_section"] = {
-            "required": count > 10,
-            "note": "Если есть подтипы товаров",
-        }
-
-    else:  # deep
-        structure["faq"] = {"required": True, "count": "3-5", "note": "Практические вопросы"}
-        structure["comparison_table"] = {"required": True, "note": "Сравнение типов/характеристик"}
-        structure["types_section"] = {"required": True, "note": "Виды товаров с описанием"}
-
     # Keyword requirements
     coverage_target = get_adaptive_coverage_target(analysis["core_count"])
     keyword_requirements = {
-        "primary_in_h1": True,
-        "primary_in_intro": True,
         "coverage_target": f"{coverage_target}%",
         "density": "не контролируем (natural writing)",
         "note": "Если тема раскрыта — ключи появятся естественно",
@@ -428,10 +373,8 @@ def generate_content_guidelines(analysis: dict) -> dict:
     }
 
     return {
-        "structure": structure,
         "keyword_requirements": keyword_requirements,
         "quality": quality,
-        "length_note": "LLM определяет длину по теме. Не фиксированный объём.",
     }
 
 
@@ -500,12 +443,8 @@ def analyze_category(slug: str, lang: str = "ru") -> dict:
             ],
         },
         "content": {
-            "format": keyword_analysis["content_format"],
-            "recommended_words": keyword_analysis["recommended_words"],
-            "structure": content_guidelines["structure"],
             "keyword_requirements": content_guidelines["keyword_requirements"],
             "quality": content_guidelines["quality"],
-            "length_note": content_guidelines["length_note"],
         },
         "llm_prompt_hints": {
             "page_type": "категория интернет-магазина",
@@ -570,8 +509,6 @@ def list_all_categories(lang: str = "ru"):
                 "count": analysis["count"],
                 "volume": analysis["total_volume"],
                 "depth": analysis["semantic_depth"],
-                "format": analysis["content_format"],
-                "words": analysis["recommended_words"],
                 "clustering": analysis["need_clustering"],
             }
         )
@@ -580,24 +517,22 @@ def list_all_categories(lang: str = "ru"):
     results.sort(key=lambda x: -x["count"])
 
     # Print table
-    print(
-        f"{'Slug':<25} {'Name':<30} {'Keywords':>8} {'Volume':>7} {'Depth':<10} {'Format':<12} {'Words':<10} {'Cluster'}"
-    )
-    print("-" * 121)
+    print(f"{'Slug':<25} {'Name':<30} {'Keywords':>8} {'Volume':>7} {'Depth':<10} {'Cluster'}")
+    print("-" * 97)
 
     for r in results:
         cluster = "YES" if r["clustering"] else "no"
         print(
-            f"{r['slug']:<25} {r['name']:<30} {r['count']:>8} {r['volume']:>7} {r['depth']:<10} {r['format']:<12} {r['words']:<10} {cluster}"
+            f"{r['slug']:<25} {r['name']:<30} {r['count']:>8} {r['volume']:>7} {r['depth']:<10} {cluster}"
         )
 
-    print("-" * 121)
+    print("-" * 97)
     print(f"Total: {len(results)} categories")
     print()
     print("Semantic Depth:")
-    print("  shallow (≤5 kw)  → compact format, 150-250 words")
-    print("  medium (6-15 kw) → standard format, 250-400 words")
-    print("  deep (16+ kw)    → comprehensive format, 400-600 words")
+    print("  shallow: ≤5 kw")
+    print("  medium: 6-15 kw")
+    print("  deep: 16+ kw")
 
 
 def main(argv: list[str] | None = None):
@@ -697,22 +632,7 @@ def main(argv: list[str] | None = None):
 
         content = result["content"]
         print("📝 CONTENT RECOMMENDATIONS:")
-        print(f"   Format: {content['format']}")
-        print(f"   Words: {content['recommended_words']}")
         print(f"   Coverage Target: {content['keyword_requirements']['coverage_target']}")
-        print()
-
-        struct = content["structure"]
-        print("📋 STRUCTURE:")
-        print("   H1: Required")
-        print(f"   Intro: {struct['intro']['length']}")
-        print("   Buying Advice: буллеты")
-        if struct.get("faq", {}).get("required"):
-            print(f"   FAQ: {struct['faq']['count']} вопросов")
-        if struct.get("comparison_table", {}).get("required"):
-            print("   Таблица: Required")
-        if struct.get("types_section", {}).get("required"):
-            print("   Виды товаров: Required")
         print()
 
         # Show entity dictionary if available
@@ -721,9 +641,6 @@ def main(argv: list[str] | None = None):
             for key, values in result["entity_dictionary"].items():
                 print(f"   {key}: {', '.join(values[:3])}{'...' if len(values) > 3 else ''}")
             print()
-
-        print(f"⚠️  NOTE: {content['length_note']}")
-        print()
 
 
 if __name__ == "__main__":
