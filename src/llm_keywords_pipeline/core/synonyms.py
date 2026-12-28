@@ -211,13 +211,8 @@ def apply_cleanup(category_path: Path):
     # Entries to remove by position: the winner may have the same spelling as a loser
     positions_to_remove = set()
     for c in result["changes"]:
-        winner = c["winner"]
         for loser in c["losers"]:
             positions_to_remove.add((loser["original_section"], loser["original_index"]))
-            print(
-                f"   {result['slug']}: removed '{loser['keyword']}' ({loser['original_section']}), "
-                f"kept '{winner['keyword']}' ({winner['original_section']})"
-            )
 
     for section in {section for section, _ in positions_to_remove}:
         data["keywords"][section] = [
@@ -231,6 +226,14 @@ def apply_cleanup(category_path: Path):
     # Save
     with open(result["clean_json_path"], "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
+
+    for c in result["changes"]:
+        winner = c["winner"]
+        for loser in c["losers"]:
+            print(
+                f"   {result['slug']}: removed '{loser['keyword']}' ({loser['original_section']}), "
+                f"kept '{winner['keyword']}' ({winner['original_section']})"
+            )
 
     return len(positions_to_remove)
 

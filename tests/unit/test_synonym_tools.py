@@ -152,6 +152,28 @@ class TestApplyCleanup:
         assert "cat: removed 'оптом конфеты' (secondary), kept 'конфеты оптом' (primary)" in out
         assert "cat: removed 'конфеты оптом' (supporting), kept 'конфеты оптом' (primary)" in out
 
+    def test_unsaved_file_prints_no_removal(self, tmp_path, capsys):
+        path = _category(
+            tmp_path,
+            {
+                "primary": [{"keyword": "конфеты оптом", "volume": 900}],
+                "supporting": [
+                    {"keyword": "оптом конфеты", "volume": 3000},
+                    {"keyword": "вафли", "volume": None},
+                ],
+            },
+        )
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["stats"] = {"total_volume": 3900}
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        before = path.read_bytes()
+
+        with pytest.raises(TypeError):
+            apply_cleanup(path.parent.parent)
+
+        assert path.read_bytes() == before
+        assert "removed" not in capsys.readouterr().out
+
 
 @pytest.mark.parametrize("command", ["report", "analyze"])
 @pytest.mark.parametrize("with_category", [True, False])
