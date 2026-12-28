@@ -66,8 +66,8 @@ uv run python -m llm_keywords_pipeline.validate.meta \
 
 `--with-analysis`, `--keywords` и `--with-keywords` обязательны: без источника ключей
 coverage и проверка главного ключа в meta проходят на нуле ключей, а `density` не считает
-плотность главного ключа. Если в выводе есть `Could not load analysis`,
-`Cannot load keywords file` или `Файл ключей не найден`, проверка не засчитана, даже при PASS.
+плотность главного ключа. Если в выводе есть `Could not load analysis` или
+`Файл ключей не найден`, проверка не засчитана, даже при PASS.
 
 Значения exit codes: `AGENTS.md`, раздел Validators.
 
