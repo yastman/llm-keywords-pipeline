@@ -58,7 +58,6 @@ from llm_keywords_pipeline.core.text import (
     extract_h2s,
     extract_intro,
 )
-from llm_keywords_pipeline.validate.seo import count_keyword_lemma_ngrams
 
 # MD-Linting (pymarkdownlnt)
 try:
@@ -208,7 +207,7 @@ def check_primary_keyword(
     results["in_intro"]["form"] = form_intro
 
     # Frequency (informational): the check-seo counter, inflected forms included
-    count = count_keyword_lemma_ngrams(text, primary_keyword, lang)
+    count = matcher.count_in_row(primary_keyword, text)
     results["frequency"]["count"] = count
 
     if count < QUALITY_THRESHOLDS["keyword_freq_min"]:
@@ -731,7 +730,10 @@ def validate_content(
     if not path.is_file():
         return {"error": f"File not found: {file_path}"}
 
-    text = path.read_text(encoding="utf-8")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        return {"error": f"Cannot read {file_path} as UTF-8 text: {e}"}
 
     # Run all checks
     # NOTE: In SEO mode, we keep structure output for visibility, but do not enforce

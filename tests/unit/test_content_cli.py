@@ -207,6 +207,29 @@ def test_wrong_file_exits_2_with_json(tmp_path, monkeypatch, capsys, name):
     assert "File not found" in result["error"]
 
 
+@LANGS
+@pytest.mark.parametrize("output", [(), ("--json",)], ids=["text", "json"])
+@pytest.mark.parametrize("problem", ["windows-1251", "no_access"])
+def test_unreadable_file_exits_2_and_is_named(tmp_path, monkeypatch, capsys, lang, output, problem):
+    md = tmp_path / "page.md"
+    if problem == "no_access":
+        md.write_text(page(lang), encoding="utf-8")
+        md.chmod(0)
+    else:
+        md.write_text(page(lang), encoding=problem)
+    monkeypatch.setattr(sys, "argv", ["content", str(md), KEYWORD[lang], *output])
+    code = None
+
+    try:
+        content.main()
+    except (SystemExit, OSError, UnicodeDecodeError) as e:
+        code = getattr(e, "code", None)
+
+    out = capsys.readouterr().out
+    assert code == 2
+    assert f"Cannot read {md}" in (json.loads(out)["error"] if output else out)
+
+
 # --- structure and FAQ ----------------------------------------------------------------
 
 
