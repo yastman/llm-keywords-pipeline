@@ -150,8 +150,9 @@ def test_brief_gives_coverage_but_no_structure_or_length(
     assert content["keyword_requirements"]["coverage_target"] == coverage
     assert content["quality"]["water_percent"] == {"min": 40, "max": 75}
 
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as exc:
         category.main(["--list", "--lang", lang])
+    assert exc.value.code == 0
     listing = capsys.readouterr().out
     header = next(line for line in listing.splitlines() if line.startswith("Slug"))
     assert header.split() == ["Slug", "Name", "Keywords", "Volume", "Depth", "Cluster"]

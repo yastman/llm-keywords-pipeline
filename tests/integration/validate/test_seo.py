@@ -30,8 +30,7 @@ class TestCheckSeoStructure:
         # Returns tuple[str, dict] - (status, details)
         status, details = check_seo_structure(str(content_file), "активная пена")
 
-        assert status in ["PASS", "WARN", "FAIL"]
-        # details["intro"]["passed"] indicates keyword found
+        assert status == "PASS"
         assert details["intro"]["passed"]
 
     def test_keyword_missing_intro_fails(self, tmp_path):
@@ -51,6 +50,7 @@ class TestCheckSeoStructure:
 
         status, details = check_seo_structure(str(content_file), "активная пена")
 
+        assert status == "FAIL"
         assert not details["intro"]["passed"]
 
 

@@ -1,0 +1,15 @@
+{
+  "id": "ochistiteli-stekol",
+  "name": "Очистители стёкол",
+  "keywords": {
+    "primary": [
+      {"keyword": "очиститель стекол", "volume": 80, "cluster": "main", "intent": "commercial"}
+    ],
+    "secondary": [
+      {"keyword": "средство для зеркал", "volume": 30, "cluster": "main"}
+    ],
+    "supporting": [],
+    "commercial": []
+  },
+  "stats": {"before": 2, "after": 2, "total_volume": 110}
+}

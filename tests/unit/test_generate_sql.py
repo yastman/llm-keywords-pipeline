@@ -49,7 +49,7 @@ class TestEscapeSql:
 
 
 class TestMdToHtmlGenerateSql:
-    """Test md_to_html from generate_sql module."""
+    """Test md_to_html as generate.sql uses it."""
 
     def test_extracts_h1(self):
         """H1 should be extracted separately."""

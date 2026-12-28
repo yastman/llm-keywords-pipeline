@@ -94,7 +94,7 @@ lock = "uv lock --check"
 lint = "ruff check src tests"
 fmt = "ruff format --check src tests"
 typecheck = "ty check"
-test = "pytest -q -n auto --dist=worksteal --cov-fail-under=20"
+test = "pytest -q -n auto --dist=worksteal --cov-fail-under=86"
 check = ["lock", "lint", "fmt", "typecheck", "test"]
 
 [build-system]

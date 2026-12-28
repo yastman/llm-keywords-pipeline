@@ -1,241 +1,168 @@
 # tests/smoke/test_validators_smoke.py
-"""Smoke tests for validators on real category data."""
+"""Smoke tests for validators on the hand-written category fixtures."""
 
-from pathlib import Path
+import json
 
 import pytest
 
-from tests.fixtures.real_data import UK_FIXTURE_CONTENT, UK_FIXTURE_META, UK_FIXTURE_SLUG
-
-# Real data paths
-PROJECT_ROOT = Path(__file__).parent.parent.parent
-
-
-def find_ru_content(slug: str) -> Path | None:
-    """Find RU content file recursively in categories."""
-    for p in PROJECT_ROOT.glob(f"categories/**/{slug}/content/{slug}_ru.md"):
-        return p
-    return None
+from llm_keywords_pipeline.validate.content import validate_content
+from llm_keywords_pipeline.validate.density import analyze_text, check_keyword_density
+from llm_keywords_pipeline.validate.meta import validate_meta_file
+from tests.fixtures.real_data import FAIL_SLUG, SLUG, WARNING_SLUG, fixture_file
 
 
-def find_ru_meta(slug: str) -> Path | None:
-    """Find RU meta file recursively in categories."""
-    for p in PROJECT_ROOT.glob(f"categories/**/{slug}/meta/{slug}_meta.json"):
-        return p
-    return None
+def _validate_meta(slug, lang):
+    return validate_meta_file(
+        str(fixture_file(lang, slug, "meta")), str(fixture_file(lang, slug, "clean")), lang=lang
+    )
 
 
-def find_uk_content(slug: str) -> Path | None:
-    """Find UK content file in uk/categories, else the hand-written fixture."""
-    path = PROJECT_ROOT / "uk" / "categories" / slug / "content" / f"{slug}_uk.md"
-    if path.exists():
-        return path
-    return UK_FIXTURE_CONTENT if slug == UK_FIXTURE_SLUG else None
+def _validate_content(slug, lang):
+    """Quality mode with the keywords of the category's _clean.json."""
+    clean = json.loads(fixture_file(lang, slug, "clean").read_text(encoding="utf-8"))
+    groups = {g: [k["keyword"] for k in items] for g, items in clean["keywords"].items()}
+    return validate_content(
+        str(fixture_file(lang, slug, "content")),
+        primary_keyword=groups["primary"][0],
+        core_keywords=groups["primary"] + groups["secondary"] + groups["supporting"],
+        commercial_keywords=groups["commercial"],
+        lang=lang,
+    )
 
 
-def find_uk_meta(slug: str) -> Path | None:
-    """Find UK meta file in uk/categories, else the hand-written fixture."""
-    path = PROJECT_ROOT / "uk" / "categories" / slug / "meta" / f"{slug}_meta.json"
-    if path.exists():
-        return path
-    return UK_FIXTURE_META if slug == UK_FIXTURE_SLUG else None
-
-
-SAMPLE_CATEGORIES = [
-    "aktivnaya-pena",
-    "polirovalnye-pasty",
-    "ochistiteli-stekol",
-]
+def _coverage(result):
+    """(found, total, percent) of the core and the commercial keywords."""
+    coverage = result["checks"]["coverage"]
+    return [
+        (part["found"], part["total"], part["coverage_percent"])
+        for part in (coverage["core"], coverage["commercial"])
+    ]
 
 
 class TestValidateMetaSmoke:
-    """Smoke tests for validate.meta on real data."""
+    """Smoke tests for validate.meta."""
 
-    @pytest.mark.parametrize("slug", SAMPLE_CATEGORIES)
-    def test_validate_meta_ru_real_file(self, slug):
-        """validate_meta_file works on real RU meta."""
-        meta_path = find_ru_meta(slug)
-        if meta_path is None:
-            pytest.skip(f"Meta file not found for: {slug}")
+    @pytest.mark.parametrize(
+        ("slug", "verdict"), [(SLUG, "PASS"), (WARNING_SLUG, "WARNING"), (FAIL_SLUG, "FAIL")]
+    )
+    def test_validate_meta_ru_real_file(self, slug, verdict):
+        """The title sets the verdict; the other fields are good in every fixture."""
+        result = _validate_meta(slug, "ru")
 
-        from llm_keywords_pipeline.validate.meta import validate_meta_file
-
-        result = validate_meta_file(str(meta_path), lang="ru")
-
-        # Should return dict with results
-        assert isinstance(result, dict)
-        # Should have expected keys
-        assert "title" in result
-        assert "description" in result
-        assert "overall" in result
+        assert (result["overall"], result["title"]["overall"]) == (verdict, verdict)
+        assert result["description"]["overall"] == "PASS"
+        assert result["h1"]["validation"]["passed"] is True
+        assert result["errors"] == []
 
     def test_validate_meta_uk_real_file(self):
-        """validate_meta_file works on real UK meta."""
-        meta_path = find_uk_meta("aktivnaya-pena")
-        if meta_path is None:
-            pytest.skip("UK meta file not found for aktivnaya-pena")
+        """UK meta passes."""
+        result = _validate_meta(SLUG, "uk")
 
-        from llm_keywords_pipeline.validate.meta import validate_meta_file
-
-        result = validate_meta_file(str(meta_path), lang="uk")
-
-        assert isinstance(result, dict)
-        assert "title" in result
-        assert "overall" in result
+        assert (result["overall"], result["lang"]) == ("PASS", "uk")
+        assert result["title"]["overall"] == result["description"]["overall"] == "PASS"
 
 
 class TestValidateContentSmoke:
-    """Smoke tests for validate_content on real data."""
+    """Smoke tests for validate_content."""
 
     def test_validate_content_ru_real_file(self):
-        """validate_content works on real RU content."""
-        content_path = find_ru_content("aktivnaya-pena")
-        if content_path is None:
-            pytest.skip("Content file not found for aktivnaya-pena")
+        """RU content passes with non-zero coverage."""
+        result = _validate_content(SLUG, "ru")
 
-        from llm_keywords_pipeline.validate.content import validate_content
-
-        result = validate_content(
-            str(content_path),
-            primary_keyword="активная пена",
-            mode="seo",
-            lang="ru",
-        )
-
-        assert isinstance(result, dict)
-        # Should have summary key
-        assert "summary" in result
-        # Summary should have overall status
-        assert "overall" in result["summary"]
-        assert result["summary"]["overall"] in ("PASS", "WARN", "FAIL")
+        assert result["summary"] == {"overall": "PASS", "blockers": [], "warnings": []}
+        assert _coverage(result) == [(4, 5, 80.0), (1, 2, 50.0)]
 
     def test_validate_content_uk_real_file(self):
-        """validate_content works on real UK content."""
-        content_path = find_uk_content("aktivnaya-pena")
-        if content_path is None:
-            pytest.skip("UK content file not found for aktivnaya-pena")
+        """UK content passes with non-zero coverage."""
+        result = _validate_content(SLUG, "uk")
 
-        from llm_keywords_pipeline.validate.content import validate_content
-
-        result = validate_content(
-            str(content_path),
-            primary_keyword="активна піна",
-            mode="seo",
-            lang="uk",
-        )
-
-        assert isinstance(result, dict)
-        assert "summary" in result
-        assert "overall" in result["summary"]
+        assert result["summary"] == {"overall": "PASS", "blockers": [], "warnings": []}
+        assert _coverage(result) == [(4, 5, 80.0), (1, 2, 50.0)]
 
     def test_validate_content_structure_checks(self):
-        """validate_content returns structure checks."""
-        content_path = find_ru_content("aktivnaya-pena")
-        if content_path is None:
-            pytest.skip("Content file not found")
+        """validate_content returns the structure of the text."""
+        structure = _validate_content(SLUG, "ru")["checks"]["structure"]
 
-        from llm_keywords_pipeline.validate.content import validate_content
-
-        result = validate_content(
-            str(content_path),
-            primary_keyword="активная пена",
-            mode="seo",
-            lang="ru",
-        )
-
-        # Should have checks dict
-        assert "checks" in result
-        # Should have structure check
-        assert "structure" in result["checks"]
-        # Structure should have H1 info
-        structure = result["checks"]["structure"]
-        assert "h1" in structure
+        assert structure["overall"] == "PASS"
+        assert structure["h1"]["value"] == "Активная пена для бесконтактной мойки"
+        assert structure["intro"]["words"] == 39
+        assert structure["h2_count"]["h2s"] == [
+            "Как выбрать активную пену",
+            "Как наносить",
+            "Частые ошибки",
+            "Уход после мойки",
+        ]
 
 
 class TestValidateDensitySmoke:
-    """Smoke tests for validate.density on real data."""
+    """Smoke tests for validate.density."""
 
     def test_analyze_text_ru_real_file(self):
-        """analyze_text works on real RU content."""
-        content_path = find_ru_content("aktivnaya-pena")
-        if content_path is None:
-            pytest.skip("Content file not found")
-
-        from llm_keywords_pipeline.validate.density import analyze_text
-
-        text = content_path.read_text(encoding="utf-8")
+        """RU text: the stem «вод» is above 2.5% of the words, a WARNING."""
+        text = fixture_file("ru", SLUG, "content").read_text(encoding="utf-8")
         result = analyze_text(text, top_n=20, lang="ru")
 
-        # Should have expected keys
-        assert "total_words" in result
-        assert result["total_words"] > 100
-        assert "word_frequencies" in result
-        assert "stem_frequencies" in result
-        # Should not be spammy (no errors means content is OK)
-        assert isinstance(result["spam_detected"], bool)
+        assert (result["total_words"], result["content_words"]) == (257, 189)
+        top = result["word_frequencies"][0]
+        assert (top["word"], top["count"], top["status"]) == ("мойки", 5, "OK")
+        stem = result["stem_frequencies"][0]
+        assert (stem["stem"], stem["count"], stem["status"]) == ("вод*", 7, "WARNING")
+        assert (result["spam_detected"], result["warning_detected"]) == (False, True)
 
     def test_analyze_text_uk_real_file(self):
-        """analyze_text works on real UK content."""
-        content_path = find_uk_content("aktivnaya-pena")
-        if content_path is None:
-            pytest.skip("UK content file not found")
-
-        from llm_keywords_pipeline.validate.density import analyze_text
-
-        text = content_path.read_text(encoding="utf-8")
+        """UK text: UK stopwords are removed, word forms share a lemma, no warning."""
+        text = fixture_file("uk", SLUG, "content").read_text(encoding="utf-8")
         result = analyze_text(text, top_n=20, lang="uk")
 
-        assert "total_words" in result
-        assert result["total_words"] > 100
-        # Check UK stopwords were applied
-        assert "word_frequencies" in result
+        assert (result["total_words"], result["content_words"]) == (257, 188)
+        stem = result["stem_frequencies"][0]
+        assert (stem["stem"], stem["count"], stem["forms"]) == ("мийка*", 6, "мийка, мийки")
+        assert (result["spam_detected"], result["warning_detected"]) == (False, False)
 
     def test_check_keyword_density_specific_keyword(self):
-        """check_keyword_density works for specific keyword."""
-        content_path = find_ru_content("aktivnaya-pena")
-        if content_path is None:
-            pytest.skip("Content file not found")
+        """Inflected forms count: 4 of 257 words."""
+        text = fixture_file("ru", SLUG, "content").read_text(encoding="utf-8")
 
-        from llm_keywords_pipeline.validate.density import check_keyword_density
-
-        text = content_path.read_text(encoding="utf-8")
-        result = check_keyword_density(text, "пена", lang="ru")
-
-        assert "keyword" in result
-        assert "exact_count" in result
-        assert "exact_density" in result
-        assert "status" in result
-        # Density should be reasonable
-        assert 0 <= result["exact_density"] <= 10
+        assert check_keyword_density(text, "пена", lang="ru") == {
+            "keyword": "пена",
+            "found": True,
+            "exact_count": 4,
+            "partial_count": 4,
+            "total_words": 257,
+            "exact_density": 1.56,
+            "status": "OK",
+        }
 
 
 class TestMultipleCategoriesSmoke:
-    """Test validators across multiple real categories."""
+    """Categories whose fixtures carry a defect."""
 
-    @pytest.mark.parametrize("slug", ["polirovalnye-pasty", "ochistiteli-stekol"])
-    def test_validate_content_multiple_categories(self, slug):
-        """validate_content works on multiple categories."""
-        content_path = find_ru_content(slug)
-        if content_path is None:
-            pytest.skip(f"Content file not found for: {slug}")
+    @pytest.mark.parametrize(
+        ("slug", "summary", "core"),
+        [
+            (
+                WARNING_SLUG,
+                {
+                    "overall": "WARNING",
+                    "blockers": [],
+                    "warnings": ["coverage", "quality", "length"],
+                },
+                (1, 4, 25.0),
+            ),
+            (
+                FAIL_SLUG,
+                {
+                    "overall": "FAIL",
+                    "blockers": ["primary_keyword"],
+                    "warnings": ["quality", "length"],
+                },
+                (2, 2, 100.0),
+            ),
+        ],
+    )
+    def test_validate_content_multiple_categories(self, slug, summary, core):
+        """The verdict names each defect of the text."""
+        result = _validate_content(slug, "ru")
 
-        # Get primary keyword from slug
-        keyword_map = {
-            "polirovalnye-pasty": "полировальные пасты",
-            "ochistiteli-stekol": "очистители стекол",
-        }
-        primary_keyword = keyword_map.get(slug, slug.replace("-", " "))
-
-        from llm_keywords_pipeline.validate.content import validate_content
-
-        result = validate_content(
-            str(content_path),
-            primary_keyword=primary_keyword,
-            mode="seo",
-            lang="ru",
-        )
-
-        assert isinstance(result, dict)
-        assert "summary" in result
-        # All real content should pass basic validation
-        assert result["summary"]["overall"] in ("PASS", "WARN", "FAIL")
+        assert result["summary"] == summary
+        assert _coverage(result)[0] == core

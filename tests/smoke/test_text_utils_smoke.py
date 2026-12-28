@@ -1,149 +1,95 @@
 # tests/smoke/test_text_utils_smoke.py
-"""Smoke tests for core.text on real category data."""
-
-from pathlib import Path
+"""Smoke tests for core.text on the hand-written category fixtures."""
 
 import pytest
 
-from tests.fixtures.real_data import UK_FIXTURE_CONTENT, UK_FIXTURE_SLUG
-
-# Real data paths (using actual hierarchy)
-PROJECT_ROOT = Path(__file__).parent.parent.parent
-
-
-def find_ru_content(slug: str) -> Path | None:
-    """Find RU content file recursively in categories."""
-    for p in PROJECT_ROOT.glob(f"categories/**/{slug}/content/{slug}_ru.md"):
-        return p
-    return None
-
-
-def find_uk_content(slug: str) -> Path | None:
-    """Find UK content file in uk/categories, else the hand-written fixture."""
-    path = PROJECT_ROOT / "uk" / "categories" / slug / "content" / f"{slug}_uk.md"
-    if path.exists():
-        return path
-    return UK_FIXTURE_CONTENT if slug == UK_FIXTURE_SLUG else None
+from llm_keywords_pipeline.core.text import (
+    clean_markdown,
+    count_words,
+    extract_h1,
+    extract_h2s,
+    extract_intro,
+    get_stopwords,
+    tokenize,
+)
+from tests.fixtures.real_data import SLUG, fixture_file
 
 
 class TestTextUtilsSmoke:
-    """Smoke tests using real category content."""
+    """Smoke tests on whole category texts."""
 
     @pytest.fixture
     def real_ru_content(self):
-        """Load real RU content file."""
-        path = find_ru_content("aktivnaya-pena")
-        if path is None or not path.exists():
-            pytest.skip("Real RU data not available")
-        return path.read_text(encoding="utf-8")
+        """The RU category text."""
+        return fixture_file("ru", SLUG, "content").read_text(encoding="utf-8")
 
     @pytest.fixture
     def real_uk_content(self):
-        """Load real UK content file."""
-        path = find_uk_content("aktivnaya-pena")
-        if path is None or not path.exists():
-            pytest.skip("Real UK data not available")
-        return path.read_text(encoding="utf-8")
+        """The UK category text."""
+        return fixture_file("uk", SLUG, "content").read_text(encoding="utf-8")
 
     def test_clean_markdown_on_real_ru_content(self, real_ru_content):
-        """clean_markdown works on real RU content."""
-        from llm_keywords_pipeline.core.text import clean_markdown
-
+        """The header and the heading marks go, the words stay."""
         result = clean_markdown(real_ru_content)
 
-        # Should produce non-empty text
-        assert len(result) > 100
-        # Should remove markdown markers
-        assert "##" not in result
-        assert "**" not in result
-        # Should preserve content words
-        assert "пен" in result.lower() or "активн" in result.lower()
+        assert result.startswith(
+            "Активная пена для бесконтактной мойки Активная пена — это моющее средство"
+        )
+        assert "#" not in result
+        assert "slug" not in result
 
     def test_clean_markdown_on_real_uk_content(self, real_uk_content):
-        """clean_markdown works on real UK content."""
-        from llm_keywords_pipeline.core.text import clean_markdown
-
+        """The header and the heading marks go, the words stay."""
         result = clean_markdown(real_uk_content)
 
-        assert len(result) > 100
-        assert "##" not in result
-        assert "піна" in result.lower() or "активн" in result.lower()
+        assert result.startswith(
+            "Активна піна для безконтактної мийки Активна піна — це мийний засіб"
+        )
+        assert "#" not in result
+        assert "slug" not in result
 
     def test_extract_h1_on_real_content(self, real_ru_content):
-        """extract_h1 finds H1 in real content."""
-        from llm_keywords_pipeline.core.text import extract_h1
-
-        h1 = extract_h1(real_ru_content)
-
-        assert h1 is not None
-        assert len(h1) > 5
-        # H1 should contain main keyword
-        assert "пен" in h1.lower() or "активн" in h1.lower()
+        """extract_h1 finds the H1."""
+        assert extract_h1(real_ru_content) == "Активная пена для бесконтактной мойки"
 
     def test_extract_h2s_on_real_content(self, real_ru_content):
-        """extract_h2s finds H2s in real content."""
-        from llm_keywords_pipeline.core.text import extract_h2s
-
-        h2s = extract_h2s(real_ru_content)
-
-        # Content should have multiple H2s
-        assert len(h2s) >= 2
-        # H2s should be meaningful text (>= 3 chars, e.g. "FAQ")
-        for h2 in h2s:
-            assert len(h2) >= 3
+        """extract_h2s finds every H2 in order."""
+        assert extract_h2s(real_ru_content) == [
+            "Как выбрать активную пену",
+            "Как наносить",
+            "Частые ошибки",
+            "Уход после мойки",
+        ]
 
     def test_extract_intro_on_real_content(self, real_ru_content):
-        """extract_intro finds intro in real content."""
-        from llm_keywords_pipeline.core.text import extract_intro
-
+        """The intro is the paragraph between the H1 and the first H2."""
         intro = extract_intro(real_ru_content)
 
-        assert len(intro) > 50
-        # Intro should contain keyword
-        assert "пен" in intro.lower() or "активн" in intro.lower()
+        assert intro.startswith("Активная пена — это моющее средство")
+        assert intro.endswith("а мойка занимает меньше времени.")
 
     def test_tokenize_ru_on_real_content(self, real_ru_content):
-        """tokenize produces tokens from real RU content."""
-        from llm_keywords_pipeline.core.text import clean_markdown, tokenize
+        """tokenize drops the RU stopwords and keeps the content words."""
+        tokens = tokenize(clean_markdown(real_ru_content), lang="ru", remove_stopwords=True)
 
-        clean = clean_markdown(real_ru_content)
-        tokens = tokenize(clean, lang="ru", remove_stopwords=True)
-
-        # Should have meaningful tokens
-        assert len(tokens) > 50
-        # Should not contain stopwords
-        assert "и" not in tokens
-        assert "в" not in tokens
-        # Should contain content words
-        assert any("пен" in t for t in tokens) or any("активн" in t for t in tokens)
+        assert len(tokens) == 189
+        assert not {"и", "в"} & set(tokens)
+        assert {"активная", "пена", "пеногенератор"} <= set(tokens)
 
     def test_tokenize_uk_on_real_content(self, real_uk_content):
-        """tokenize produces tokens from real UK content."""
-        from llm_keywords_pipeline.core.text import clean_markdown, tokenize
+        """tokenize drops the UK stopwords and keeps the content words."""
+        tokens = tokenize(clean_markdown(real_uk_content), lang="uk", remove_stopwords=True)
 
-        clean = clean_markdown(real_uk_content)
-        tokens = tokenize(clean, lang="uk", remove_stopwords=True)
-
-        assert len(tokens) > 50
-        # Should not contain UK stopwords
-        assert "і" not in tokens
-        assert "та" not in tokens
+        assert len(tokens) == 188
+        assert not {"і", "та"} & set(tokens)
+        assert {"активна", "піна", "піногенератор"} <= set(tokens)
 
     def test_count_words_on_real_content(self, real_ru_content):
-        """count_words returns reasonable count for real content."""
-        from llm_keywords_pipeline.core.text import clean_markdown, count_words
-
-        clean = clean_markdown(real_ru_content)
-        words = count_words(clean)
-
-        # Real content should have substantial word count
-        assert words >= 150
-        assert words <= 5000  # Not unreasonably large
+        """count_words counts the words of the cleaned text."""
+        assert count_words(clean_markdown(real_ru_content)) == 259
 
     def test_stopwords_ru_coverage(self):
         """RU stopwords set has adequate coverage."""
-        from llm_keywords_pipeline.core.text import get_stopwords
-
         stopwords = get_stopwords("ru")
         assert len(stopwords) >= 50
         # Common Russian stopwords
@@ -153,8 +99,6 @@ class TestTextUtilsSmoke:
 
     def test_stopwords_uk_coverage(self):
         """UK stopwords set has adequate coverage."""
-        from llm_keywords_pipeline.core.text import get_stopwords
-
         stopwords = get_stopwords("uk")
         assert len(stopwords) >= 50
         # Common Ukrainian stopwords

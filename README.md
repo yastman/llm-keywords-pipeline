@@ -251,7 +251,7 @@ production deployment recipe.
 | --- | --- |
 | [AGENTS.md](AGENTS.md) | How an LLM agent runs the workflow: data layout, commands, validators. |
 | [Architecture](docs/architecture.md) | Package map, workflow boundaries, and supported public surface. |
-| [Testing](docs/testing.md) | Test tiers, default commands, local git hooks, data-required skips. |
+| [Testing](docs/testing.md) | Test tiers, default commands, local git hooks, category fixtures. |
 | [Research Workflow](docs/research-workflow.md) | How clustered keywords became `RESEARCH_PROMPT.md`, `RESEARCH_DATA.md`, and a content brief. |
 | [Public Version](docs/public-version.md) | What is included, what is omitted, and why prompts remain public. |
 | [Prompt Templates](prompts/README.md) | Prepare/produce/deliver LLM workflow templates. |

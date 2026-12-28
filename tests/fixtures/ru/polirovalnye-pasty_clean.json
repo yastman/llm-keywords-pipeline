@@ -1,0 +1,18 @@
+{
+  "id": "polirovalnye-pasty",
+  "name": "Полировальные пасты",
+  "keywords": {
+    "primary": [
+      {"keyword": "полировальная паста", "volume": 90, "cluster": "main", "intent": "commercial"}
+    ],
+    "secondary": [
+      {"keyword": "паста для фар", "volume": 40, "cluster": "main"}
+    ],
+    "supporting": [
+      {"keyword": "абразивная паста", "volume": 30, "cluster": "related"},
+      {"keyword": "паста для хрома", "volume": 20, "cluster": "related"}
+    ],
+    "commercial": []
+  },
+  "stats": {"before": 4, "after": 4, "total_volume": 180}
+}

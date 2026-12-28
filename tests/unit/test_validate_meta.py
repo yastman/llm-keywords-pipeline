@@ -178,8 +178,10 @@ class TestValidateMetaUK:
         meta_file.write_text(json.dumps(content, ensure_ascii=False), encoding="utf-8")
 
         result = validate_meta_file(str(meta_file), lang="uk")
-        assert result is not None
-        assert result["overall"] in ["PASS", "WARNING"]
+        # The title is 66 characters long, the limit is 60
+        assert result["title"]["overall"] == "WARNING"
+        assert result["description"]["overall"] == "PASS"
+        assert (result["overall"], result["lang"]) == ("WARNING", "uk")
 
     def test_validate_meta_uk_requires_no_producer_without_config(self, tmp_path):
         """No project.toml [meta]: a UK description without 'від виробника' passes the check."""

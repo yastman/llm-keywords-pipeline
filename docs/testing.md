@@ -54,14 +54,11 @@ uv run --frozen poe check
 | Smoke | `tests/smoke/` | Broad sanity checks for important modules. |
 | Fixtures | `tests/fixtures/` | Synthetic public data used by tests. |
 
-## Data-Required Tests
+## Category Fixtures
 
-Some tests can run against production category/content datasets when they are available.
-The public repository does not include those datasets. Such tests should either use
-public fixtures or skip with an explicit reason when production data is absent.
-
-Skips caused by missing production data are acceptable only when they are intentional and
-documented. They should not hide failures in the default fixture-backed suite.
+- `tests/fixtures/ru/` and `tests/fixtures/uk/` hold whole categories with invented text; `tests/fixtures/real_data.py` finds them.
+- Tests never read category data under the repo root: the expected verdicts are exact, so no test skips for missing data.
+- The defects in the `polirovalnye-pasty` and `ochistiteli-stekol` fixtures are intentional: tests expect WARNING and FAIL from them.
 
 ## Git Hooks
 

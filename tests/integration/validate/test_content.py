@@ -128,8 +128,18 @@ class TestCheckKeywordCoverage:
 
         result = check_keyword_coverage(content, keywords)
 
-        assert result["found"] >= 2
-        assert result["coverage_percent"] >= 60
+        assert (result["found"], result["total"]) == (3, 3)
+        assert result["coverage_percent"] == 100.0
+        assert result["overall"] == "PASS"
+
+    def test_low_coverage_warns(self):
+        """One keyword of two is below the 70% target."""
+        from llm_keywords_pipeline.validate.content import check_keyword_coverage
+
+        result = check_keyword_coverage("Активная пена для авто.", ["активная пена", "автошампунь"])
+
+        assert (result["found"], result["coverage_percent"], result["target"]) == (1, 50.0, 70)
+        assert (result["passed"], result["overall"]) == (False, "WARNING")
 
     def test_no_keywords(self):
         """Empty keywords list should pass."""
@@ -170,8 +180,7 @@ class TestValidateContent:
 
         result = validate_content(str(content_file), "активная пена", mode="seo")
 
-        assert result["summary"]["overall"] in ["PASS", "WARNING"]
-        assert "structure" not in result["summary"]["blockers"]
+        assert result["summary"] == {"overall": "PASS", "blockers": [], "warnings": []}
 
     def test_missing_file_returns_error(self, tmp_path: Path):
         """Non-existent file should return error."""

@@ -13,21 +13,18 @@ class CategoryBuilder:
     Example:
         path = CategoryBuilder() \
             .with_slug("test-cat") \
-            .with_meta(title="Test") \
+            .with_lang("uk") \
+            .with_meta(title="Title", description="Description.", h1="H1") \
             .build(tmp_path)
     """
 
     def __init__(self):
         self._slug = "test-category"
         self._lang = "ru"
-        self._meta: dict[str, Any] = {
-            "title": "Default Title | Brand",
-            "description": "Default description.",
-            "h1": "Default H1",
-        }
+        self._meta = {"title": "Default Title | Brand", "description": "Default description."}
+        self._h1 = "Default H1"
         self._keywords: Any = {"primary": [{"keyword": "main keyword", "volume": 100}]}
         self._content: str | None = None
-        self._clean_json_extra: dict[str, Any] = {}
 
     def with_slug(self, slug: str) -> "CategoryBuilder":
         self._slug = slug
@@ -38,7 +35,8 @@ class CategoryBuilder:
         return self
 
     def with_meta(self, title: str, description: str, h1: str) -> "CategoryBuilder":
-        self._meta = {"title": title, "description": description, "h1": h1}
+        self._meta = {"title": title, "description": description}
+        self._h1 = h1
         return self
 
     def with_keywords(self, keywords: Any) -> "CategoryBuilder":
@@ -69,34 +67,22 @@ class CategoryBuilder:
 
     def build(self, root_path: Path) -> Path:
         """
-        Создает структуру файлов в root_path.
+        Создает структуру файлов в root_path (UK — в uk/categories).
         Возвращает путь к папке категории.
         """
-        cat_dir = root_path / "categories" / self._slug
-        cat_dir.mkdir(parents=True, exist_ok=True)
+        base = root_path / "uk" if self._lang == "uk" else root_path
+        cat_dir = base / "categories" / self._slug
 
-        # 1. Create meta/
-        meta_dir = cat_dir / "meta"
-        meta_dir.mkdir(exist_ok=True)
-        meta_file = meta_dir / f"{self._slug}_meta.json"
-        meta_file.write_text(json.dumps(self._meta, ensure_ascii=False, indent=2), encoding="utf-8")
+        # 1. meta/: the keys generate.all_meta writes and validate.meta reads
+        self._write_json(
+            cat_dir / "meta" / f"{self._slug}_meta.json",
+            {"slug": self._slug, "language": self._lang, "meta": self._meta, "h1": self._h1},
+        )
 
-        # 2. Create data/ (clean.json)
-        data_dir = cat_dir / "data"
-        data_dir.mkdir(exist_ok=True)
-
-        # Keep keywords as dict format (matches real _clean.json structure)
-        # Expected format: {"primary": [...], "secondary": [...], ...}
-        clean_data = {
-            "slug": self._slug,
-            "name": self._meta.get("h1", "Name"),
-            "keywords": self._keywords,  # Dict with "primary", "secondary", etc.
-            "meta": self._meta,
-            **self._clean_json_extra,
-        }
-        clean_file = data_dir / f"{self._slug}_clean.json"
-        clean_file.write_text(
-            json.dumps(clean_data, ensure_ascii=False, indent=2), encoding="utf-8"
+        # 2. data/ (clean.json): keywords as a dict of groups
+        self._write_json(
+            cat_dir / "data" / f"{self._slug}_clean.json",
+            {"id": self._slug, "name": self._h1, "keywords": self._keywords},
         )
 
         # 3. Create content/
@@ -107,8 +93,7 @@ class CategoryBuilder:
 
             # Если нет frontmatter, добавляем дефолтный
             if not self._content.startswith("---"):
-                fm = {"title": self._meta["title"], "description": self._meta["description"]}
-                fm_text = yaml.dump(fm, allow_unicode=True)
+                fm_text = yaml.dump(self._meta, allow_unicode=True)
                 full_text = f"---\n{fm_text}---\n\n{self._content}"
             else:
                 full_text = self._content
@@ -116,3 +101,8 @@ class CategoryBuilder:
             content_file.write_text(full_text, encoding="utf-8")
 
         return cat_dir
+
+    @staticmethod
+    def _write_json(path: Path, data: dict[str, Any]) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -7,6 +7,8 @@ import sys
 
 import pytest
 
+from tests.fixtures.real_data import SLUG, place_category
+
 
 class TestCheckCategory:
     """Tests for check_category function."""
@@ -15,20 +17,29 @@ class TestCheckCategory:
         """Non-existent category should report missing status."""
         from llm_keywords_pipeline.validate.structural import check_category
 
-        result = check_category("nonexistent-slug-12345")
+        assert check_category("nonexistent-slug-12345") == {
+            "slug": "nonexistent-slug-12345",
+            "status": "MISSING_JSON",
+            "issues": [],
+            "l2_violation": False,
+        }
 
-        # Returns dict with status field
-        assert "status" in result
-        assert result["status"] == "MISSING_JSON"
+    @pytest.mark.parametrize("lang", ["ru", "uk"])
+    def test_good_category_is_ok(self, tmp_path, monkeypatch, lang):
+        """A category with keywords and no forbidden pattern has no issues."""
+        from llm_keywords_pipeline.validate import structural
 
-    def test_returns_dict(self):
-        """Function should return a dict."""
-        from llm_keywords_pipeline.validate.structural import check_category
+        place_category(tmp_path, lang, SLUG)
+        monkeypatch.setattr(structural, "CATEGORIES_DIR", tmp_path / "categories")
 
-        result = check_category("test-slug")
-
-        assert isinstance(result, dict)
-        assert "slug" in result
+        assert structural.check_category(SLUG, lang) == {
+            "slug": SLUG,
+            "status": "OK",
+            "type": "L3",
+            "kw_count": 7,
+            "issues": [],
+            "l2_violation": False,
+        }
 
 
 RULE = '[structure.l2_forbidden]\nkonfety = ["шоколадн.*(конфет|цукерк)"]\n'
