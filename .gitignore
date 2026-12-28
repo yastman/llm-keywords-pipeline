@@ -12,20 +12,19 @@ tmp/
 # Keyword data and client texts (public repo: kept outside git)
 /categories/
 /uk/
-/data/*.csv
-/data/*.xlsx
+/data/
+/project.toml
+/content_updates.sql
+/sql_cats_dump.txt
+/.playwright-mcp/
 /key_all.csv
 /brief.md
 /Структура _Ultimate.csv
 
 # SQL Dumps & Backups
-data/dumps/*.sql
-data/sql_output/*.sql
-data/backups/
 *.sql.gz
 
 # Generated artifacts (worker logs, audit reports)
-data/generated/audit-logs/
 reports/
 logs/
 artifacts/
@@ -118,9 +117,6 @@ qdrant_storage/
 .gemini/
 .agent/
 .github_repos/
-
-# Server info
-data/server_recon*.md
 
 # Local MCP client config
 .mcp.json

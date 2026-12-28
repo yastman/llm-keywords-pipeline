@@ -13,9 +13,9 @@ A text is done when the validators pass, not when it reads well.
 ## Data stays out of git
 
 The repository is public. Real keyword exports, `_clean.json` files, client texts and meta
-never go into a commit. `.gitignore` covers `categories/`, `uk/`, `data/*.csv`,
-`data/*.xlsx`, `key_all.csv`, `brief.md` and `Структура _Ultimate.csv` at the repo root; tests use
-`tests/fixtures/` only. Before a commit, `git status` lists no data file.
+never go into a commit.
+Tests use `tests/fixtures/` only.
+Before a commit, `git status` lists no data file.
 
 ## Where data lives
 
