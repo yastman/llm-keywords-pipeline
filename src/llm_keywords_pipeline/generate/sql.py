@@ -171,6 +171,16 @@ def generate_update_sql(slug: str, category_id: int, lang: str = "ru") -> str:
     )
 
 
+def unmapped_slugs(slug_to_id: dict[str, int], lang: str) -> list[str]:
+    """Categories with content to export in `lang` and no id in `slug_to_id`."""
+    categories_dir = _category_dir("", lang)
+    return [
+        slug
+        for slug in sorted(path.name for path in categories_dir.glob("*"))
+        if slug not in slug_to_id and any(md_to_html(_read_category_md(slug, lang) or ""))
+    ]
+
+
 def _header_sql(category_count: int) -> str:
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
     return "\n".join(
@@ -203,12 +213,19 @@ def main(argv: list[str] | None = None) -> None:
     chunks = [
         generate_update_sql(slug, category_id, lang) for slug, category_id in slug_to_id.items()
     ]
+    unmapped = unmapped_slugs(slug_to_id, lang)
+    unmapped_report = "\n".join(
+        [
+            f"Not exported: {lang.upper()} content without an id in data/opencart_mapping.json:",
+            *(f"  {slug}" for slug in unmapped),
+        ]
+    )
     update_count = sum("\nUPDATE `" in chunk for chunk in chunks)
     if not update_count:
         raise SystemExit(
             f"No category mapped in data/opencart_mapping.json has {lang.upper()} content "
             f"({_category_dir('<slug>', lang).relative_to(PROJECT_DIR)}/content/<slug>_{lang}.md); "
-            f"{output_file} is not written"
+            f"{output_file} is not written" + (f"\n{unmapped_report}" if unmapped else "")
         )
 
     output_file.parent.mkdir(parents=True, exist_ok=True)
@@ -216,6 +233,8 @@ def main(argv: list[str] | None = None) -> None:
         "\n".join([_header_sql(update_count), *chunks]).strip() + "\n", encoding="utf-8"
     )
     print(f"SQL сохранён: {output_file}")
+    if unmapped:
+        raise SystemExit(unmapped_report)
 
 
 if __name__ == "__main__":
