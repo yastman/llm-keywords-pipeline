@@ -120,6 +120,14 @@ class TestSemanticsSync:
             {"keyword": "новый", "volume": 200},
             {"keyword": "главный", "volume": 100},
         ]
+        assert get_primary_keyword(result) == "новый"
+
+    def test_reordered_flat_list_is_a_reported_change(self, tmp_path):
+        data = {"id": "cat", "keywords": FLAT_DATA["keywords"][::-1]}
+        write_clean(tmp_path, data)
+        rows = [{**kw, "type": "keyword", "use_in": ""} for kw in data["keywords"]]
+        stats = sync_category("cat", rows, tmp_path / "categories")
+        assert [(sign, kind) for sign, kind, _ in stats["changes"]] == [("~", "order")]
 
     def test_new_file_is_dict_of_groups(self, tmp_path):
         (tmp_path / "categories").mkdir()
@@ -128,14 +136,17 @@ class TestSemanticsSync:
         result = read(tmp_path / "categories" / "cat" / "data" / "cat_clean.json")
         assert result["keywords"] == {"supporting": [{"keyword": "a", "volume": 1}]}
 
-    def test_csv_use_in_wins_over_file(self, tmp_path):
+    @pytest.mark.parametrize(("cell", "expected"), [("", "meta_only"), ("content", "content")])
+    def test_only_filled_csv_use_in_wins_over_file(self, tmp_path, cell, expected):
         data = {
             "id": "cat",
-            "keywords": {"primary": [{"keyword": "a", "volume": 1, "use_in": "x"}]},
+            "keywords": {"commercial": [{"keyword": "a", "volume": 1, "use_in": "meta_only"}]},
         }
-        rows = [{"keyword": "a", "volume": 1, "type": "keyword", "use_in": ""}]
+        rows = [{"keyword": "a", "volume": 1, "type": "keyword", "use_in": cell}]
         result = self._sync(tmp_path, data, rows)
-        assert result["keywords"] == {"primary": [{"keyword": "a", "volume": 1}]}
+        assert result["keywords"]["commercial"] == [
+            {"keyword": "a", "volume": 1, "use_in": expected}
+        ]
 
 
 class TestReadersAcceptDict:

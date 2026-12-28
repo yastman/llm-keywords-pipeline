@@ -35,6 +35,7 @@ $LLM_KEYWORDS_PROJECT_ROOT/
   categories/{slug}/meta/{slug}_meta.json    meta (RU)
   uk/categories/{slug}/...                   same for UK; text is content/{slug}_uk.md
   data/ru_semantics_master.csv               master CSV: keyword,volume,category,type,use_in
+  data/opencart_mapping.json                 shop category ids: {"slug_to_id": {"<slug>": <category_id>}}
   key_all.csv                                volume export: columns "Ключевое слово","Показов в месяц"
   project.toml                               client rules, see New client below
   brief.md                                   client facts (prompts/intake.md); only the agent reads it
@@ -66,8 +67,12 @@ argument resolves against the current directory, not the data root.
    sells); once step 2 has made its `_clean.json`, list it there under `excluded` with
    that reason (`prompts/intake.md`, section Excluding keywords).
 2. **Per-category JSON.** Push the master CSV into `_clean.json` files; review the dry run
-   first. The CSV decides which keywords a file holds: an entry the CSV lacks is dropped,
-   a new one lands in `supporting`.
+   first.
+   - The CSV decides which keywords a file holds: an entry the CSV lacks is dropped, a new
+     one lands in `supporting`.
+   - A category with no CSV rows is only reported; name it in `--categories` to clear it.
+   - Clear it before `sync.merge_master`, which else puts its keywords back in the CSV.
+   - An empty `use_in` cell keeps the file's value; to remove `use_in`, edit the JSON.
 
    ```bash
    uv run python -m llm_keywords_pipeline.sync.semantics [--categories a,b]         # dry run
@@ -85,6 +90,10 @@ argument resolves against the current directory, not the data root.
    uv run python -m llm_keywords_pipeline.sync.merge_master [--excel "$LLM_KEYWORDS_PROJECT_ROOT/f.xlsx" ...]
    uv run python -m llm_keywords_pipeline.sync.update_volume
    ```
+
+   - Sync pending CSV edits before `sync.merge_master`: it overwrites the CSV.
+   - After `sync.update_volume` run `sync.merge_master` before the next sync: the sync
+     writes the CSV volumes back over the new ones.
 
    UK has no CSV and no sync: you make each UK file yourself by translating and adapting
    the RU `_clean.json` into
@@ -159,7 +168,16 @@ never from a prompt or this file. No validator checks grammar or spelling: proof
    A command that cannot run without a key stops before it writes anything, with
    `<root>/project.toml: <key> is not set; this command needs it`: `[paths] semantics_csv`
    for `batch.generate`, `[opencart]` for `generate.sql`.
-   SQL export exists for RU only (`generate.sql`); no command exports UK texts to SQL.
+   `uv run python -m llm_keywords_pipeline.generate.sql` exports the RU texts and meta to
+   `$LLM_KEYWORDS_PROJECT_ROOT/content_updates.sql`.
+   With `--lang uk` it exports the UK ones to `$LLM_KEYWORDS_PROJECT_ROOT/content_updates_uk.sql`.
+   Both cover only the slugs of `data/opencart_mapping.json`: take the ids from the shop database.
+   Upload each export with
+   `uv run --env-file <file> python scripts/upload_to_db.py "$LLM_KEYWORDS_PROJECT_ROOT/<export file>"`.
+   The env file holds the `DB_HOST`, `DB_PORT` and `MYSQL_*` names of `.env.example`;
+   the uploader does not load `.env` itself and falls back to the demo database.
+   MySQL does not count a row that already holds the same values as changed, so a repeated
+   upload prints 0 rows; on 0 after a first upload check the ids in the mapping and `language_ids`.
 
 Every section, commented (a B2B sweets shop as the example):
 
@@ -216,9 +234,9 @@ warnings = false
 [niche]
 tone = "эксперт по оптовым поставкам сладостей"  # analyze.category: brief editorial tone
 
-[opencart]                    # generate.sql (RU only); no default
+[opencart]                    # generate.sql; no default
 table_prefix = "oc_"          # table <prefix>category_description
-language_ids = { ru = 3 }     # language_id of RU in the shop database
+language_ids = { ru = 3, uk = 1 }  # language_id of each language in the shop database
 ```
 
 ## Changing the code
