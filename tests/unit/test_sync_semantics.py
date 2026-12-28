@@ -2,6 +2,9 @@
 """Tests for sync_semantics.py"""
 
 import json
+import sys
+
+import pytest
 
 from llm_keywords_pipeline.sync.semantics import (
     build_keywords_list,
@@ -9,6 +12,7 @@ from llm_keywords_pipeline.sync.semantics import (
     find_clean_json_path,
     group_by_category,
     load_master_csv,
+    main,
     sync_category,
 )
 
@@ -218,3 +222,201 @@ class TestLoadMasterCsv:
         rows = load_master_csv(csv_path)
 
         assert [r["volume"] for r in rows] == [0, 7]
+
+
+class TestCommand:
+    """The command on a CSV and _clean.json files: printed changes and written files."""
+
+    @pytest.fixture
+    def run(self, tmp_path, monkeypatch, capsys):
+        def _run(files: dict[str, dict], csv_rows: list[str], *args: str) -> tuple[str, dict]:
+            root = tmp_path / "categories"
+            root.mkdir(exist_ok=True)
+            for slug, data in files.items():
+                path = root / slug / "data" / f"{slug}_clean.json"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            csv_path = tmp_path / "master.csv"
+            lines = ["keyword,volume,category,type,use_in", *csv_rows]
+            csv_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            argv = ["sync", "--csv", str(csv_path), "--categories-dir", str(root), *args]
+            monkeypatch.setattr(sys, "argv", argv)
+            main()
+            return capsys.readouterr().out, self.read_all(tmp_path)
+
+        return _run
+
+    @staticmethod
+    def read_all(tmp_path) -> dict:
+        return {
+            p.name.removesuffix("_clean.json"): json.loads(p.read_text(encoding="utf-8"))
+            for p in (tmp_path / "categories").rglob("*_clean.json")
+        }
+
+    @staticmethod
+    def names(data: dict) -> dict:
+        return {g: [k["keyword"] for k in items] for g, items in data["keywords"].items()}
+
+    @pytest.mark.parametrize("args", [(), ("--apply",)], ids=["dry-run", "apply"])
+    def test_prints_every_added_dropped_and_changed_key(self, run, args):
+        data = {
+            "keywords": {
+                "primary": [{"keyword": "главный", "volume": 10}],
+                "secondary": [{"keyword": "старый", "volume": 5}],
+            },
+            "synonyms": [{"keyword": "син", "volume": 1}],
+        }
+        rows = ["главный,20,cat,keyword,", "новый,5,cat,keyword,", "син,1,cat,synonym,content"]
+        out, files = run({"cat": data}, rows, *args)
+
+        assert "~ keyword 'главный' [primary]: volume 10 → 20" in out
+        assert "- keyword 'старый' [secondary] (5)" in out
+        assert "+ keyword 'новый' [supporting] (5)" in out
+        assert "~ synonym 'син': use_in None → 'content'" in out
+        assert f"{'Updated' if args else 'Would update'}: 1 categories" in out
+        assert "Keywords: +1 / -1 / ~1" in out
+        assert (files["cat"] == data) is (not args)
+
+    def test_unchanged_file_is_not_reported_or_rewritten(self, run, tmp_path):
+        data = {"keywords": {"primary": [{"keyword": "a", "volume": 1}]}}
+        out, _ = run({"cat": data}, ["a,1,cat,keyword,"], "--apply")
+        path = tmp_path / "categories" / "cat" / "data" / "cat_clean.json"
+        assert "Updated: 0 categories" in out
+        assert path.read_text(encoding="utf-8") == json.dumps(data)
+
+    def test_stale_stats_are_reported(self, run):
+        data = {
+            "keywords": {"primary": [{"keyword": "a", "volume": 1}]},
+            "stats": {"total_volume": 9},
+        }
+        out, files = run({"cat": data}, ["a,1,cat,keyword,"], "--apply")
+        assert "~ stats {'total_volume': 9} → {'total_volume': 1}" in out
+        assert files["cat"]["stats"] == {"total_volume": 1}
+
+    def test_file_order_and_main_keyword_stay(self, run):
+        data = {
+            "keywords": {
+                "primary": [{"keyword": "main", "volume": 2}, {"keyword": "big", "volume": 9}]
+            }
+        }
+        rows = ["big,90,cat,keyword,", "main,2,cat,keyword,"]
+        _, files = run({"cat": data}, rows, "--apply")
+        assert self.names(files["cat"]) == {"primary": ["main", "big"]}
+
+    def test_full_sync_reports_category_without_rows(self, run):
+        gone = {"keywords": {"primary": [{"keyword": "b", "volume": 1}]}}
+        cleared = {"keywords": {"primary": []}, "excluded": [{"keyword": "c"}]}
+        out, files = run({"gone": gone, "cleared": cleared}, ["a,1,cat,keyword,"], "--apply")
+        assert "gone: no CSV rows" in out
+        assert "cleared: no CSV rows" not in out
+        assert files["gone"] == gone
+
+    def test_selected_category_without_rows_is_cleared(self, run):
+        data = {
+            "keywords": {"primary": [{"keyword": "b", "volume": 1}]},
+            "synonyms": [{"keyword": "s", "volume": 1}],
+            "excluded": [{"keyword": "c", "volume": 1, "reason": "brief"}],
+        }
+        out, files = run({"gone": data}, ["a,1,cat,keyword,"], "--apply", "--categories", "gone")
+        assert "- keyword 'b' [primary] (1)" in out
+        assert files == {
+            "gone": {"keywords": {"primary": []}, "synonyms": [], "excluded": data["excluded"]}
+        }
+
+    def test_selected_unknown_category_is_named(self, run):
+        other = {"keywords": {"primary": [{"keyword": "b", "volume": 1}]}}
+        rows = ["a,1,cat,keyword,"]
+        out, files = run({"other": other}, rows, "--apply", "--categories", "typo")
+        assert "typo: no CSV rows and no _clean.json" in out
+        assert "other: no CSV rows" not in out
+        assert files == {"other": other}
+
+    def test_spaces_in_categories_are_trimmed(self, run):
+        rows = ["a,1,one,keyword,", "b,1,two,keyword,", "c,1,three,keyword,"]
+        _, files = run({}, rows, "--apply", "--categories", "one, two ")
+        assert set(files) == {"one", "two"}
+
+    def test_repeated_row_adds_no_key_and_keeps_highest_volume(self, run):
+        data = {
+            "keywords": {"primary": [{"keyword": "ключ", "volume": 10}]},
+            "stats": {"after": 1, "total_volume": 10},
+        }
+        rows = [
+            "ключ,10,cat,keyword,",
+            "ключ,10,cat,keyword,",
+            "Ключ,30,cat,keyword,",
+            "новый,1,cat,keyword,",
+            "новый,2,cat,keyword,",
+            "син,1,cat,synonym,",
+            "син,1,cat,synonym,",
+        ]
+        out, files = run({"cat": data}, rows, "--apply")
+        assert files["cat"] == {
+            "keywords": {
+                "primary": [{"keyword": "ключ", "volume": 30}],
+                "supporting": [{"keyword": "новый", "volume": 2}],
+            },
+            "synonyms": [{"keyword": "син", "volume": 1}],
+            "stats": {"after": 2, "total_volume": 32},
+        }
+        assert out.count("repeated CSV row") == 4
+
+    SPELLINGS = {
+        "keywords": {
+            "secondary": [{"keyword": "щётка для авто", "volume": 50, "intent": "info"}],
+            "primary": [{"keyword": "щетка для авто", "volume": 10, "intent": "commercial"}],
+        }
+    }
+
+    @pytest.mark.parametrize(
+        "rows",
+        [
+            ["щётка для авто,50,cat,keyword,", "щетка для авто,10,cat,keyword,"],
+            # what merge_master writes for the two spellings
+            ["щётка для авто,50,cat,keyword,"],
+            ["щётка для авто,50,cat,keyword,", "щётка для авто,50,cat,keyword,"],
+        ],
+        ids=["both", "merged", "repeated"],
+    )
+    def test_two_spellings_keep_group_and_intent(self, run, rows):
+        _, files = run({"cat": self.SPELLINGS}, rows, "--apply")
+        assert files["cat"] == self.SPELLINGS
+
+    def test_exact_copy_in_another_group_is_dropped_not_primary(self, run):
+        data = {
+            "keywords": {
+                "supporting": [{"keyword": "a", "volume": 1}],
+                "primary": [{"keyword": "a", "volume": 1}],
+            }
+        }
+        out, files = run({"cat": data}, ["a,1,cat,keyword,"], "--apply")
+        assert self.names(files["cat"]) == {"supporting": [], "primary": ["a"]}
+        assert "- keyword 'a' [supporting] (1)" in out
+
+    @pytest.mark.parametrize(
+        "bad_row",
+        [
+            "b,1,,keyword,",
+            "b,1, ,keyword,",
+            "b,1,../x,keyword,",
+            "b,1,..,keyword,",
+            "b,1,x\\y,keyword,",
+            "b,1,*,keyword,",
+            "b,1,ca?,keyword,",
+            "b,1,ca[t],keyword,",
+            "b,1,cat,Keyword,",
+            "b,1,cat,,",
+        ],
+    )
+    def test_bad_row_stops_before_any_write(self, run, tmp_path, bad_row):
+        data = {"keywords": {"primary": [{"keyword": "b", "volume": 1}]}}
+        with pytest.raises(SystemExit, match="'b': "):
+            run({"cat": data}, ["a,1,cat,keyword,", bad_row], "--apply")
+        assert self.read_all(tmp_path) == {"cat": data}
+
+    @pytest.mark.parametrize("value", ["", "cat,", "../cat", "c*"])
+    def test_bad_categories_value_stops_before_any_write(self, run, tmp_path, value):
+        data = {"keywords": {"primary": [{"keyword": "b", "volume": 1}]}}
+        with pytest.raises(SystemExit, match="--categories: "):
+            run({"cat": data}, ["a,1,cat,keyword,"], "--apply", "--categories", value)
+        assert self.read_all(tmp_path) == {"cat": data}
