@@ -15,10 +15,15 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import sys
 from collections.abc import Iterable
 from pathlib import Path
 
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, SEMANTICS_CSV
+
+# main() prints a sign that a CP1251 console cannot encode
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
 
 ROOT = PROJECT_ROOT
 UK_CATEGORIES_DIR = ROOT / "uk" / "categories"
