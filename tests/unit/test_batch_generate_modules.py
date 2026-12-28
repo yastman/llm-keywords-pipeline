@@ -5,6 +5,8 @@ import json
 import subprocess
 import sys
 
+import pytest
+
 from llm_keywords_pipeline.batch import generate
 
 
@@ -96,6 +98,29 @@ def test_resume_reruns_every_failed_slug(monkeypatch):
     generate.main()
 
     assert calls == ["a", "c"]
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        (["--list"], ("list",)),
+        (["--analyze-all"], ("all", {"only_pending": False, "analyze_only": True})),
+        (["--all"], ("all", {"only_pending": False})),
+        (["--pending"], ("all", {"only_pending": True})),
+        (["some-slug"], ("one", "some-slug")),
+    ],
+)
+def test_each_argument_runs_its_own_mode(monkeypatch, argv, expected):
+    calls = []
+    monkeypatch.setattr(generate, "load_batch_log", lambda: {})
+    monkeypatch.setattr(generate, "list_all_categories", lambda: calls.append(("list",)))
+    monkeypatch.setattr(generate, "process_all", lambda **kw: calls.append(("all", kw)))
+    monkeypatch.setattr(generate, "process_category", lambda slug, lg: calls.append(("one", slug)))
+    monkeypatch.setattr(sys, "argv", ["generate", *argv])
+
+    generate.main()
+
+    assert calls == [expected]
 
 
 def test_failed_validation_writes_fix_prompt_without_self_heal_claim(monkeypatch, tmp_path, capsys):

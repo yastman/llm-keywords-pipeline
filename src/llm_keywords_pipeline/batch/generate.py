@@ -25,6 +25,7 @@ Usage:
     uv run python -m llm_keywords_pipeline.batch.generate --resume
 """
 
+import argparse
 import json
 import subprocess
 import sys
@@ -568,26 +569,34 @@ def list_all_categories():
 # =============================================================================
 
 
-def main():
-    if len(sys.argv) < 2:
-        print(__doc__)
-        sys.exit(0)
+def main(argv: list[str] | None = None):
+    parser = argparse.ArgumentParser(
+        prog="python -m llm_keywords_pipeline.batch.generate",
+        description="Analyze and validate RU category texts in batch.",
+        allow_abbrev=False,
+    )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("slug", nargs="?", help="process one category")
+    mode.add_argument("--list", action="store_true", help="list all categories with status")
+    mode.add_argument("--analyze-all", action="store_true", help="only analyze every category")
+    mode.add_argument("--all", action="store_true", help="process every category")
+    mode.add_argument("--pending", action="store_true", help="process categories not completed")
+    mode.add_argument("--resume", action="store_true", help="rerun categories whose status is FAIL")
+    args = parser.parse_args(argv)
 
-    arg = sys.argv[1]
-
-    if arg == "--list":
+    if args.list:
         list_all_categories()
 
-    elif arg == "--analyze-all":
+    elif args.analyze_all:
         process_all(only_pending=False, analyze_only=True)
 
-    elif arg == "--all":
+    elif args.all:
         process_all(only_pending=False)
 
-    elif arg == "--pending":
+    elif args.pending:
         process_all(only_pending=True)
 
-    elif arg == "--resume":
+    elif args.resume:
         log = load_batch_log()
         failed = [
             slug
@@ -600,11 +609,12 @@ def main():
             print(f"Resuming failed category: {slug}")
             process_category(slug, log)
 
-    else:
-        # Single category
-        slug = arg
+    elif args.slug is not None:
         log = load_batch_log()
-        process_category(slug, log)
+        process_category(args.slug, log)
+
+    else:
+        print(__doc__)
 
 
 if __name__ == "__main__":
