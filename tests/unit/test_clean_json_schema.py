@@ -117,9 +117,17 @@ class TestSemanticsSync:
         ]
         result = self._sync(tmp_path, copy.deepcopy(FLAT_DATA), rows)
         assert result["keywords"] == [
-            {"keyword": "главный", "volume": 100},
             {"keyword": "новый", "volume": 200},
+            {"keyword": "главный", "volume": 100},
         ]
+        assert get_primary_keyword(result) == "новый"
+
+    def test_reordered_flat_list_is_a_reported_change(self, tmp_path):
+        data = {"id": "cat", "keywords": FLAT_DATA["keywords"][::-1]}
+        write_clean(tmp_path, data)
+        rows = [{**kw, "type": "keyword", "use_in": ""} for kw in data["keywords"]]
+        stats = sync_category("cat", rows, tmp_path / "categories")
+        assert [(sign, kind) for sign, kind, _ in stats["changes"]] == [("~", "order")]
 
     def test_new_file_is_dict_of_groups(self, tmp_path):
         (tmp_path / "categories").mkdir()

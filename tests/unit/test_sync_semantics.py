@@ -249,7 +249,7 @@ class TestCommand:
     @staticmethod
     def read_all(tmp_path) -> dict:
         return {
-            p.name.removesuffix("_clean.json"): json.loads(p.read_text(encoding="utf-8"))
+            p.name.removesuffix("_clean.json"): json.loads(p.read_text(encoding="utf-8-sig"))
             for p in (tmp_path / "categories").rglob("*_clean.json")
         }
 
@@ -277,11 +277,17 @@ class TestCommand:
         assert "Keywords: +1 / -1 / ~1" in out
         assert (files["cat"] == data) is (not args)
 
-    def test_unchanged_file_is_not_reported_or_rewritten(self, run, tmp_path):
-        data = {"keywords": {"primary": [{"keyword": "a", "volume": 1}]}}
+    @pytest.mark.parametrize(
+        "keywords",
+        [{"primary": [{"keyword": "a", "volume": 1}]}, [{"keyword": "a", "volume": 1}]],
+        ids=["groups", "flat"],
+    )
+    def test_unchanged_file_is_not_reported_or_rewritten(self, run, tmp_path, keywords):
+        data = {"keywords": keywords}
         out, _ = run({"cat": data}, ["a,1,cat,keyword,"], "--apply")
         path = tmp_path / "categories" / "cat" / "data" / "cat_clean.json"
         assert "Updated: 0 categories" in out
+        assert "cat: kw" not in out
         assert path.read_text(encoding="utf-8") == json.dumps(data)
 
     def test_stale_stats_are_reported(self, run):
@@ -305,11 +311,39 @@ class TestCommand:
 
     def test_full_sync_reports_category_without_rows(self, run):
         gone = {"keywords": {"primary": [{"keyword": "b", "volume": 1}]}}
-        cleared = {"keywords": {"primary": []}, "excluded": [{"keyword": "c"}]}
-        out, files = run({"gone": gone, "cleared": cleared}, ["a,1,cat,keyword,"], "--apply")
+        out, files = run({"gone": gone}, ["a,1,cat,keyword,"], "--apply")
         assert "gone: no CSV rows" in out
-        assert "cleared: no CSV rows" not in out
+        assert "Updated: 1 categories" in out
         assert files["gone"] == gone
+
+    @pytest.mark.parametrize("args", [(), ("--categories", "gone")], ids=["full", "selected"])
+    def test_cleared_category_is_still_reported(self, run, args):
+        data = {"keywords": {"primary": [{"keyword": "b", "volume": 1}]}}
+        cat = {"keywords": {"primary": [{"keyword": "a", "volume": 1}]}}
+        rows = ["a,1,cat,keyword,"]
+        run({"gone": data, "cat": cat}, rows, "--apply", "--categories", "gone")
+        out, _ = run({}, rows, *args)
+        assert [line for line in out.splitlines() if "gone" in line and "no CSV rows" in line]
+        assert "Would update: 0 categories" in out
+
+    def test_full_sync_does_not_read_files_it_only_reports(self, run, tmp_path):
+        path = tmp_path / "categories" / "gone" / "data" / "gone_clean.json"
+        path.parent.mkdir(parents=True)
+        path.write_text('{"keywords": {}}', encoding="utf-8-sig")
+        rows = ["a,1,cat,keyword,"]
+        out, files = run({}, rows, "--apply")
+        assert "gone: no CSV rows" in out
+        assert set(files) == {"cat", "gone"}
+
+    def test_file_without_category_in_its_name_is_reported_by_path(self, run, tmp_path):
+        stray = tmp_path / "categories" / "data" / "_clean.json"
+        stray.parent.mkdir(parents=True)
+        stray.write_text("{}", encoding="utf-8")
+        out, files = run({}, ["a,1,cat,keyword,"], "--apply")
+        assert f"{stray}: bad file name, category is empty" in out
+        assert "--categories" not in out
+        assert files[""] == {}
+        assert "cat" in files
 
     def test_selected_category_without_rows_is_cleared(self, run):
         data = {

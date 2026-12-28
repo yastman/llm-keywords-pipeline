@@ -191,7 +191,8 @@ def sync_category(
     """Синхронизирует одну категорию. Возвращает статистику.
 
     CSV задаёт состав ключей и синонимов, их volume и непустой use_in; всё прочее в файле
-    (группы keywords, порядок и поля ключей вроде intent, meta, excluded) сохраняется;
+    (группы keywords, порядок и поля ключей вроде intent, meta, excluded) сохраняется.
+    Старый плоский список keywords сортируется по volume: его главный ключ — самый частотный;
     stats.total_volume и stats.after (если ключ есть) пересчитываются по новым ключам,
     если stats есть. Файл пишется, только если его данные изменились.
 
@@ -219,8 +220,13 @@ def sync_category(
     new_group = FLAT_GROUP if FLAT_GROUP in old_groups else NEW_KEYWORD_GROUP
     updated = copy.deepcopy(existing)
     groups, kw_changes = merge_entries(old_groups, new_keywords, new_group)
-    set_keyword_groups(updated, groups)
     changes = [(sign, "keyword", text) for sign, text in kw_changes]
+    if new_group == FLAT_GROUP:
+        by_volume = sorted(groups[FLAT_GROUP], key=lambda x: x.get("volume", 0), reverse=True)
+        if by_volume != groups[FLAT_GROUP]:
+            changes.append(("~", "order", "of the flat keywords list: by volume, highest first"))
+            groups[FLAT_GROUP] = by_volume
+    set_keyword_groups(updated, groups)
     if new_synonyms or "synonyms" in existing:
         synonyms, syn_changes = merge_entries(
             {FLAT_GROUP: existing.get("synonyms", [])}, new_synonyms, FLAT_GROUP
@@ -284,20 +290,18 @@ def main():
     print(f"Found {len(grouped)} categories\n")
 
     in_files = {
-        path.name.removesuffix("_clean.json") for path in args.categories_dir.rglob("*_clean.json")
+        path.name.removesuffix("_clean.json"): path
+        for path in args.categories_dir.rglob("*_clean.json")
     }
-    # Files that still hold keys but have no CSV rows: a full sync only reports them
-    without_rows = [
-        slug
-        for slug in sorted(in_files - set(grouped))
-        if selected is None and sync_category(slug, [], args.categories_dir)["updated"]
-    ]
+    # A full sync only reports these, by file name: it never reads them
+    without_rows = sorted(set(in_files) - set(grouped)) if selected is None else []
 
     # Filter categories if specified; a selected file without CSV rows gets cleared
     if selected is not None:
-        for slug in sorted(selected - set(grouped) - in_files):
+        for slug in sorted(selected - set(grouped) - set(in_files)):
             print(f"⚠️  {slug}: no CSV rows and no _clean.json\n")
-        grouped = {slug: grouped.get(slug, []) for slug in selected & (set(grouped) | in_files)}
+        known = set(grouped) | set(in_files)
+        grouped = {slug: grouped.get(slug, []) for slug in selected & known}
         print(f"Filtering to {len(grouped)} categories\n")
 
     # Skip uncategorized
@@ -314,7 +318,7 @@ def main():
         updated += stats["updated"]
         totals.update((sign, kind) for sign, kind, _ in stats["changes"])
 
-        if stats["updated"] or stats["changes"]:
+        if stats["updated"] or stats["changes"] or not cat_rows:
             print(
                 f"  {category}: kw {stats['keywords_before']}→{stats['keywords_after']}, "
                 f"syn {stats['synonyms_before']}→{stats['synonyms_after']}"
@@ -324,7 +328,10 @@ def main():
                 print(f"    {sign} {kind} {text}")
 
     for slug in without_rows:
-        print(f"⚠️  {slug}: no CSV rows, file left as is; to clear it: --categories {slug}")
+        if error := slug_error(slug):
+            print(f"⚠️  {in_files[slug]}: bad file name, {error}; file left as is")
+        else:
+            print(f"⚠️  {slug}: no CSV rows, file left as is; to clear it: --categories {slug}")
 
     print(f"\n{'Would update' if dry_run else 'Updated'}: {updated} categories")
     for title, kind in (("Keywords", "keyword"), ("Synonyms", "synonym")):
