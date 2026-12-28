@@ -24,7 +24,6 @@ from __future__ import annotations
 import re
 import warnings
 from functools import lru_cache
-from typing import Literal
 
 from llm_keywords_pipeline.core.text import _APOSTROPHES
 
@@ -46,7 +45,7 @@ class MorphAnalyzer:
 
     _instances: dict[str, MorphAnalyzer] = {}
 
-    def __new__(cls, lang: Literal["ru", "uk"] = "ru"):
+    def __new__(cls, lang: str = "ru"):
         if lang not in cls._instances:
             instance = super().__new__(cls)
             instance._init_analyzer(lang)
@@ -291,7 +290,7 @@ class KeywordMatcher:
     Поиск ключевых слов в тексте с учётом морфологии.
     """
 
-    def __init__(self, lang: Literal["ru", "uk"] = "ru"):
+    def __init__(self, lang: str = "ru"):
         self.lang = lang
         self.morph = MorphAnalyzer(lang)
 
@@ -418,7 +417,7 @@ class CoverageChecker:
     Проверка покрытия ключевых слов в тексте.
     """
 
-    def __init__(self, lang: Literal["ru", "uk"] = "ru"):
+    def __init__(self, lang: str = "ru"):
         self.lang = lang
         self.matcher = KeywordMatcher(lang)
 

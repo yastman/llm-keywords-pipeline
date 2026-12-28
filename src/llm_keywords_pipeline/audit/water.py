@@ -215,7 +215,9 @@ def calculate_metrics_from_text(text: str, lang: str = "ru") -> dict | None:
     if significant_lemmas:
         total_significant = sum(significant_lemmas.values())
         max_freq_significant = max(significant_lemmas.values())
-        most_common_significant = max(significant_lemmas, key=significant_lemmas.get)
+        most_common_significant = max(
+            significant_lemmas, key=lambda lemma: significant_lemmas[lemma]
+        )
         academic_nausea = max_freq_significant / total_significant * 100
     else:
         total_significant = 0

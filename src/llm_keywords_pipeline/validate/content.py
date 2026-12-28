@@ -64,7 +64,6 @@ try:
 
     MDLINT_AVAILABLE = True
 except ImportError:
-    PyMarkdownApi = None
     MDLINT_AVAILABLE = False
 
 
@@ -102,10 +101,12 @@ def check_structure(text: str) -> dict:
     - FAQ section
     - Trust signals
     """
+    h1_result: dict[str, Any] = {"passed": False, "value": None}
+    h2_result: dict[str, Any] = {"passed": False, "count": 0}
     results: dict[str, Any] = {
-        "h1": {"passed": False, "value": None},
+        "h1": h1_result,
         "intro": {"passed": False, "words": 0},
-        "h2_count": {"passed": False, "count": 0},
+        "h2_count": h2_result,
         "faq_count": {"info": True, "count": 0},
         "overall": "FAIL",
     }
@@ -158,9 +159,11 @@ def check_primary_keyword(text: str, primary_keyword: str, lang: str = "ru") -> 
     - "губка для салону" matches "губку для салону" (case declension)
     - "чернитель шин" matches "чернителі шин" (singular/plural)
     """
+    in_h1: dict[str, Any] = {"passed": False, "form": None}
+    in_intro: dict[str, Any] = {"passed": False, "form": None}
     results: dict[str, Any] = {
-        "in_h1": {"passed": False, "form": None},
-        "in_intro": {"passed": False, "form": None},
+        "in_h1": in_h1,
+        "in_intro": in_intro,
         "frequency": {"count": 0, "status": "OK"},
         "overall": "FAIL",
     }
@@ -404,7 +407,7 @@ def check_quality(text: str, lang: str = "ru") -> dict:
 
     try:
         clean_text = clean_markdown(text)
-        metrics = calculate_water_and_nausea(clean_text, lang=lang)
+        metrics: dict = calculate_water_and_nausea(clean_text, lang=lang)  # ty: ignore[invalid-assignment]  # None (no Cyrillic words) ends in the except below as ERROR
 
         # Water
         water = metrics.get("water_percent", 0)

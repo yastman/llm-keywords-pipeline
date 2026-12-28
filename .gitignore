@@ -85,11 +85,6 @@ ENV/
 env.bak/
 venv.bak/
 
-# MyPy
-.mypy_cache/
-.dmypy.json
-dmypy.json
-
 # Ruff
 .ruff_cache/
 

@@ -23,6 +23,7 @@ import re
 import sys
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 from llm_keywords_pipeline.core.config import (
     AI_FLUFF_PATTERNS,
@@ -291,9 +292,10 @@ def check_blacklist(text: str, lang: str = "ru") -> dict:
     # по (б) не считается, кроме "ровно": "в ровно" — город, как в is_false_positive_location.
     # Слово КАПСОМ ("## НАНЕСІТЬ РІВНИМ ШАРОМ") по (а) не считается.
     for k, match in enumerate(words):
-        if not parses[k]:
+        parsed = parses[k]
+        if not parsed:
             continue
-        lemma, ambiguous = parses[k]
+        lemma, ambiguous = parsed
         if ambiguous:
             word = match.group()
             upper = text[match.start()].isupper()
@@ -363,6 +365,7 @@ def check_ner(text: str, lang: str = "ru") -> dict:
     doc.tag_ner(ner_tagger)
 
     entities = []
+    assert doc.spans is not None  # set by tag_ner
     for span in doc.spans:
         entity_text = span.text
         entity_type = span.type
@@ -396,25 +399,26 @@ def analyze_file(filepath: str, output_json: bool = False) -> int:
     blacklist_results = check_blacklist(text, lang)
     ner_results = check_ner(text, lang)
 
+    summary: dict[str, Any] = {
+        "brands_count": len(blacklist_results["brands"]),
+        "cities_count": len(blacklist_results["cities"]),
+        "ai_fluff_count": len(blacklist_results["ai_fluff"]),
+        "strict_count": len(blacklist_results["strict_phrases"]),
+        "ner_org_count": len(
+            [e for e in ner_results.get("ner_entities", []) if e["type"] == "ORG"]
+        ),
+        "ner_loc_count": len(
+            [e for e in ner_results.get("ner_entities", []) if e["type"] == "LOC"]
+        ),
+        "ner_per_count": len(
+            [e for e in ner_results.get("ner_entities", []) if e["type"] == "PER"]
+        ),
+    }
     results = {
         "file": str(path),
         "blacklist": blacklist_results,
         "ner": ner_results,
-        "summary": {
-            "brands_count": len(blacklist_results["brands"]),
-            "cities_count": len(blacklist_results["cities"]),
-            "ai_fluff_count": len(blacklist_results["ai_fluff"]),
-            "strict_count": len(blacklist_results["strict_phrases"]),
-            "ner_org_count": len(
-                [e for e in ner_results.get("ner_entities", []) if e["type"] == "ORG"]
-            ),
-            "ner_loc_count": len(
-                [e for e in ner_results.get("ner_entities", []) if e["type"] == "LOC"]
-            ),
-            "ner_per_count": len(
-                [e for e in ner_results.get("ner_entities", []) if e["type"] == "PER"]
-            ),
-        },
+        "summary": summary,
     }
 
     total_issues = (

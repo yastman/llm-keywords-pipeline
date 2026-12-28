@@ -101,7 +101,7 @@ def get_all_categories() -> list[dict]:
 
     categories = []
     current_l3 = None
-    current_keywords = []
+    current_keywords: list[dict] = []
 
     with open(require_semantics_csv(SEMANTICS_CSV), encoding="utf-8") as f:
         reader = csv.reader(f)
