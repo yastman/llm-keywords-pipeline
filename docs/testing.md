@@ -29,6 +29,22 @@ Coverage:
 uv run pytest --cov=src/llm_keywords_pipeline --cov-report=term-missing
 ```
 
+## Dependabot PRs
+
+No remote CI runs on a Dependabot PR, and its branch never passes the local hooks. Check it
+from a clean clone or worktree before merge:
+
+```bash
+git fetch origin
+gh pr checkout <number> --detach
+git merge --no-edit origin/main
+uv sync --frozen
+uv run --frozen poe check
+```
+
+- The local merge matters: a Dependabot branch can lag behind `main`, and the check must cover the state after merge.
+- `--detach` keeps that merge commit off any branch; do not push it.
+
 ## Test Tiers
 
 | Tier | Location | Purpose |
