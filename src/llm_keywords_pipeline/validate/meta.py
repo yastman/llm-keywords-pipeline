@@ -36,7 +36,7 @@ from typing import Any
 from llm_keywords_pipeline.core.clean_json import main_keyword
 from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS
 from llm_keywords_pipeline.core.keywords import KeywordMatcher, keyword_matches_text
-from llm_keywords_pipeline.core.project import get_project
+from llm_keywords_pipeline.core.project import exit_on_broken_project, get_project
 from llm_keywords_pipeline.validate.seo import detect_language
 
 # Fix Windows encoding is moved to main() block to avoid pytest conflicts
@@ -646,6 +646,8 @@ def main():
             print("--keywords needs a path to a _clean.json")
             sys.exit(2)
         keywords_path = sys.argv[idx + 1]
+
+    exit_on_broken_project()
 
     if validate_all:
         # Validate all meta files

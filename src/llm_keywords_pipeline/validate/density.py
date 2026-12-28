@@ -35,7 +35,7 @@ from typing import Any
 # Import from core
 from llm_keywords_pipeline.core.config import get_data_path
 from llm_keywords_pipeline.core.keywords import KeywordMatcher, MorphAnalyzer, significant_tokens
-from llm_keywords_pipeline.core.project import get_project
+from llm_keywords_pipeline.core.project import exit_on_broken_project, get_project
 from llm_keywords_pipeline.core.text import clean_markdown, get_stopwords, tokenize
 
 # Snowball Stemmer для группировки русских словоформ по корню.
@@ -485,6 +485,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    exit_on_broken_project()
 
     file_path = Path(args.file)
     if not file_path.exists():

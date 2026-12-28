@@ -27,6 +27,7 @@ from pathlib import Path
 
 from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS
 from llm_keywords_pipeline.core.keywords import MorphAnalyzer
+from llm_keywords_pipeline.core.project import exit_on_broken_project
 from llm_keywords_pipeline.core.text import clean_markdown, get_stopwords, split_words
 
 try:
@@ -387,6 +388,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--lang", choices=["ru", "uk"], default="ru", help="Язык (default: ru)")
 
     args = parser.parse_args(argv)
+    exit_on_broken_project()
 
     if not Path(args.file_path).exists():
         print(f"❌ Файл не найден: {args.file_path}")
