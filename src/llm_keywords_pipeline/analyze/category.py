@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-analyze_category.py — Category Analysis for LLM (Google 2025 Approach)
+analyze/category.py — Category Analysis for LLM (Google 2025 Approach)
 
 Анализирует категорию и выдаёт рекомендации для LLM.
 НЕ использует tier-based подход. Вместо этого — адаптивный анализ.
