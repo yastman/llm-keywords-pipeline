@@ -24,8 +24,9 @@ from llm_keywords_pipeline.core.clean_json import keyword_entries
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, SEMANTICS_CSV
 
 # main() prints a sign that a CP1251 console cannot encode
-if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(encoding="utf-8")
+_reconfigure = getattr(sys.stdout, "reconfigure", None)
+if _reconfigure is not None:
+    _reconfigure(encoding="utf-8")
 
 ROOT = PROJECT_ROOT
 UK_CATEGORIES_DIR = ROOT / "uk" / "categories"

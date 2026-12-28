@@ -12,7 +12,7 @@ uv run poe check
 uv build
 ```
 
-`poe check` runs the lockfile check, ruff (lint and format), mypy and the tests with the coverage floor.
+`poe check` runs the lockfile check, ruff (lint and format), ty and the tests with the coverage floor.
 
 Git hooks are the only gate (no remote CI). Enable both once per clone with
 `git config core.hooksPath hooks`:

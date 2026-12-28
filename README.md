@@ -202,7 +202,7 @@ git config core.hooksPath hooks
 uv run poe check
 ```
 
-`uv run poe check` runs every check: lockfile, ruff (lint and format), mypy and the tests with a coverage floor.
+`uv run poe check` runs every check: lockfile, ruff (lint and format), ty and the tests with a coverage floor.
 
 `git config core.hooksPath hooks` enables both git hooks, once per clone:
 

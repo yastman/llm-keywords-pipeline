@@ -38,6 +38,6 @@ def test_source_tree_does_not_ship_machine_specific_paths() -> None:
     assert hits == []
 
 
-def test_package_does_not_advertise_typed_api_until_mypy_is_green() -> None:
+def test_package_does_not_advertise_typed_api_until_package_is_typed() -> None:
     """Do not ship a PEP 561 marker before the exported package is typed."""
     assert not (PROJECT_ROOT / "src" / "llm_keywords_pipeline" / "py.typed").exists()

@@ -75,7 +75,7 @@ MARKETING_FLUFF = [
 def load_json(path: str) -> dict[str, Any]:
     """Load JSON file."""
     with open(path, encoding="utf-8") as f:
-        return json.load(f)  # type: ignore
+        return json.load(f)
 
 
 def get_primary_keywords(keywords_data: dict[str, Any]) -> list[str]:

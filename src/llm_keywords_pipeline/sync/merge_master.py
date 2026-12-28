@@ -108,7 +108,7 @@ def merge_keywords(existing: list[dict], excel_volumes: dict[str, int]) -> list[
     """Объединяет ключи: обновляет volume, добавляет новые, дедуплицирует."""
     # Index existing by (category, type, keyword): the same phrase may live in
     # several categories or as both keyword and synonym
-    by_key = {}
+    by_key: dict[tuple, dict] = {}
     for row in existing:
         key = (row["category"], row["type"], keyword_key(row["keyword"]))
         if key not in by_key or (row["volume"] or 0) > (by_key[key]["volume"] or 0):

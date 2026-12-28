@@ -541,7 +541,7 @@ def list_all_categories(lang: str = "ru"):
         ]
 
     # Analyze all
-    results = []
+    results: list[dict] = []
     for slug, l3_name, keywords in entries:
         analysis = analyze_keywords(keywords, lang)
         results.append(
