@@ -20,7 +20,7 @@ import sys
 from collections.abc import Iterable
 from pathlib import Path
 
-from llm_keywords_pipeline.core.clean_json import keyword_entries
+from llm_keywords_pipeline.core.clean_json import main_keyword
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, SEMANTICS_CSV
 
 # main() prints a sign that a CP1251 console cannot encode
@@ -92,7 +92,7 @@ def build_rows(slugs: list[str]) -> list[dict[str, str]]:
         data = _load_json(json_path)
         meta_file = _load_json(meta_path)
         meta = meta_file.get("meta") or {}
-        keywords = keyword_entries(data)
+        main = main_keyword(data)
 
         rows.append(
             {
@@ -100,7 +100,7 @@ def build_rows(slugs: list[str]) -> list[dict[str, str]]:
                 "language": (data.get("language") or "uk"),
                 "category_name_uk": (data.get("category_name_uk") or data.get("name") or ""),
                 "h1": (meta_file.get("h1") or ""),
-                "main_keyword": (keywords[0]["keyword"] if keywords else ""),
+                "main_keyword": (main["keyword"] if main else ""),
                 "meta_title": (meta.get("title") or ""),
                 "meta_description": (meta.get("description") or ""),
                 "text_md": _read_text(md_path),

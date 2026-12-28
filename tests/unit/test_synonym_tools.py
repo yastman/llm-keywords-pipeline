@@ -5,6 +5,7 @@ import sys
 
 import pytest
 
+from llm_keywords_pipeline.core import synonyms
 from llm_keywords_pipeline.core.synonyms import analyze_category, apply_cleanup, normalize_keyword
 
 
@@ -82,7 +83,7 @@ def _category(root, keywords):
 
 
 def _keywords_after_cleanup(path):
-    apply_cleanup(path.parent.parent)
+    apply_cleanup(analyze_category(path.parent.parent))
     return json.loads(path.read_text(encoding="utf-8"))["keywords"]
 
 
@@ -119,6 +120,29 @@ class TestApplyCleanup:
 
         assert _keywords_after_cleanup(path) == {"secondary": [], "supporting": [other, winner]}
 
+    def test_winner_after_the_main_keyword_survives_in_order(self, tmp_path):
+        main = {"keyword": "вафли", "volume": 10}
+        winner = {"keyword": "конфеты оптом", "volume": 900}
+        path = _category(
+            tmp_path,
+            {
+                "primary": [main, winner],
+                "supporting": [{"keyword": "оптом конфеты", "volume": 3000}],
+            },
+        )
+
+        assert _keywords_after_cleanup(path) == {"primary": [main, winner], "supporting": []}
+
+    @pytest.mark.parametrize("empty", [{"volume": None}, {}], ids=["null", "missing"])
+    def test_empty_volume_loses_to_a_real_one(self, tmp_path, empty):
+        winner = {"keyword": "оптом конфеты", "volume": 1}
+        other = {"keyword": "вафли", **empty}
+        path = _category(
+            tmp_path, {"secondary": [{"keyword": "конфеты оптом", **empty}, winner, other]}
+        )
+
+        assert _keywords_after_cleanup(path) == {"secondary": [winner, other]}
+
     def test_other_groups_survive_in_place(self, tmp_path):
         main = {"keyword": "конфеты оптом", "volume": 900}
         extra = [{"keyword": "оптом конфеты", "volume": 5}, {"keyword": "пряники", "volume": 7}]
@@ -146,33 +170,82 @@ class TestApplyCleanup:
             },
         )
 
-        apply_cleanup(path.parent.parent)
+        apply_cleanup(analyze_category(path.parent.parent))
 
         out = capsys.readouterr().out
         assert "cat: removed 'оптом конфеты' (secondary), kept 'конфеты оптом' (primary)" in out
         assert "cat: removed 'конфеты оптом' (supporting), kept 'конфеты оптом' (primary)" in out
+
+    def test_prints_changed_stats(self, tmp_path, capsys):
+        entries = [{"keyword": "конфеты оптом", "volume": 9}, {"keyword": "оптом конфеты"}]
+        path = _category(tmp_path, {"primary": entries})
+        data = {"keywords": {"primary": entries}, "stats": {"after": 2, "total_volume": 9}}
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+        apply_cleanup(analyze_category(path.parent.parent))
+
+        out = capsys.readouterr().out
+        assert "stats {'after': 2, 'total_volume': 9} → {'after': 1, 'total_volume': 9}" in out
 
     def test_unsaved_file_prints_no_removal(self, tmp_path, capsys):
         path = _category(
             tmp_path,
             {
                 "primary": [{"keyword": "конфеты оптом", "volume": 900}],
-                "supporting": [
-                    {"keyword": "оптом конфеты", "volume": 3000},
-                    {"keyword": "вафли", "volume": None},
-                ],
+                "supporting": [{"keyword": "оптом конфеты", "volume": 3000}],
             },
         )
-        data = json.loads(path.read_text(encoding="utf-8"))
-        data["stats"] = {"total_volume": 3900}
-        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        # a lone surrogate reads from its JSON escape but cannot be encoded back
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace("{", '{"name": "\\ud800", ', 1), encoding="utf-8")
         before = path.read_bytes()
 
-        with pytest.raises(TypeError):
-            apply_cleanup(path.parent.parent)
+        with pytest.raises(UnicodeEncodeError):
+            apply_cleanup(analyze_category(path.parent.parent))
 
         assert path.read_bytes() == before
         assert "removed" not in capsys.readouterr().out
+
+
+class TestAllCategories:
+    DUPLICATES = {
+        "primary": [{"keyword": "конфеты оптом", "volume": 900}],
+        "supporting": [{"keyword": "оптом конфеты", "volume": None}, {"keyword": "оптом конфеты"}],
+    }
+
+    @pytest.fixture
+    def root(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(synonyms, "CATEGORIES_DIR", tmp_path / "categories")
+        monkeypatch.setattr(synonyms, "REPORT_FILE", tmp_path / "report.md")
+        return tmp_path
+
+    def _broken(self, root):
+        broken = root / "categories" / "zzz" / "data" / "zzz_clean.json"
+        broken.parent.mkdir(parents=True)
+        broken.write_text("{", encoding="utf-8")
+
+    def test_cleanup_reads_a_bom(self, root):
+        path = _category(root, self.DUPLICATES)
+        path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+        synonyms.run_cleanup()
+        assert json.loads(path.read_text(encoding="utf-8"))["keywords"]["supporting"] == []
+
+    def test_cleanup_with_a_broken_file_writes_nothing(self, root, capsys):
+        path = _category(root, self.DUPLICATES)
+        self._broken(root)
+        before = path.read_bytes()
+        with pytest.raises(json.JSONDecodeError):
+            synonyms.run_cleanup()
+        assert path.read_bytes() == before
+        assert "removed" not in capsys.readouterr().out
+
+    def test_report_shows_empty_volume_as_zero_and_names_a_broken_file(self, root, capsys):
+        _category(root, self.DUPLICATES)
+        self._broken(root)
+        synonyms.generate_report()
+        report = (root / "report.md").read_text(encoding="utf-8")
+        assert "**Drop**: `оптом конфеты` (0), `оптом конфеты` (0)" in report
+        assert f"Error reading {root / 'categories' / 'zzz'}" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("command", ["report", "analyze"])

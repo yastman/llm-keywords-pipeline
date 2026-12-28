@@ -294,6 +294,15 @@ class TestSaveMasterCsv:
         assert lines[1].startswith("b,5,")
         assert lines[2].startswith("a,,")
 
+    def test_failed_write_keeps_old_csv(self, tmp_path):
+        csv_path = tmp_path / "master.csv"
+        csv_path.write_text(OLD_CSV, encoding="utf-8")
+        # a lone surrogate cannot be encoded: the write itself fails
+        row = {"keyword": "\ud800", "volume": 1, "category": "c", "type": "keyword", "use_in": ""}
+        with pytest.raises(UnicodeEncodeError):
+            save_master_csv([row], csv_path)
+        assert csv_path.read_text(encoding="utf-8") == OLD_CSV
+
 
 OLD_CSV = (
     "keyword,volume,category,type,use_in\n"
@@ -350,6 +359,13 @@ class TestMain:
         broken = root / "categories" / "b" / "data" / "b_clean.json"
         broken.write_text('{"id": "b", "keywords": {},}', encoding="utf-8")
         assert "b_clean.json" in self.assert_refused(monkeypatch, root)
+
+    def test_bom_in_json_and_old_csv(self, root, monkeypatch, capsys):
+        for path in (root / "master.csv", *root.rglob("b_clean.json")):
+            path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+        self.run(monkeypatch, root)
+        assert "Rows of the old CSV that disappear: 2" in capsys.readouterr().out
+        assert self.volumes(root) == {"ключ а": "500", "ключ б": "1900"}
 
     def test_no_clean_json_keeps_old_csv(self, root, monkeypatch):
         for path in (root / "categories").rglob("*_clean.json"):

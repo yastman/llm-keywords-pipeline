@@ -32,5 +32,5 @@ def test_digit_keyword_token_compared():
 
 
 def test_empty_token_set_is_not_found():
-    # only short words: no token survives, so nothing can match
+    # only function words: no token survives, so nothing can match
     assert not contains_keyword("на кузов и в салон", "на и")

@@ -1,4 +1,4 @@
-"""Keyword groups of a ``_clean.json`` file.
+"""Keyword groups of a ``_clean.json`` file, and the read and write of data files.
 
 The canonical ``keywords`` is a dict of groups (primary/secondary/supporting/commercial);
 old files keep a flat list. Readers go through these helpers so both forms read the same
@@ -7,10 +7,35 @@ and every keyword entry comes back as stored (``intent`` and other fields kept).
 
 from __future__ import annotations
 
+import json
+import os
+from pathlib import Path
 from typing import Any
 
 # Group name of an old flat ``keywords`` list
 FLAT_GROUP = ""
+
+
+def read_json(path: Path) -> Any:
+    """Parse a UTF-8 JSON file, with or without a BOM; an error names the file."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8-sig"))
+    except ValueError as e:
+        e.add_note(f"File: {path}")
+        raise
+
+
+def write_text_atomic(path: Path, text: str) -> None:
+    """Write ``text`` (line ends as given) to ``path``; a failed write leaves the old file whole."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.tmp")
+    tmp.write_text(text, encoding="utf-8", newline="")
+    os.replace(tmp, path)
+
+
+def write_json_atomic(path: Path, data: Any) -> None:
+    """Write ``data`` as indented JSON through write_text_atomic."""
+    write_text_atomic(path, json.dumps(data, ensure_ascii=False, indent=2))
 
 
 def keyword_groups(data: dict[str, Any]) -> dict[str, list[dict]]:
@@ -28,25 +53,33 @@ def keyword_groups(data: dict[str, Any]) -> dict[str, list[dict]]:
 
 
 def keyword_entries(data: dict[str, Any]) -> list[dict]:
-    """All keyword entries: ``primary`` first, then the other groups in file order.
-
-    Callers take entry [0] as the main keyword, so ``primary`` leads whatever its JSON position.
-    """
+    """All keyword entries: ``primary`` first, then the other groups in file order."""
     groups = keyword_groups(data)
     rest = [kw for group, items in groups.items() if group != "primary" for kw in items]
     return [*groups.get("primary", []), *rest]
 
 
+def main_keyword(data: dict[str, Any]) -> dict | None:
+    """The main keyword's entry: ``primary[0]``; in a flat list, the highest volume.
+
+    None when there is no such entry: volume never stands in for an empty ``primary`` group.
+    """
+    groups = keyword_groups(data)
+    if FLAT_GROUP in groups:
+        return max(groups[FLAT_GROUP], key=lambda kw: kw.get("volume") or 0, default=None)
+    return next(iter(groups.get("primary", [])), None)
+
+
 def refresh_stats_totals(data: dict[str, Any]) -> None:
     """Recompute ``stats`` totals from the keyword entries.
 
-    ``total_volume`` is the sum of keyword volumes; ``after``, when the key exists, is the
-    keyword entry count. A file without a ``stats`` dict gets none added.
+    ``total_volume`` is the sum of keyword volumes (null = 0); ``after``, when the key exists,
+    is the keyword entry count. A file without a ``stats`` dict gets none added.
     """
     stats = data.get("stats")
     if isinstance(stats, dict):
         entries = keyword_entries(data)
-        stats["total_volume"] = sum(kw.get("volume", 0) for kw in entries)
+        stats["total_volume"] = sum(kw.get("volume") or 0 for kw in entries)
         if "after" in stats:
             stats["after"] = len(entries)
 

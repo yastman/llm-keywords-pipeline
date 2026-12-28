@@ -25,10 +25,50 @@ import re
 import warnings
 from functools import lru_cache
 
-from llm_keywords_pipeline.core.text import _APOSTROPHES
+from llm_keywords_pipeline.core.text import (
+    _APOSTROPHES,
+    STOPWORDS_RU,
+    STOPWORDS_UK,
+    strip_link_destinations,
+)
 
-# Letters only (no digits); an apostrophe between letters keeps a UK word whole (м'який), as core/text.split_words
-_LETTER_WORD_RE = re.compile(r"[а-яёїієґa-z]+(?:'[а-яёїієґa-z]+)*")
+# =============================================================================
+# Tokens
+# =============================================================================
+
+# A Cyrillic word (an apostrophe between letters keeps м'який whole), a decimal number,
+# or a Latin/digit run (5w30)
+_TOKEN_RE = re.compile(r"[а-яёїієґ]+(?:'[а-яёїієґ]+)*|[0-9]+[.,][0-9]+|[a-z0-9]+")
+_NUMBER_RE = re.compile(r"[0-9]+(?:\.[0-9]+)?")
+_TOKEN_APOSTROPHES = _APOSTROPHES | {ord("‘"): "'"}
+
+# Ignored by the matcher; every other short token (кг, шт, л, ач) is significant
+_FUNCTION_WORDS = frozenset(w for w in STOPWORDS_RU | STOPWORDS_UK if len(w) <= 2) | {
+    *("во", "да", "ко", "ни", "об", "со"),
+    *("бо", "зі", "зо", "й", "ні"),
+}
+
+
+def keyword_tokens(text: str) -> list[str]:
+    """
+    Lowercase tokens of a keyword or a text, in order; a markdown link gives its label only.
+
+    "Крем-мыло 1,5 л, 5W30" → ["крем", "мыло", "1.5", "л", "5w30"]
+    """
+    visible = strip_link_destinations(text)
+    tokens = _TOKEN_RE.findall(visible.lower().translate(_TOKEN_APOSTROPHES))
+    return [t.replace(",", ".") for t in tokens]
+
+
+def _is_literal(token: str) -> bool:
+    """Tokens of 1-2 characters (кг, шт, л) are compared as written, not by lemma."""
+    return len(token) <= 2
+
+
+def significant_tokens(text: str) -> list[str]:
+    """keyword_tokens without the short function words."""
+    return [t for t in keyword_tokens(text) if t not in _FUNCTION_WORDS]
+
 
 # =============================================================================
 # Morphology Backend
@@ -150,18 +190,59 @@ class MorphAnalyzer:
 
         return frozenset(forms)
 
+    def _non_surname_parses(self, word: str) -> list:
+        """All pymorphy3 parses of the word except surnames; empty without pymorphy3."""
+        if not self._use_pymorphy or not self._morph:
+            return []
+        return [p for p in self._morph.parse(word) if "Surn" not in p.tag]
+
+    # A keyword is a product name: when its first parse is one of these and a common noun has
+    # the same score, the noun is meant (ковров is ковёр, not ковровый or the town Ковров)
+    _NOUN_PREFERRED_OVER = frozenset({"ADJS", "VERB", "Name"})
+    _PROPER_NOUN = frozenset({"Name", "Geox"})
+
+    @lru_cache(maxsize=1000)  # noqa: B019 - singleton, no memory leak
+    def _keyword_lemma(self, word: str) -> str:
+        """The one lemma of a keyword token: get_lemma, or the common noun of an equal score."""
+        parses = self._non_surname_parses(word)
+        if parses:
+            first = parses[0]
+            if first.tag.grammemes & self._NOUN_PREFERRED_OVER:
+                for p in parses:
+                    is_common_noun = p.tag.POS == "NOUN" and not p.tag.grammemes & self._PROPER_NOUN
+                    if is_common_noun and p.score >= first.score:
+                        return p.normal_form
+        return self.get_lemma(word)
+
+    @lru_cache(maxsize=10000)  # noqa: B019 - singleton, no memory leak
+    def _text_lemmas(self, word: str) -> frozenset[str]:
+        """Every lemma a text token can have."""
+        return frozenset(
+            {self.get_lemma(word), *(p.normal_form for p in self._non_surname_parses(word))}
+        )
+
+    def same_word(self, keyword_token: str, text_token: str) -> bool:
+        """
+        The only rule for "a text token is the keyword token"; the two sides are not equal.
+
+        The keyword has one lemma, a text token has all of its lemmas: «мыло» is not in
+        «мыть руки», «торт» is in «тортов» (тортовый or торт).
+        """
+        if keyword_token == text_token:
+            return True
+        if _is_literal(keyword_token) or _is_literal(text_token):
+            return False
+        return self._keyword_lemma(keyword_token) in self._text_lemmas(
+            text_token
+        ) or text_token in self.get_all_forms(keyword_token)
+
     def normalize_phrase(self, phrase: str) -> list[str]:
         """
         Лемматизировать фразу (каждое значимое слово).
 
-        "щётки для мытья машины" → ["щётка", "мытьё", "машина"]
+        "щётки для мытья машины" → ["щётка", "для", "мытьё", "машина"]
         """
-        words = _LETTER_WORD_RE.findall(phrase.lower().translate(_APOSTROPHES))
-        lemmas = []
-        for w in words:
-            if len(w) > 2:
-                lemmas.append(self.get_lemma(w))
-        return lemmas
+        return [t if _is_literal(t) else self.get_lemma(t) for t in significant_tokens(phrase)]
 
     # Fallback plural dictionaries for words pymorphy can't inflect
     _PLURAL_FALLBACK_RU: dict[str, str] = {
@@ -294,13 +375,22 @@ class KeywordMatcher:
         self.lang = lang
         self.morph = MorphAnalyzer(lang)
 
+    # Other tokens allowed between two neighbouring keyword tokens
+    MAX_GAP = 2
+
     def match_exact(self, keyword: str, text: str) -> bool:
-        """Точное вхождение (case-insensitive)."""
-        return keyword.lower() in text.lower()
+        """Точное вхождение: все токены keyword подряд, без лемм (case-insensitive)."""
+        kw = keyword_tokens(keyword)
+        tokens = keyword_tokens(text)
+        n = len(kw)
+        return n > 0 and any(tokens[i : i + n] == kw for i in range(len(tokens) - n + 1))
 
     def match_lemma(self, keyword: str, text: str) -> tuple[bool, str | None]:
         """
         Поиск по леммам — основной метод.
+
+        Every significant keyword token has its own place in the text, in any order, with at
+        most MAX_GAP other tokens between neighbours; a number and its unit («1 кг») stay together.
 
         Returns:
             (found: bool, matched_form: str | None)
@@ -309,94 +399,62 @@ class KeywordMatcher:
             match_lemma("щётка для мытья", "используйте щётку для мытья")
             → (True, "щётку для мытья")
         """
-        # 1. Try exact match first
+        kw = significant_tokens(keyword)
+        if not kw:
+            return (False, None)
         if self.match_exact(keyword, text):
             return (True, keyword)
 
-        # 2. Single word keyword
-        kw_words = keyword.lower().translate(_APOSTROPHES).split()
-        if len(kw_words) == 1:
-            return self._match_single_word(kw_words[0], text)
+        all_tokens = keyword_tokens(text)
+        positions = [i for i, t in enumerate(all_tokens) if t not in _FUNCTION_WORDS]
+        tokens = [all_tokens[i] for i in positions]
 
-        # 3. Multi-word phrase
-        return self._match_phrase(kw_words, text)
-
-    def _match_single_word(self, word: str, text: str) -> tuple[bool, str | None]:
-        """Match single word using stem comparison."""
-        text_lower = text.lower()
-
-        # Strategy 1: Try exact forms from pymorphy (if available)
-        forms = self.morph.get_all_forms(word)
-        for form in forms:
-            pattern = rf"\b{re.escape(form)}\b"
-            match = re.search(pattern, text_lower)
-            if match:
-                return (True, form)
-
-        # Strategy 2: Compare stems (works with Snowball fallback)
-        word_stem = self.morph.get_lemma(word)
-        text_words = _LETTER_WORD_RE.findall(text_lower.translate(_APOSTROPHES))
-
-        for text_word in text_words:
-            text_stem = self.morph.get_lemma(text_word)
-            if word_stem == text_stem:
-                return (True, text_word)
+        parts = self._split_parts(kw)
+        for start in range(len(tokens)):
+            end = self._match_parts(parts, tokens, range(start, start + 1))
+            if end is not None:
+                return (True, " ".join(all_tokens[positions[start] : positions[end - 1] + 1]))
 
         return (False, None)
 
-    def _match_phrase(self, kw_words: list[str], text: str) -> tuple[bool, str | None]:
-        """
-        Match multi-word phrase.
+    @staticmethod
+    def _split_parts(kw: list[str]) -> list[list[str]]:
+        """Parts free to change places: a number with a 1-2 letter unit after it, or a single token."""
+        parts: list[list[str]] = []
+        for token in kw:
+            after_number = parts and _NUMBER_RE.fullmatch(parts[-1][-1])
+            if after_number and _is_literal(token) and token.isalpha():
+                parts[-1].append(token)
+            else:
+                parts.append([token])
+        return parts
 
-        Strategy:
-        1. Get lemmas of keyword words
-        2. Get lemmas of text words
-        3. Check if all keyword lemmas appear in sequence (with gap tolerance)
-        """
-        # Filter short words
-        kw_lemmas = [self.morph.get_lemma(w) for w in kw_words if len(w) > 2]
+    def _in_row_at(self, part: list[str], tokens: list[str], pos: int) -> bool:
+        """True if the tokens of part stand in a row in tokens from pos."""
+        window = tokens[pos : pos + len(part)]
+        return len(window) == len(part) and all(map(self.morph.same_word, part, window))
 
-        if not kw_lemmas:
-            return (False, None)
+    def _match_parts(self, parts: list[list[str]], tokens: list[str], starts: range) -> int | None:
+        """Position after the last part when the parts stand in tokens, the first in starts."""
+        for start in starts:
+            for n, part in enumerate(parts):
+                if not self._in_row_at(part, tokens, start):
+                    continue
+                end = start + len(part)
+                rest = parts[:n] + parts[n + 1 :]
+                if rest:
+                    end = self._match_parts(rest, tokens, range(end, end + self.MAX_GAP + 1))
+                if end is not None:
+                    return end
+        return None
 
-        # Tokenize text
-        text_words = _LETTER_WORD_RE.findall(text.lower().translate(_APOSTROPHES))
-        text_lemmas = [self.morph.get_lemma(w) for w in text_words]
-
-        # Find sequence with gap tolerance (max 2 words between)
-        max_gap = 2
-
-        for start_idx in range(len(text_lemmas)):
-            if text_lemmas[start_idx] == kw_lemmas[0]:
-                # Try to match rest of phrase
-                matched, end_idx = self._match_sequence(
-                    kw_lemmas[1:], text_lemmas[start_idx + 1 :], max_gap
-                )
-                if matched:
-                    # Reconstruct matched form from original text
-                    matched_words = text_words[start_idx : start_idx + end_idx + 1]
-                    return (True, " ".join(matched_words))
-
-        return (False, None)
-
-    def _match_sequence(
-        self, remaining_lemmas: list[str], text_lemmas: list[str], max_gap: int
-    ) -> tuple[bool, int]:
-        """Match remaining lemmas with gap tolerance."""
-        if not remaining_lemmas:
-            return (True, 0)
-
-        target = remaining_lemmas[0]
-
-        for i, lemma in enumerate(text_lemmas[: max_gap + 1]):
-            if lemma == target:
-                matched, end_idx = self._match_sequence(
-                    remaining_lemmas[1:], text_lemmas[i + 1 :], max_gap
-                )
-                if matched:
-                    return (True, i + 1 + end_idx)
-
-        return (False, 0)
+    def count_in_row(self, keyword: str, text: str) -> int:
+        """Occurrences of the significant keyword tokens in a row (inflected forms count)."""
+        kw = significant_tokens(keyword)
+        tokens = significant_tokens(text)
+        if not kw:
+            return 0
+        return sum(self._in_row_at(kw, tokens, i) for i in range(len(tokens)))
 
     def find_in_text(self, keyword: str, text: str) -> tuple[bool, str | None]:
         """

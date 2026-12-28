@@ -2,28 +2,27 @@
 
 import pytest
 
-from llm_keywords_pipeline.core.keywords import KeywordMatcher, MorphAnalyzer
+from llm_keywords_pipeline.core.keywords import KeywordMatcher, MorphAnalyzer, keyword_tokens
 from llm_keywords_pipeline.validate.density import check_keyword_density
 from llm_keywords_pipeline.validate.seo import (
     contains_keyword,
     count_keyword_lemma_ngrams,
-    get_token_lemmas,
 )
 
 PROBE = "м'який п’ять обʼєм"
 UK_TEXT = "Беріть м’якого воску трохи. Шар м’якого воску тонкий. Якого воску взяти?"
 
 
-def test_token_lemmas_keep_apostrophe_words_whole():
-    assert get_token_lemmas(PROBE, "uk") == ["м'який", "п'ять", "об'єм"]
+def test_tokens_keep_apostrophe_words_whole():
+    assert keyword_tokens(PROBE) == ["м'який", "п'ять", "об'єм"]
 
 
 def test_normalize_phrase_keeps_apostrophe_words_whole():
     assert MorphAnalyzer("uk").normalize_phrase(PROBE) == ["м'який", "п'ять", "об'єм"]
 
 
-def test_lemma_tokens_still_split_latin_digits_and_skip_short_cyrillic():
-    assert get_token_lemmas("5л шт koch2 ab", "ru") == ["5", "koch2", "ab"]
+def test_tokens_split_digits_from_cyrillic_and_keep_short_cyrillic():
+    assert keyword_tokens("5л шт koch2 ab") == ["5", "л", "шт", "koch2", "ab"]
 
 
 def test_contains_keyword_not_matched_by_yakyi_without_apostrophe_word():
@@ -46,7 +45,7 @@ def test_keyword_matcher_single_word_apostrophe():
     assert KeywordMatcher("uk").match_lemma("м'який", "Якого кольору віск?") == (False, None)
 
 
-@pytest.mark.parametrize("apostrophe", ["’", "ʼ"])
+@pytest.mark.parametrize("apostrophe", ["’", "ʼ", "‘"])
 def test_keyword_matcher_normalises_keyword_apostrophe(apostrophe):
     matcher = KeywordMatcher("uk")
     assert matcher.match_lemma(f"м{apostrophe}який віск", "Беріть м’якого воску трохи.")[0]

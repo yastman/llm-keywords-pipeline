@@ -9,12 +9,12 @@ Usage:
 """
 
 import argparse
-import json
+import copy
 import re
 from collections import defaultdict
 from pathlib import Path
 
-from llm_keywords_pipeline.core.clean_json import refresh_stats_totals
+from llm_keywords_pipeline.core.clean_json import read_json, refresh_stats_totals, write_json_atomic
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, TASKS_DIR
 from llm_keywords_pipeline.core.coverage import keyword_key
 from llm_keywords_pipeline.core.project import get_project
@@ -81,7 +81,7 @@ def normalize_keyword(keyword: str) -> str:
 def analyze_category(category_path: Path) -> dict | None:
     """
     Analyzes a category for synonym clusters.
-    Returns dict with proposed changes or None.
+    Returns dict with proposed changes, or None when the category has no _clean.json.
     """
     slug = category_path.name
     clean_json_path = category_path / "data" / f"{slug}_clean.json"
@@ -89,11 +89,7 @@ def analyze_category(category_path: Path) -> dict | None:
     if not clean_json_path.exists():
         return None
 
-    try:
-        data = json.loads(clean_json_path.read_text(encoding="utf-8"))
-    except Exception as e:
-        print(f"Error reading {clean_json_path}: {e}")
-        return None
+    data = read_json(clean_json_path)
 
     keywords_flat = []
 
@@ -128,7 +124,7 @@ def analyze_category(category_path: Path) -> dict | None:
             key=lambda x: (
                 (x["original_section"], x["original_index"]) != ("primary", 0),
                 x["original_section"] != "primary",
-                -x.get("volume", 0),
+                -(x.get("volume") or 0),
                 len(x["keyword"]),
             )
         )
@@ -164,7 +160,11 @@ def generate_report():
     count_clusters = 0
 
     for cat_path in cats:
-        result = analyze_category(cat_path)
+        try:
+            result = analyze_category(cat_path)
+        except (OSError, ValueError) as e:
+            print(f"Error reading {cat_path}: {e}")
+            continue
         if not result or not result["changes"]:
             continue
 
@@ -176,9 +176,10 @@ def generate_report():
         for c in result["changes"]:
             w = c["winner"]
             l_str = ", ".join(
-                [f"`{loser['keyword']}` ({loser['volume']})" for loser in c["losers"]]
+                [f"`{loser['keyword']}` ({loser.get('volume') or 0})" for loser in c["losers"]]
             )
-            details_list.append(f"**Keep**: `{w['keyword']}` ({w['volume']}) vs **Drop**: {l_str}")
+            w_vol = w.get("volume") or 0
+            details_list.append(f"**Keep**: `{w['keyword']}` ({w_vol}) vs **Drop**: {l_str}")
 
         details_str = "<br>".join(details_list)
         report_lines.append(
@@ -196,16 +197,12 @@ def generate_report():
 # =============================================================================
 
 
-def apply_cleanup(category_path: Path):
+def apply_cleanup(result: dict) -> int:
     """
-    Applies synonym cleanup to a single category.
+    Applies the changes analyze_category found in a single category.
     Merges losers into winner (sum volume?) or just drops losers.
     Current logic: Keep winner, drop losers.
     """
-    result = analyze_category(category_path)
-    if not result or not result["changes"]:
-        return 0
-
     data = result["original_data"]
 
     # Entries to remove by position: the winner may have the same spelling as a loser
@@ -221,11 +218,10 @@ def apply_cleanup(category_path: Path):
             if (section, index) not in positions_to_remove
         ]
 
+    old_stats = copy.copy(data.get("stats"))
     refresh_stats_totals(data)
 
-    # Save
-    with open(result["clean_json_path"], "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    write_json_atomic(result["clean_json_path"], data)
 
     for c in result["changes"]:
         winner = c["winner"]
@@ -234,6 +230,9 @@ def apply_cleanup(category_path: Path):
                 f"   {result['slug']}: removed '{loser['keyword']}' ({loser['original_section']}), "
                 f"kept '{winner['keyword']}' ({winner['original_section']})"
             )
+
+    if data.get("stats") != old_stats:
+        print(f"   {result['slug']}: stats {old_stats} → {data['stats']}")
 
     return len(positions_to_remove)
 
@@ -246,10 +245,13 @@ def run_cleanup():
     total_removed = 0
     categories_affected = 0
 
-    for cat_path in cats:
-        removed = apply_cleanup(cat_path)
-        if removed > 0:
-            print(f"   Fixed {cat_path.name}: removed {removed} duplicates")
+    # Read every file before the first write: a broken one stops the run with nothing written
+    results = [analyze_category(cat_path) for cat_path in cats]
+
+    for result in results:
+        if result and result["changes"]:
+            removed = apply_cleanup(result)
+            print(f"   Fixed {result['slug']}: removed {removed} duplicates")
             total_removed += removed
             categories_affected += 1
 
