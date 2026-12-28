@@ -383,10 +383,11 @@ class KeywordMatcher:
 
     @staticmethod
     def _split_parts(kw: list[str]) -> list[list[str]]:
-        """Parts free to change places: a number with the token after it, or a single token."""
+        """Parts free to change places: a number with the non-number after it, or a single token."""
         parts: list[list[str]] = []
         for token in kw:
-            if parts and len(parts[-1]) == 1 and _NUMBER_RE.fullmatch(parts[-1][0]):
+            after_number = parts and _NUMBER_RE.fullmatch(parts[-1][-1])
+            if after_number and not _NUMBER_RE.fullmatch(token):
                 parts[-1].append(token)
             else:
                 parts.append([token])
