@@ -26,9 +26,7 @@ class TestSemanticLogic:
 class TestJsonHelpers:
     def test_get_primary_keywords(self):
         data = {"keywords": {"primary": ["kw1", {"keyword": "kw2", "volume": 100}]}}
-        kws = get_primary_keywords(data)
-        assert "kw1" in kws
-        assert "kw2" in kws
+        assert get_primary_keywords(data) == ["kw1"]
 
 
 class TestValidateTitle:

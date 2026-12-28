@@ -21,7 +21,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from llm_keywords_pipeline.core.clean_json import keyword_entries
+from llm_keywords_pipeline.core.clean_json import main_keyword
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, QUALITY_THRESHOLDS
 from llm_keywords_pipeline.core.project import load_project
 
@@ -69,11 +69,9 @@ def save_json(filepath: Path, data: dict) -> bool:
 
 
 def get_primary_keyword(data: dict) -> str:
-    """Get highest volume keyword from _clean.json (first of primary in a dict of groups)."""
-    keywords = keyword_entries(data)
-    if not keywords:
-        return data.get("name", "Unknown")
-    return keywords[0].get("keyword", data.get("name", "Unknown"))
+    """The main keyword of a _clean.json, else the category name."""
+    main = main_keyword(data) or {}
+    return main.get("keyword", data.get("name", "Unknown"))
 
 
 def get_types_from_entities(data: dict) -> list[str]:

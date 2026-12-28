@@ -36,6 +36,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+from llm_keywords_pipeline.core.clean_json import FLAT_GROUP, keyword_groups, main_keyword
 from llm_keywords_pipeline.core.config import (
     PROJECT_ROOT,
     SEMANTICS_CSV,
@@ -84,7 +85,7 @@ def load_keywords_for_slug(slug: str, lang: str = "ru") -> tuple[list[dict], str
 
     Returns:
         Tuple[List[Dict], str, Optional[Dict]]:
-            - keywords list (normalized to {keyword, volume})
+            - keywords list (normalized to {keyword, volume}; JSON entries also carry "group")
             - source: "clean_json", "raw_json", "csv", or "none" (uk, no JSON)
             - extra_data: seo_titles, entity_dictionary, content_rules (from clean.json)
     """
@@ -101,8 +102,9 @@ def load_keywords_for_slug(slug: str, lang: str = "ru") -> tuple[list[dict], str
         # Clean JSON in this project includes 12 keywords total:
         # primary + secondary + supporting + commercial (meta-only).
         keywords = []
-        for category in ["primary", "secondary", "supporting", "commercial"]:
-            for kw in data.get("keywords", {}).get(category, []):
+        groups = keyword_groups(data)
+        for category in [FLAT_GROUP, "primary", "secondary", "supporting", "commercial"]:
+            for kw in groups.get(category, []):
                 # Commercial keywords are meta-only by convention.
                 use_in = kw.get("use_in")
                 target = 0 if use_in == "meta_only" else kw.get("target", 1)
@@ -112,6 +114,8 @@ def load_keywords_for_slug(slug: str, lang: str = "ru") -> tuple[list[dict], str
                         "volume": kw.get("volume", 0),
                         "cluster": kw.get("cluster", "unknown"),
                         "target": target,
+                        "group": category,
+                        "use_in": use_in,
                     }
                 )
 
@@ -132,9 +136,17 @@ def load_keywords_for_slug(slug: str, lang: str = "ru") -> tuple[list[dict], str
 
         # Extract keywords from raw format
         keywords = []
-        for category in ["primary", "secondary", "supporting"]:
-            for kw in data.get("keywords", {}).get(category, []):
-                keywords.append({"keyword": kw["keyword"], "volume": kw.get("volume", 0)})
+        groups = keyword_groups(data)
+        for category in [FLAT_GROUP, "primary", "secondary", "supporting"]:
+            for kw in groups.get(category, []):
+                keywords.append(
+                    {
+                        "keyword": kw["keyword"],
+                        "volume": kw.get("volume", 0),
+                        "group": category,
+                        "use_in": kw.get("use_in"),
+                    }
+                )
 
         return keywords, "raw_json", None
 
@@ -239,8 +251,8 @@ def split_keywords_by_intent(
     """
     Split keywords into core (topic/editorial) and commercial (transactional).
 
-    Core keywords: topic keywords without commercial modifiers
-    Commercial keywords: contain купить/цена/заказать/etc.
+    Commercial: use_in meta_only or the commercial group. Any other group is core.
+    Only entries without a group are split by commercial modifiers (купить/цена/заказать/etc.).
 
     Returns:
         Tuple[core_keywords, commercial_keywords]
@@ -249,7 +261,12 @@ def split_keywords_by_intent(
     commercial = []
 
     for kw in keywords:
-        if is_commercial_keyword(kw["keyword"], lang):
+        group = kw.get("group", FLAT_GROUP)
+        if (
+            kw.get("use_in") == "meta_only"
+            or group == "commercial"
+            or (group == FLAT_GROUP and is_commercial_keyword(kw["keyword"], lang))
+        ):
             commercial.append(kw)
         else:
             core.append(kw)
@@ -298,11 +315,10 @@ def analyze_keywords(keywords: list[dict], lang: str = "ru") -> dict:
     # Split by intent (v8.4)
     core_keywords, commercial_keywords = split_keywords_by_intent(keywords, lang)
 
-    # Primary keyword (topic-first): prefer core intent over commercial modifiers.
-    if core_keywords:
-        primary = sorted(core_keywords, key=lambda x: -x["volume"])[0]
-    else:
-        primary = sorted_kws[0]
+    groups: dict[str, list[dict]] = {}
+    for kw in keywords:
+        groups.setdefault(kw.get("group", FLAT_GROUP), []).append(kw)
+    primary = main_keyword({"keywords": groups})
 
     # Determine semantic depth
     if count <= 5:
@@ -641,7 +657,10 @@ def main(argv: list[str] | None = None):
         print("📊 KEYWORDS:")
         print(f"   Count: {kw['count']}")
         print(f"   Total Volume: {kw['total_volume']}")
-        print(f'   Primary: "{kw["primary"]["keyword"]}" (vol: {kw["primary"]["volume"]})')
+        if kw["primary"]:
+            print(f'   Primary: "{kw["primary"]["keyword"]}" (vol: {kw["primary"]["volume"]})')
+        else:
+            print("   Primary: not set (the `primary` group is empty)")
         print(f"   High Volume (>100): {kw['high_volume_count']}")
         print(f"   ┌─ Core (topic): {kw['core_count']} ← target coverage")
         print(f"   └─ Commercial: {kw['commercial_count']} (INFO only)")

@@ -1189,7 +1189,7 @@ def main():
                     if "core_keywords" in analysis["keywords"]:
                         core_keywords = analysis["keywords"]["core_keywords"]
                         commercial_keywords = analysis["keywords"]["commercial_keywords"]
-                    if primary_keyword is None and "primary" in analysis["keywords"]:
+                    if primary_keyword is None and analysis["keywords"].get("primary"):
                         primary_keyword = analysis["keywords"]["primary"]["keyword"]
             except Exception as e:
                 print(f"Warning: Could not load analysis for {slug}: {e}")
