@@ -1,8 +1,11 @@
 """Integration tests for llm_keywords_pipeline.validate.structural module."""
 
+import json
 import os
 import subprocess
 import sys
+
+import pytest
 
 
 class TestCheckCategory:
@@ -26,6 +29,133 @@ class TestCheckCategory:
 
         assert isinstance(result, dict)
         assert "slug" in result
+
+
+RULE = '[structure.l2_forbidden]\nkonfety = ["шоколадн.*(конфет|цукерк)"]\n'
+TREES = {"ru": "categories", "uk": "uk/categories"}
+CLEAN = {"ru": "Леденцы и карамель.", "uk": "Льодяники та карамель."}
+FORBIDDEN = {
+    "ru": ("Шоколадные\nконфеты в коробках.", "шоколадные конфет"),
+    "uk": ("Шоколадні\nцукерки в коробках.", "шоколадні цукерк"),
+}
+
+
+def _category(root, lang, text, keywords=None, slug="konfety"):
+    category = root / TREES[lang] / slug
+    (category / "data").mkdir(parents=True)
+    (category / "content").mkdir()
+    (category / "content" / f"{slug}_{lang}.md").write_text(text, encoding="utf-8")
+    if keywords is not None:
+        path = category / "data" / f"{slug}_clean.json"
+        path.write_text(json.dumps({"keywords": keywords}), encoding="utf-8")
+
+
+def _run(root):
+    return subprocess.run(
+        [sys.executable, "-m", "llm_keywords_pipeline.validate.structural"],
+        env={**os.environ, "LLM_KEYWORDS_PROJECT_ROOT": str(root), "PYTHONIOENCODING": "utf-8"},
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+
+
+GROUPS = {"primary": [{"keyword": "карамель"}]}
+
+
+@pytest.mark.parametrize("keywords", [GROUPS, None], ids=["json", "no-json"])
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+def test_forbidden_text_is_printed_and_exits_2(tmp_path, lang, keywords):
+    (tmp_path / "project.toml").write_text(RULE, encoding="utf-8")
+    text, found = FORBIDDEN[lang]
+    _category(tmp_path, lang, f"# Карамель\n\n{text}\n", keywords)
+
+    result = _run(tmp_path)
+
+    assert result.returncode == 2, result.stderr
+    assert f"L2 Forbidden in text: '{found}' matches" in result.stdout
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+def test_text_of_a_slug_without_a_rule_passes(tmp_path, lang):
+    (tmp_path / "project.toml").write_text(RULE, encoding="utf-8")
+    _category(tmp_path, lang, FORBIDDEN[lang][0], GROUPS, slug="karamel")
+
+    result = _run(tmp_path)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "[OK] OK" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("lang", "text"),
+    [
+        ("ru", "Шоколадная глазурь. Конфеты в коробках."),
+        ("uk", "Шоколадна глазур. Цукерки в коробках."),
+        ("ru", "## Шоколадная глазурь\nКонфеты в коробках."),
+        ("uk", "## Шоколадна глазур\nЦукерки в коробках."),
+        ("ru", "- шоколадная глазурь\n- конфеты"),
+        ("uk", "- шоколадна глазур\n- цукерки"),
+        ("ru", "[Карамель](/шоколадные-конфеты)"),
+        ("uk", "[Карамель](/шоколадні-цукерки)"),
+    ],
+)
+def test_rule_does_not_match_across_sentences_or_in_a_link_url(tmp_path, lang, text):
+    (tmp_path / "project.toml").write_text(RULE, encoding="utf-8")
+    _category(tmp_path, lang, f"# Карамель\n\n{text}\n", GROUPS)
+
+    result = _run(tmp_path)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+def test_flat_keywords_list_is_read(tmp_path, lang):
+    _category(tmp_path, lang, CLEAN[lang], [{"keyword": "карамель"}, {"keyword": "леденцы"}])
+
+    result = _run(tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert "| 2     | [OK] OK" in result.stdout
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+def test_yaml_header_is_not_text(tmp_path, lang):
+    (tmp_path / "project.toml").write_text(RULE, encoding="utf-8")
+    header = f"---\nslug: konfety\ntags:\n- {FORBIDDEN[lang][0].replace(chr(10), ' ')}\n---\n"
+    _category(tmp_path, lang, f"{header}\n# Карамель\n\n{CLEAN[lang]}\n", GROUPS)
+
+    result = _run(tmp_path)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+@pytest.mark.parametrize(
+    ("clean_json", "row"),
+    [('{"keywords": {}}', "[X] ISSUES"), ("{broken", "[X] ERROR")],
+    ids=["empty", "unreadable"],
+)
+def test_every_x_row_exits_2(tmp_path, lang, clean_json, row):
+    _category(tmp_path, lang, CLEAN[lang], GROUPS)
+    path = tmp_path / TREES[lang] / "konfety/data/konfety_clean.json"
+    path.write_text(clean_json, encoding="utf-8")
+
+    result = _run(tmp_path)
+
+    assert result.returncode == 2, result.stderr
+    assert row in result.stdout
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+def test_category_without_text_and_json_passes(tmp_path, lang):
+    (tmp_path / "project.toml").write_text(RULE, encoding="utf-8")
+    (tmp_path / TREES[lang] / "konfety").mkdir(parents=True)
+
+    result = _run(tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert "[?] MISSING_JSON" in result.stdout
 
 
 def test_missing_categories_directory_is_named_in_one_line(tmp_path):

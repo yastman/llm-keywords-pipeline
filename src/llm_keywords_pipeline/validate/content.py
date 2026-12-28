@@ -554,7 +554,7 @@ def check_content_standards(text: str, lang: str = "ru") -> dict:
                 r"##\s*важно\b",
                 r"##\s*безопас",
                 r"##\s*как\s+не\s+(сделать|испортить|навредить)",
-                r"##\s*ошибк",
+                r"##\s*(частые\s+)?ошибк",
                 r"##\s*предосторож",
                 r"##\s*safety\b",  # language-independent
             ],
@@ -578,7 +578,7 @@ def check_content_standards(text: str, lang: str = "ru") -> dict:
                 r"##\s*важливо\b",
                 r"##\s*безпек",
                 r"##\s*як\s+не\s+(зіпсувати|нашкодити)",
-                r"##\s*помилк",
+                r"##\s*(часті\s+)?помилк",
                 r"##\s*застереж",
                 r"##\s*safety\b",  # language-independent
             ],
