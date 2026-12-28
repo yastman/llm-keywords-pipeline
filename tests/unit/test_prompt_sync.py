@@ -83,8 +83,8 @@ class TestPromptNumbersMatchCode:
         lines = _lines("deliver.md", "Water")
         water = (Q["water_target_min"], Q["water_target_max"])
         assert _ranges(lines) == {water}
-        maxes = {float(m) for ln in lines for m in re.findall(r"max " + _NUM + "%", ln)}
-        assert maxes <= {Q["water_target_max"]}
+        maxes = {float(m) for ln in lines for m in re.findall(r">" + _NUM + "%", ln)}
+        assert maxes == {Q["water_target_max"]}
 
     def test_deliver_nausea(self):
         classic = _lines("deliver.md", "Classic Nausea")

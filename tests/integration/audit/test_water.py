@@ -5,6 +5,7 @@ import math
 import pytest
 
 from llm_keywords_pipeline.audit.water import calculate_metrics_from_text, check_water
+from llm_keywords_pipeline.validate.content import check_quality
 
 
 class TestCalculateMetrics:
@@ -165,21 +166,21 @@ def _fake_metrics(water_percent):
 
 
 def test_check_water_default_range_comes_from_config(monkeypatch, capsys):
-    """Default water target is config 40-65: 62% passes, not a WARNING."""
+    """Default water target is config 40-75: 72% passes, not a WARNING."""
     from llm_keywords_pipeline.audit import water
 
-    monkeypatch.setattr(water, "calculate_metrics", lambda *a, **k: _fake_metrics(62.0))
+    monkeypatch.setattr(water, "calculate_metrics", lambda *a, **k: _fake_metrics(72.0))
 
     assert water.check_water("x.md") == 0
     out = capsys.readouterr().out
-    assert "Цель: 40-65%" in out
+    assert "Цель: 40-75%" in out
     assert "Превышение на" not in out
 
 
 def test_check_water_above_config_max_warns(monkeypatch, capsys):
     from llm_keywords_pipeline.audit import water
 
-    monkeypatch.setattr(water, "calculate_metrics", lambda *a, **k: _fake_metrics(66.0))
+    monkeypatch.setattr(water, "calculate_metrics", lambda *a, **k: _fake_metrics(76.0))
 
     assert water.check_water("x.md") == 0
     assert "Превышение на 1.0%" in capsys.readouterr().out
@@ -189,7 +190,7 @@ def test_check_water_excess_single_warning_without_tier(monkeypatch, capsys):
     """Water above target_max: one WARNING message, no Tier wording (tiers are gone)."""
     from llm_keywords_pipeline.audit import water
 
-    monkeypatch.setattr(water, "calculate_metrics", lambda *a, **k: _fake_metrics(68.0))
+    monkeypatch.setattr(water, "calculate_metrics", lambda *a, **k: _fake_metrics(78.0))
 
     assert water.check_water("x.md") == 0
     out = capsys.readouterr().out
@@ -310,6 +311,29 @@ def test_four_uses_in_a_short_text_are_no_blocker(tmp_path, capsys, lang):
 
     assert check_water(md, lang=lang) == 0
     assert "WARNING: Начинается переспам (13.3% > 9.5%)" in capsys.readouterr().out
+
+
+# 45 function words of 144 are exactly 75%, 46 of 147 are 75.1%
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+@pytest.mark.parametrize(
+    ("function_words", "other_words", "status"), [(45, 99, "OK"), (46, 101, "WARNING")]
+)
+def test_water_maximum_is_75_and_only_warns(
+    tmp_path, capsys, lang, function_words, other_words, status
+):
+    main_word, others, filler = SHORT_TEXT[lang]
+    words = ([main_word, *others.split()] * 8)[:other_words]
+    text = " ".join(words + [filler] * function_words)
+    md = tmp_path / "page.md"
+    md.write_text(text, encoding="utf-8")
+
+    assert check_water(md, lang=lang) == 0
+    assert ("Превышение на 0.1%" in capsys.readouterr().out) is (status == "WARNING")
+    quality = check_quality(text, lang)
+    assert (quality["water"]["status"], quality["overall"]) == (
+        status,
+        "PASS" if status == "OK" else "WARNING",
+    )
 
 
 @pytest.mark.parametrize(("lang", "word"), [("ru", "конфета"), ("uk", "цукерка")])

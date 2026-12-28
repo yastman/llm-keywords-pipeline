@@ -56,11 +56,9 @@ def require_semantics_csv(path: Path | None) -> Path:
 # =============================================================================
 
 QUALITY_THRESHOLDS = {
-    # Water (%)
+    # Water (%): https://advego.com/text/seo/ gives 55-75% as normal
     "water_target_min": 40.0,
-    "water_target_max": 65.0,
-    "water_blocker_low": 30.0,
-    "water_blocker_high": 70.0,
+    "water_target_max": 75.0,
     # Classic Nausea (√freq)
     "nausea_classic_target": 3.5,
     "nausea_classic_blocker": 4.0,
@@ -68,7 +66,6 @@ QUALITY_THRESHOLDS = {
     # significant lemma frequencies x 100 (audit/water.py)
     "nausea_academic_min": 7.0,
     "nausea_academic_max": 9.5,
-    "nausea_academic_blocker": 12.0,
     # Meta tags (chars) - soft limits; the title counts with its " | {brand}" suffix
     "title_min": 30,
     "title_max": 60,

@@ -92,7 +92,7 @@ coverage и проверка главного ключа в meta проходя�
    - Synonym rotation (max 2 повтора/параграф): тоже вычиткой
 
 3. **Water/Nausea** (`audit-water`)
-   - Water: 40-65%
+   - Water: 40-75%
    - Classic Nausea: ≤3.5
    - Academic Nausea (доля топ-леммы среди повторяющихся значимых лемм): 7-9.5%
 
@@ -126,7 +126,7 @@ BLOCKER и SPAM исправляются до сдачи.
 
 | Ошибка | Fix |
 |--------|-----|
-| Water >70% | Убрать вводные слова, сократить параграфы |
+| Water >75% | Убрать вводные слова, сократить параграфы |
 | Nausea >4.0 | Synonym rotation, разнообразить предложения |
 | Density <1.0% у главного ключа (LOW) | Заменить синоним главным keyword в H2 или тексте, не добавляя текст |
 | Competitor found | Убрать бренд или заменить названием вида товара |
@@ -161,7 +161,7 @@ Files:
 
 Metrics:
 - Density: "{main_keyword}" {density}% (target: 1.0-2.5%)
-- Water: {water}% (target: 40-65%)
+- Water: {water}% (target: 40-75%)
 - Classic Nausea: {nausea} (target: ≤3.5)
 - Academic Nausea: {academic}% (target: 7-9.5%)
 
