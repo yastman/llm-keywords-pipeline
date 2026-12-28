@@ -20,7 +20,7 @@ repos:
 
   # Basic checks (JSON, TOML, YAML, whitespace, merge markers, large files, keys)
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v5.0.0
+    rev: v6.0.0
     hooks:
       - id: check-json
         exclude: ^(\.vscode/|\.claude/)

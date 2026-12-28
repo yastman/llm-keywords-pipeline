@@ -412,7 +412,7 @@ class TestMorphAnalyzerFallbackWarning:
         assert len(record) == 1
         text = str(record[0].message)
         assert "pymorphy3 is not installed" in text
-        assert "uv sync" in text
+        assert "run `uv sync` to get" in text
         assert "RU-only" not in text
         assert morph.backend == "snowball"
 
@@ -428,7 +428,7 @@ class TestMorphAnalyzerFallbackWarning:
         assert len(record) == 1
         text = str(record[0].message)
         assert "pymorphy3-dicts-uk" in text
-        assert "uv sync" in text
+        assert "run `uv sync` to get" in text
         assert "RU-only" in text
         assert morph.backend == "snowball"
 

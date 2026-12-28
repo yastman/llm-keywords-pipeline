@@ -45,7 +45,7 @@ except ImportError:
 
         NATASHA_FULL = False
     except ImportError:
-        print("❌ Natasha не установлена: uv sync --group nlp")
+        print("❌ Natasha не установлена: uv sync")
         NATASHA_FULL = False
 
 # Бренды (явные упоминания): [blacklist] brands из project.toml, по умолчанию нет.
@@ -424,7 +424,7 @@ def check_ner(text: str, lang: str = "ru") -> dict:
     if not NATASHA_FULL:
         return {
             "ner_entities": [],
-            "warning": "NER недоступен (установите natasha: uv sync --group nlp)",
+            "warning": "NER недоступен (установите natasha: uv sync)",
         }
 
     segmenter = Segmenter()

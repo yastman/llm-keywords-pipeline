@@ -43,7 +43,7 @@ except ImportError:
         NATASHA_FULL = False
     except ImportError as e:
         print(f"❌ Ошибка импорта: {e}")
-        print("\nУстановите зависимости: uv sync --group nlp")
+        print("\nУстановите зависимости: uv sync")
         NATASHA_FULL = False
 
 # Кэш для тяжёлых объектов Natasha

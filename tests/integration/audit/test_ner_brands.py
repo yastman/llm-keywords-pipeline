@@ -14,7 +14,7 @@ def test_ner_unavailable_warning_names_uv(monkeypatch):
     monkeypatch.setattr(ner_brands, "NATASHA_FULL", False)
     result = ner_brands.check_ner("Текст.")
     assert result["ner_entities"] == []
-    assert "uv sync --group nlp" in result["warning"]
+    assert "natasha: uv sync)" in result["warning"]
 
 
 @pytest.mark.usefixtures("ultimate_root")
