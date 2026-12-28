@@ -34,10 +34,9 @@ from typing import Any
 
 # Import from core
 from llm_keywords_pipeline.core.config import get_data_path
-from llm_keywords_pipeline.core.keywords import MorphAnalyzer
+from llm_keywords_pipeline.core.keywords import KeywordMatcher, MorphAnalyzer, significant_tokens
 from llm_keywords_pipeline.core.project import get_project
 from llm_keywords_pipeline.core.text import clean_markdown, get_stopwords, tokenize
-from llm_keywords_pipeline.validate.seo import count_keyword_lemma_ngrams, get_token_lemmas
 
 # Snowball Stemmer для группировки русских словоформ по корню.
 # Snowball не знает украинский: украинские словоформы группируются по лемме (MorphAnalyzer).
@@ -156,16 +155,22 @@ def check_keyword_density(text: str, keyword: str, lang: str = "ru") -> dict[str
     words = tokenize(clean_text, lang=lang, remove_stopwords=False)
     total_words = len(words)
 
-    # Exact: consecutive keyword lemmas in the text (inflected forms count, longer words do not)
-    exact_count = count_keyword_lemma_ngrams(clean_text, keyword, lang)
-    # Partial: text tokens whose lemma is one of the keyword's lemmas
-    keyword_lemmas = set(get_token_lemmas(keyword, lang))
-    partial_count = sum(1 for t in get_token_lemmas(clean_text, lang) if t in keyword_lemmas)
+    matcher = KeywordMatcher(lang)
+    found, _ = matcher.find_in_text(keyword, clean_text)
+    # Exact: consecutive keyword tokens in the text (inflected forms count, longer words do not)
+    exact_count = matcher.count_in_row(keyword, clean_text)
+    # Partial: text tokens equal to one of the keyword's tokens
+    kw_tokens = significant_tokens(keyword)
+    partial_count = sum(
+        any(matcher.morph.same_word(k, t) for k in kw_tokens)
+        for t in significant_tokens(clean_text)
+    )
 
     exact_density = calculate_density(exact_count, total_words)
 
     return {
         "keyword": keyword,
+        "found": found,
         "exact_count": exact_count,
         "partial_count": partial_count,
         "total_words": total_words,

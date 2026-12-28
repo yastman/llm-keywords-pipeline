@@ -1,0 +1,184 @@
+"""One answer to "is the keyword in the text" in validate.meta, validate.content, check-seo, density."""
+
+import pytest
+
+from llm_keywords_pipeline.core.keywords import KeywordMatcher, keyword_tokens
+from llm_keywords_pipeline.validate.content import (
+    check_keyword_coverage,
+    check_primary_keyword,
+    check_primary_keyword_semantic,
+)
+from llm_keywords_pipeline.validate.density import check_keyword_density
+from llm_keywords_pipeline.validate.meta import (
+    validate_description,
+    validate_h1,
+    validate_title,
+)
+from llm_keywords_pipeline.validate.seo import check_keyword_in_intro, check_keywords_in_h2
+
+
+def _page(text: str) -> str:
+    return f"# {text}\n\n{text}\n\n## {text}\n"
+
+
+def _content_primary(text: str, keyword: str, lang: str) -> bool:
+    result = check_primary_keyword(_page(text), keyword, lang)
+    assert result["in_h1"]["passed"] == result["in_intro"]["passed"]
+    return result["in_h1"]["passed"]
+
+
+def _content_semantic(text: str, keyword: str, lang: str) -> bool:
+    result = check_primary_keyword_semantic(_page(text), keyword, lang=lang)
+    assert result["semantic_h1"] == result["semantic_intro"]
+    return result["semantic_h1"]
+
+
+SURFACES = {
+    "meta.title": lambda t, k, lang: validate_title(t, [k], lang)["checks"]["primary_keyword"][
+        "passed"
+    ],
+    "meta.description": lambda t, k, lang: validate_description(t, [k], lang)["checks"][
+        "primary_keyword"
+    ]["passed"],
+    "meta.h1": lambda t, k, lang: validate_h1(t, k, lang)["passed"],
+    "content.primary": _content_primary,
+    "content.semantic": _content_semantic,
+    "content.coverage": lambda t, k, lang: check_keyword_coverage(t, [k], lang)["found"] == 1,
+    "seo.intro": lambda t, k, lang: check_keyword_in_intro(_page(t), k, lang=lang)["passed"],
+    "seo.h2": lambda t, k, lang: check_keywords_in_h2(_page(t), k, lang)["with_keyword"] == 1,
+    "density": lambda t, k, lang: check_keyword_density(t, k, lang)["found"],
+}
+
+# (lang, keyword, text, found)
+EXAMPLES = [
+    # 1. part of another word
+    ("ru", "сок", "Напитки высокого качества", False),
+    ("ru", "чай", "Скидка на случай праздника", False),
+    ("ru", "контактной мойки", "Пена для бесконтактной мойки", False),
+    ("ru", "сок", "Стакан сока на завтрак", True),
+    ("uk", "сік", "Сікти капусту зручно", False),
+    ("uk", "чай", "Подарунок на звичайний день", False),
+    ("uk", "контактної мийки", "Піна для безконтактної мийки", False),
+    ("uk", "контактної мийки", "Піна для контактної мийки", True),
+    # 2. number and unit are part of the keyword
+    ("ru", "конфеты 1 кг", "Конфеты в коробках", False),
+    ("ru", "аккумулятор 60 ач", "Аккумуляторы для мотоцикла", False),
+    ("ru", "аккумулятор 60 ач", "Аккумуляторы 60 Ач для авто", True),
+    ("uk", "купити 1 шт", "Купити цукерки оптом", False),
+    ("uk", "цукерки 1 кг", "Цукерки в коробках", False),
+    ("uk", "цукерки 1 кг", "Цукерок 1 кг вистачить", True),
+    # 3. hyphen
+    ("ru", "интернет-магазин конфет", "О нашем интернет-магазине конфет", True),
+    ("ru", "крем-мыло для рук", "Запас крем-мыла для рук", True),
+    ("uk", "інтернет-магазин цукерок", "У нашому інтернет-магазині цукерок", True),
+    ("uk", "крем-фарба для волосся", "Відтінки крем-фарби для волосся", True),
+    # 4. Latin/digit token
+    ("ru", "масло 5w30", "Канистра масел 5W30", True),
+    ("ru", "масло 5w30", "Канистра масел 5W40", False),
+    ("uk", "олива 5w30", "Каністра оливи 5W30", True),
+    ("uk", "олива 5w30", "Каністра оливи 5W40", False),
+    # 6. another quantity or unit
+    ("ru", "50 г", "Расход 50 мл на литр", False),
+    ("ru", "шампунь 5 л", "Шампунь 5 мл", False),
+    ("ru", "конфеты 1 кг", "Конфеты в коробках 1 шт", False),
+    ("ru", "конфеты 1 кг", "Конфеты 1 шт 5 кг", False),
+    ("ru", "шампунь 5 л", "Шампуни по 5 л", True),
+    ("uk", "50 г", "Витрата 50 мл на літр", False),
+    ("uk", "шампунь 5 л", "Шампунь 5 мл", False),
+    ("uk", "цукерки 1 кг", "Цукерки в коробках 1 шт", False),
+    ("uk", "цукерки 1 кг", "Цукерки 1 шт 5 кг", False),
+    # decision: decimals, function words, order, gap
+    ("ru", "масло 1,5 л", "Масла 1.5 л", True),
+    ("ru", "масло 1 л", "Масло 1,5 л", False),
+    ("ru", "крем с маслом", "Крема на масле", True),
+    ("uk", "крем з олією", "Креми на олії", True),
+    ("ru", "активная пена", "Пена очень активная", False),
+    ("ru", "активная пена", "Активная белая густая пена", True),
+    ("ru", "активная пена", "Активная белая и густая пена", True),
+    ("ru", "активная пена", "Активная белая густая мягкая пена", False),
+    ("uk", "активна піна", "Піна дуже активна", False),
+]
+# 5. every apostrophe variant in the keyword against every variant in the text
+EXAMPLES += [
+    (lang, f"{word[0]} {noun}".replace("'", a), f"Беріть {word[1]} {noun}".replace("'", b), True)
+    for lang, word, noun in [
+        ("uk", ("м'який", "м'який"), "віск"),
+        ("ru", ("д'артаньян", "д'артаньян"), "конфеты"),
+    ]
+    for a in "’ʼ'‘"
+    for b in "’ʼ'‘"
+]
+EXAMPLES += [("uk", "м'який віск", "Шар м‘якого воску", True)]
+
+
+@pytest.mark.parametrize("surface", SURFACES)
+@pytest.mark.parametrize(("lang", "keyword", "text", "found"), EXAMPLES)
+def test_same_answer_on_every_surface(surface, lang, keyword, text, found):
+    assert bool(SURFACES[surface](text, keyword, lang)) is found
+
+
+def test_tokens():
+    assert keyword_tokens("Крем-мыло 1,5 л, 5W30 М‘який") == [
+        *("крем", "мыло", "1.5", "л", "5w30", "м'який")
+    ]
+
+
+def test_match_exact_whole_tokens_in_a_row_without_lemmas():
+    matcher = KeywordMatcher("ru")
+    assert matcher.match_exact("крем-мыло 5 л", "Купить Крем мыло 5 л")
+    assert not matcher.match_exact("сок", "высокого")
+    assert not matcher.match_exact("щётка", "щётку")
+    assert not matcher.match_exact("активная пена", "активная белая пена")
+    assert not matcher.match_exact("", "текст")
+
+
+def test_short_text_token_is_not_a_form_of_a_longer_keyword():
+    morph = KeywordMatcher("ru").morph
+    assert "ел" in morph.get_all_forms("есть")
+    assert not morph.same_word("есть", "ел")
+
+
+def test_form_of_the_keyword_with_another_lemma_is_the_same_word():
+    morph = KeywordMatcher("ru").morph
+    assert morph.get_lemma("зефира") != morph.get_lemma("зефир")
+    assert morph.same_word("зефир", "зефира")
+
+
+@pytest.mark.parametrize(
+    ("h1", "keyword"),
+    [("Активная пенал", "активная пена"), ("Губкин дом", "губка")],
+)
+def test_h1_exact_and_plural_need_whole_words(h1, keyword):
+    result = validate_h1(h1, keyword, "ru")
+    assert (result["passed"], result["form"]) == (False, None)
+
+
+def test_exact_match_returns_the_keyword_as_written():
+    assert KeywordMatcher("ru").find_in_text("крем-мыло", "Купить Крем-мыло") == (
+        True,
+        "крем-мыло",
+    )
+
+
+def test_keyword_of_function_words_only_is_not_counted():
+    assert check_keyword_density("Крем на масле", "на", "ru")["exact_count"] == 0
+
+
+def test_matched_form_keeps_function_words_of_the_text():
+    matcher = KeywordMatcher("ru")
+    assert matcher.find_in_text("крем с маслом", "Много крема на масле тут") == (
+        True,
+        "крема на масле",
+    )
+
+
+@pytest.mark.parametrize(
+    ("lang", "keyword", "text", "count"),
+    [
+        ("ru", "50 г", "Расход 50 мл. Пачка 50 г.", 1),
+        ("ru", "крем-мыло", "Крем-мыла много. Крем для рук и мыло.", 1),
+        ("uk", "цукерки 1 кг", "Цукерки 1 шт. Цукерок 1 кг.", 1),
+    ],
+)
+def test_density_counts_tokens_in_a_row(lang, keyword, text, count):
+    assert check_keyword_density(text, keyword, lang)["exact_count"] == count

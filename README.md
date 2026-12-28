@@ -149,7 +149,7 @@ The code handles Russian and Ukrainian text with language-aware tokenization,
 stopwords, stemming, lemmatization, and morphology-aware keyword matching. The shared
 tokenizer (`core/text`), the Ukrainian water audit, and the lemma matching of check-seo,
 density and keyword coverage (validate.content) keep apostrophe words (`м'який`, with
-`'`, `’` or `ʼ`) as one token, normalised to `'`. natasha NER and
+`'`, `’` or `ʼ`; the keyword matching also reads `‘`) as one token, normalised to `'`. natasha NER and
 morphology run only for Russian; for Ukrainian, audit-brands skips NER and the water audit
 lemmatizes with pymorphy3.
 
