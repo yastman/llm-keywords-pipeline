@@ -77,8 +77,9 @@ argument resolves against the current directory, not the data root.
    Then cluster: move each file's keywords into `primary` / `secondary` / `supporting` /
    `commercial` in the JSON.
    Related commands, RU only (they scan `categories/`, never `uk/`). The first rebuilds the
-   master CSV from the RU `_clean.json` files; the second rewrites their volumes from
-   `key_all.csv`, in place, and takes no flags:
+   master CSV from the RU `_clean.json` files, so rows not yet synced into one are lost: sync
+   them first. The second rewrites the volumes of those files from `key_all.csv`, in place,
+   and takes no flags:
 
    ```bash
    uv run python -m llm_keywords_pipeline.sync.merge_master [--excel "$LLM_KEYWORDS_PROJECT_ROOT/f.xlsx" ...]

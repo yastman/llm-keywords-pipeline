@@ -15,7 +15,10 @@ class _FakeDate(date):
 
 def test_duplicates_report_uses_current_date(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(duplicates, "date", _FakeDate, raising=False)
-    monkeypatch.chdir(tmp_path)
+    data_dir = tmp_path / "sample" / "data"
+    data_dir.mkdir(parents=True)
+    (data_dir / "sample_clean.json").write_text('{"keywords": []}', encoding="utf-8")
+    monkeypatch.setattr(duplicates, "CATEGORIES_DIR", tmp_path)
 
     duplicates.main()
 

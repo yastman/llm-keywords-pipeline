@@ -16,6 +16,7 @@ ROOT_ATTRS = [
 
 CATEGORIES_MODULES = [name for name, _ in ROOT_ATTRS] + [
     "llm_keywords_pipeline.validate.structural",
+    "llm_keywords_pipeline.analyze.duplicates",
 ]
 CATEGORIES_MODULES.remove("llm_keywords_pipeline.extract.export_uk_texts")
 
