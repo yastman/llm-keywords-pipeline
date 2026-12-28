@@ -89,6 +89,7 @@ class TestPromptNumbersMatchCode:
     def test_deliver_nausea(self):
         classic = _lines("deliver.md", "Classic Nausea")
         assert all(f"≤{Q['nausea_classic_target']:g}" in ln for ln in classic)
+        assert f"BLOCKER >{Q['nausea_classic_blocker']}" in classic[0]
         academic = _lines("deliver.md", "Academic Nausea")
         expected = f"{Q['nausea_academic_min']:g}-{Q['nausea_academic_max']:g}%"
         assert all(expected in ln for ln in academic)

@@ -15,7 +15,8 @@ section Why the text exists, for this page only.
    uv run python -m llm_keywords_pipeline.analyze.category {slug} --lang {lang}
    ```
 
-   prints the keyword groups and the coverage target.
+   prints the keyword groups and the coverage target. The tone is `[niche] tone` of
+   `project.toml`.
 2. **Live web research**, required:
    - buyers' real questions: search `{main_keyword}` with "отзывы" / "відгуки" or "форум";
    - how the top 3 competitors build the page: `{main_keyword}` with "купить" / "купити";
@@ -90,7 +91,7 @@ inside, never a reason to add words.
 **Style Rules:**
 
 * **No Fluff:** Ban phrases like "в современном мире", "у сучасному світі".
-* **Evergreen:** No prices, no dates.
+* **Evergreen:** No exact prices (at most "от 100 грн" / "від 100 грн"), no dates.
 * **Formatting:** Use bold for key terms, lists for readability.
 
 ## 3. Meta

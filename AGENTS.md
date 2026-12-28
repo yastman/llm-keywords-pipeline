@@ -17,8 +17,8 @@ go into a commit; before a commit, `git status` lists no data file. Tests use
 
 ## Where data lives
 
-Keep data in a directory outside the clone and point the package at it. Unset, the root is
-the repo itself.
+Keep data in a directory outside the clone and always point the package at it: unset, the root
+is the repo itself, where your files could get into a commit.
 
 ```bash
 export LLM_KEYWORDS_PROJECT_ROOT=/path/to/shop-data
@@ -55,7 +55,7 @@ directory, not the data root.
 
 0. **Intake** by `prompts/intake.md`: `brief.md` and `project.toml` come before any keyword
    is grouped or dropped.
-1. **Keywords in.** Give each keyword of the owner's export a category slug and a type
+1. **Keywords in.** The slug of a category is the last part of its URL. Give each keyword of the owner's export a category slug and a type
    (`keyword` or `synonym`) and write `data/ru_semantics_master.csv`. Drop a keyword only by
    a rule of `brief.md`.
 2. **Per-category JSON** by `prompts/prepare.md`: sync the CSV into `_clean.json` files, then
@@ -89,7 +89,8 @@ directory, not the data root.
   it coverage and the meta keyword check pass on zero keywords, and density counts no phrase.
 - Exit codes: 0 PASS, 1 WARNING, 2 FAIL. Exceptions: audit-brands exits 1 for any hit, and
   audit-water exits 0 on a WARNING, 1 on a BLOCKER.
-- A broken `project.toml` is exit 2 in all six, with one line naming the file and the key.
+- A broken `project.toml` is exit 2 in all six, with one line naming the file and the key
+  or the parse error.
 - `validate.meta --all` scans `./categories` and `./uk/categories` of the current directory:
   run it from the data root with `uv run --project <repo> ...`.
 - With `[structure.l2_forbidden]` set, also run

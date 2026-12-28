@@ -47,7 +47,8 @@ They work on the Russian files only and change them in place.
 ```bash
 uv run python -m llm_keywords_pipeline.sync.merge_master [--excel "$LLM_KEYWORDS_PROJECT_ROOT/f.xlsx" ...]
 uv run python -m llm_keywords_pipeline.sync.update_volume
-uv run python -m llm_keywords_pipeline.core.synonyms report    # then: cleanup
+uv run python -m llm_keywords_pipeline.core.synonyms report
+echo yes | uv run python -m llm_keywords_pipeline.core.synonyms cleanup   # after you read the report
 ```
 
 - `sync.merge_master` rebuilds the master CSV from the `_clean.json` files. Sync pending CSV
@@ -56,4 +57,5 @@ uv run python -m llm_keywords_pipeline.core.synonyms report    # then: cleanup
   each row you keep a real category.
 - `sync.update_volume` writes the volumes of `key_all.csv` into the files. Run
   `sync.merge_master` after it, or the next sync writes the old CSV volumes back.
-- `core.synonyms cleanup` removes duplicate spellings: read its report first.
+- `core.synonyms cleanup` removes near-duplicates, also those that differ in word order or a
+  preposition. Run `sync.merge_master` after it, or the next sync adds them back.

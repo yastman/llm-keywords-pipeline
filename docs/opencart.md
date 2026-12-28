@@ -8,6 +8,9 @@ Other platforms need none of this; the files in the data folder are the result.
 In `project.toml` set `[opencart]` (`table_prefix` and `language_ids`, see
 `project.toml.example`). There is no default.
 
+The table `<prefix>category_description` must have a `meta_h1` column: the SQL writes it, and
+stock OpenCart 3 has none.
+
 Take the category ids from the shop database and write
 `$LLM_KEYWORDS_PROJECT_ROOT/data/opencart_mapping.json`:
 
@@ -24,6 +27,7 @@ uv run python -m llm_keywords_pipeline.generate.sql --lang uk   # UK: content_up
 
 - The file appears in the data folder and covers only the slugs of the mapping.
 - Exit 1 with "SQL сохранён" means the file is written without the listed slugs: add their ids and rerun.
+- `home` is not a category and has no id: it is always listed. Publish its text by hand.
 
 ## Upload
 
@@ -33,7 +37,8 @@ Back up the shop database first and start with one category in the mapping.
 uv run --env-file <file> python scripts/upload_to_db.py "$LLM_KEYWORDS_PROJECT_ROOT/content_updates.sql"
 ```
 
-- The env file holds the `DB_HOST`, `DB_PORT` and `MYSQL_*` names of `.env.example`.
+- The env file holds the `DB_HOST`, `DB_PORT` and `MYSQL_*` names of `.env.example`. Keep it in
+  the data folder, outside the clone.
 - The uploader does not load `.env` itself: without `--env-file` it uses the demo database.
 - MySQL does not count a row that already holds the same values, so a repeated upload prints 0 rows.
 - 0 rows after a first upload: check the ids in the mapping and `language_ids`.
