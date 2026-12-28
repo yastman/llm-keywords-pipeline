@@ -39,7 +39,6 @@ def test_empty_config_has_no_niche_rules(data_root):
 
     assert project.slugs == {}
     assert project.commercial_markers == {}
-    assert project.synonym_commercial_markers == ()
     assert project.meta_type_skip_brands == ()
     assert project.synonym_strip_terms == ()
     assert project.synonym_map == {}
@@ -77,7 +76,6 @@ def test_ultimate_fixture_parses(ultimate_root):
         '[synonyms]\nstrip_terms = "авто"\n',
         "[synonyms]\nmap = { a = 1 }\n",
         "[blacklist]\nbrands = [1]\n",
-        '[synonyms]\ncommercial_markers = "киев"\n',
         '[meta]\ntype_skip_brands = "rupes"\n',
         '[blacklist]\ncities = "off"\n',
         '[blacklist]\nphrases_allow = "x"\n',
@@ -130,15 +128,11 @@ def test_commercial_markers_extend_generic_words(data_root):
     assert seo.get_commercial_modifiers("ru") == seo.COMMERCIAL_MODIFIERS
 
 
-def test_core_synonyms_geo_marker_only_from_config(data_root):
-    from llm_keywords_pipeline.core.synonyms import is_commercial
+@pytest.mark.parametrize("value", ['["киев"]', '"киев"'])
+def test_removed_synonyms_commercial_markers_key_is_ignored(tmp_path, value):
+    _toml(tmp_path, f'[synonyms]\ncommercial_markers = {value}\nstrip_terms = ["авто"]\n')
 
-    assert is_commercial("купить пену")
-    assert not is_commercial("пена киев")
-
-    _toml(data_root, '[synonyms]\ncommercial_markers = ["киев"]\n')
-
-    assert is_commercial("пена киев")
+    assert load_project(tmp_path).synonym_strip_terms == ("авто",)
 
 
 # --- synonyms -------------------------------------------------------------------------
@@ -347,11 +341,9 @@ def test_tone_from_config(data_root, monkeypatch):
 # --- parity with the old per-consumer lists (car-care project.toml) ----------------------
 
 
-def test_ultimate_geo_marker_is_synonyms_only(ultimate_root):
+def test_ultimate_geo_word_is_not_commercial(ultimate_root):
     from llm_keywords_pipeline.analyze.category import is_commercial_keyword
-    from llm_keywords_pipeline.core.synonyms import is_commercial
 
-    assert is_commercial("активная пена киев")
     assert not is_commercial_keyword("активная пена киев")
     assert seo.get_commercial_modifiers("ru") == seo.COMMERCIAL_MODIFIERS
 

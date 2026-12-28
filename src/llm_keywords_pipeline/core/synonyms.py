@@ -3,8 +3,9 @@
 synonym_tools.py — Unified tool for synonym analysis and cleanup.
 
 Usage:
-    uv run python -m llm_keywords_pipeline.core.synonyms analyze [--fix]
-    uv run python -m llm_keywords_pipeline.core.synonyms report
+    uv run python -m llm_keywords_pipeline.core.synonyms report   # write the duplicates report
+    uv run python -m llm_keywords_pipeline.core.synonyms analyze  # same as report
+    uv run python -m llm_keywords_pipeline.core.synonyms cleanup  # remove the duplicates
 """
 
 import argparse
@@ -28,10 +29,6 @@ REPORT_FILE = TASKS_DIR / "synonym_cleanup_report.md"
 # Niche terms dropped before comparing and word stems: [synonyms] strip_terms / stems of
 # <data root>/project.toml (none by default).
 STOP_WORDS = {"для", "в", "на", "под", "с", "от"}
-
-# Commercial intent markers (to separate commercial keys from informational);
-# [synonyms] commercial_markers of project.toml adds to them.
-COMMERCIAL_MARKERS = ["купить", "цена", "отзывы", "заказать", "стоимость"]
 
 # =============================================================================
 # Logic: Normalization
@@ -76,12 +73,6 @@ def normalize_keyword(keyword: str) -> str:
     return " ".join(normalized_words)
 
 
-def is_commercial(keyword: str) -> bool:
-    """Checks if keyword has commercial intent."""
-    markers = [*COMMERCIAL_MARKERS, *get_project().synonym_commercial_markers]
-    return any(marker in keyword_key(keyword) for marker in markers)
-
-
 # =============================================================================
 # Logic: Analysis & Proposal
 # =============================================================================
@@ -110,10 +101,11 @@ def analyze_category(category_path: Path) -> dict | None:
     sections = ["primary", "secondary", "supporting", "commercial"]
     for section in sections:
         if section in data.get("keywords", {}):
-            for k in data["keywords"][section]:
+            for index, k in enumerate(data["keywords"][section]):
                 # Work with copy to not mutate original immediately if we passed a ref
                 k_copy = k.copy()
                 k_copy["original_section"] = section
+                k_copy["original_index"] = index
                 keywords_flat.append(k_copy)
 
     # Group by normalized key
@@ -131,8 +123,15 @@ def analyze_category(category_path: Path) -> dict | None:
             continue
 
         # Sort group to find winner:
-        # Prioritize high volume, then shorter length
-        group.sort(key=lambda x: (-x.get("volume", 0), len(x["keyword"])))
+        # primary[0] (the main keyword), then primary, then high volume, then shorter length
+        group.sort(
+            key=lambda x: (
+                (x["original_section"], x["original_index"]) != ("primary", 0),
+                x["original_section"] != "primary",
+                -x.get("volume", 0),
+                len(x["keyword"]),
+            )
+        )
 
         winner = group[0]
         losers = group[1:]
@@ -158,7 +157,8 @@ def generate_report():
     report_lines.append("| Category | Total Keys | Clusters Found | Details |")
     report_lines.append("|---|---|---|---|")
 
-    cats = sorted([d for d in CATEGORIES_DIR.iterdir() if d.is_dir()])
+    # glob, not iterdir: a new data root may have no categories/ yet
+    cats = sorted([d for d in CATEGORIES_DIR.glob("*") if d.is_dir()])
 
     count_cats = 0
     count_clusters = 0
@@ -185,6 +185,7 @@ def generate_report():
             f"| {result['slug']} | {result['total_keywords']} | {len(result['changes'])} | {details_str} |"
         )
 
+    REPORT_FILE.parent.mkdir(parents=True, exist_ok=True)
     REPORT_FILE.write_text("\n".join(report_lines), encoding="utf-8")
     print(f"✅ Report generated at {REPORT_FILE}")
     print(f"Found {count_clusters} clusters in {count_cats} categories.")
@@ -206,38 +207,24 @@ def apply_cleanup(category_path: Path):
         return 0
 
     data = result["original_data"]
-    result["slug"]
 
-    # Map keywords to remove
-    keywords_to_remove = set()
+    # Entries to remove by position: the winner may have the same spelling as a loser
+    positions_to_remove = set()
     for c in result["changes"]:
+        winner = c["winner"]
         for loser in c["losers"]:
-            keywords_to_remove.add(loser["keyword"])
+            positions_to_remove.add((loser["original_section"], loser["original_index"]))
+            print(
+                f"   {result['slug']}: removed '{loser['keyword']}' ({loser['original_section']}), "
+                f"kept '{winner['keyword']}' ({winner['original_section']})"
+            )
 
-    if not keywords_to_remove:
-        return 0
-
-    # Filter keywords in data
-    removed_count = 0
-    new_keywords_section = {}
-
-    sections = ["primary", "secondary", "supporting", "commercial"]
-    current_keywords = data.get("keywords", {})
-
-    for section in sections:
-        if section not in current_keywords:
-            continue
-
-        kept = []
-        for k in current_keywords[section]:
-            if k["keyword"] in keywords_to_remove:
-                removed_count += 1
-            else:
-                kept.append(k)
-        new_keywords_section[section] = kept
-
-    # Update data
-    data["keywords"] = new_keywords_section
+    for section in {section for section, _ in positions_to_remove}:
+        data["keywords"][section] = [
+            k
+            for index, k in enumerate(data["keywords"][section])
+            if (section, index) not in positions_to_remove
+        ]
 
     refresh_stats_totals(data)
 
@@ -245,7 +232,7 @@ def apply_cleanup(category_path: Path):
     with open(result["clean_json_path"], "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
 
-    return removed_count
+    return len(positions_to_remove)
 
 
 def run_cleanup():
@@ -283,8 +270,8 @@ def main():
     # Command: cleanup
     subparsers.add_parser("cleanup", help="Apply cleanup to remove duplicates")
 
-    # Command: analyze (same as report for now, but prints to stdout/short)
-    subparsers.add_parser("analyze", help="Analyze without generating full file report")
+    # Command: analyze
+    subparsers.add_parser("analyze", help="Same as report")
 
     args = parser.parse_args()
 

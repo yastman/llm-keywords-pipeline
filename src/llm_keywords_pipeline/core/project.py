@@ -46,7 +46,6 @@ class ProjectConfig:
     synonym_strip_terms: tuple[str, ...] = ()
     synonym_stems: dict[str, str] = field(default_factory=dict)
     synonym_map: dict[str, str] = field(default_factory=dict)
-    synonym_commercial_markers: tuple[str, ...] = ()
     meta_type_skip_brands: tuple[str, ...] = ()
     blacklist_brands: tuple[str, ...] = ()
     blacklist_cities: bool = True
@@ -225,9 +224,6 @@ def load_project(root: Path) -> ProjectConfig:
         ),
         synonym_stems=_str_map(synonyms.get("stems", {}), "synonyms.stems", path),
         synonym_map=_str_map(synonyms.get("map", {}), "synonyms.map", path),
-        synonym_commercial_markers=_str_list(
-            synonyms.get("commercial_markers", []), "synonyms.commercial_markers", path
-        ),
         meta_type_skip_brands=tuple(
             b.lower()
             for b in _str_list(meta.get("type_skip_brands", []), "meta.type_skip_brands", path)

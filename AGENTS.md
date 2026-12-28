@@ -119,8 +119,8 @@ FAIL) and audit-water (0 PASS or WARNING, 1 BLOCKER). `validate.meta --all` scan
 root (`uv run --project <repo> ...`).
 
 Niche rules come only from `project.toml` in the data root: category slugs (else
-slugify), synonyms, extra commercial words (one key for the brief's intent split, another
-for `core.synonyms`), the audit brand blacklist, brands all_meta skips as product types,
+slugify), synonyms, extra commercial words for the brief's intent split, the audit brand
+blacklist, brands all_meta skips as product types,
 city check on/off, allowed strict phrases, density substrings, L2-forbidden patterns,
 content standards (Safety block, расход, warnings: off unless switched on) and the
 brief's editorial tone. Each module reads its own key. No file means none of them
@@ -177,7 +177,6 @@ commercial = { uk = ["оптом"], ru = ["оптом"] }  # core.seo / analyze.
 strip_terms = ["солодощі"]     # core.synonyms: dropped from a keyword before comparing
 stems = { "шоколадн" = "шоколад" }  # core.synonyms: word prefix -> stem
 map = { "цукерки" = "конфеты" }    # analyze.duplicates: substring -> replacement
-commercial_markers = ["киев"]  # core.synonyms (RU): added to its generic commercial markers
 
 [blacklist]
 brands = ["haribo"]           # audit.ner_brands: competitor brands reported in the text
