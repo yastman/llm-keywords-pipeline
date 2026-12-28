@@ -290,12 +290,7 @@ def check_keyword_coverage(text: str, keywords: list[str], lang: str = "ru") -> 
 
     Uses CoverageChecker with morphology-aware matching.
 
-    Adaptive targets:
-    - ≤5 keywords: 70% coverage
-    - 6-15 keywords: 60% coverage
-    - >15 keywords: 50% coverage
-
-    WARNING (not blocker) if below target.
+    WARNING (not blocker) if below the target of core.config.get_adaptive_coverage_target.
     """
     if not keywords:
         return {

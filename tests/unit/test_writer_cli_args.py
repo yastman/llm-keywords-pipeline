@@ -311,6 +311,38 @@ def test_batch_unknown_slug_logs_the_analysis_error(batch_root):
     assert "RuntimeWarning" not in error
 
 
+@pytest.mark.parametrize("mode", ["--all", "--analyze-all", "--pending"])
+@pytest.mark.parametrize(
+    "structure",
+    ["", "L1: Каталог,,\nL2: Мойка,,\nактивная пена,,100\n", "L3: Хорошая,,\nактивная пена,,\n"],
+    ids=["empty", "no-l3", "no-volume"],
+)
+def test_batch_without_categories_fails_and_names_the_csv(batch_root, mode, structure):
+    csv_path = batch_root / "structure.csv"
+    csv_path.write_text(structure, encoding="utf-8")
+    before = _files(batch_root)
+
+    result = _run(batch_root, BATCH, mode)
+
+    assert result.returncode == 1
+    assert str(csv_path) in result.stderr
+    assert "BATCH PROCESSING COMPLETE" not in result.stdout
+    assert _files(batch_root) == before
+
+
+def test_batch_pending_with_everything_completed_exits_zero(batch_root):
+    (batch_root / "structure.csv").write_text(
+        "L3: Хорошая,,\nактивная пена,,100\n", encoding="utf-8"
+    )
+    assert _run(batch_root, BATCH, "--all").returncode == 0
+
+    result = _run(batch_root, BATCH, "--pending")
+
+    assert result.returncode == 0, result.stderr
+    assert f"Skipping {GOOD} " in result.stdout
+    assert _totals(batch_root) == [0, 0, 0, 0]
+
+
 def test_batch_list_names_the_keyword_source(batch_root):
     data = batch_root / "categories" / GOOD / "data"
     (data / f"{GOOD}_clean.json").rename(data / f"{GOOD}.json")
