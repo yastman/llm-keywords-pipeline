@@ -60,7 +60,7 @@ class TestExtractIssuesFromValidation:
         validation = {
             "data": {
                 "checks": {
-                    "quality": {"water": {"value": 75.0}, "nausea_classic": {"value": 2.0}},
+                    "quality": {"water": {"value": 80.0}, "nausea_classic": {"value": 2.0}},
                     "coverage": {"overall": "WARNING", "core": {"passed": False}},
                 }
             }
