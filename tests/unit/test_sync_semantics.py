@@ -214,17 +214,17 @@ class TestSyncStatsTotals:
 class TestLoadMasterCsv:
     """Test loading master CSV."""
 
-    def test_empty_volume_reads_as_zero(self, tmp_path):
-        """An empty volume cell should be read as 0, no crash."""
+    def test_empty_volume_is_not_zero(self, tmp_path):
+        """An empty volume cell is unknown (None), a 0 is a volume."""
         csv_path = tmp_path / "master.csv"
         csv_path.write_text(
-            "keyword,volume,category,type,use_in\na,,cat1,keyword,\nb,7,cat1,keyword,\n",
+            "keyword,volume,category,type,use_in\na,,cat1,keyword,\nb,0,cat1,keyword,\n",
             encoding="utf-8",
         )
 
         rows = load_master_csv(csv_path)
 
-        assert [r["volume"] for r in rows] == [0, 7]
+        assert [r["volume"] for r in rows] == [None, 0]
 
 
 class TestCommand:
@@ -472,6 +472,23 @@ class TestCommand:
         out, files = run({"cat": data}, ["b,7,cat,keyword,"], "--apply")
         assert "~ keyword 'b' [primary]: volume None → 7" in out
         assert files["cat"]["keywords"]["primary"] == [{"keyword": "b", "volume": 7}]
+
+    @pytest.mark.parametrize(
+        ("cells", "expected"), [(["", ""], None), (["", "0"], 0), (["0", ""], 0), (["", "4"], 4)]
+    )
+    def test_repeated_rows_with_an_empty_volume(self, run, cells, expected):
+        data = {"keywords": {"primary": [{"keyword": "b", "volume": None}]}}
+        _, files = run({"cat": data}, [f"b,{cell},cat,keyword," for cell in cells], "--apply")
+        assert files["cat"]["keywords"]["primary"] == [{"keyword": "b", "volume": expected}]
+
+    def test_empty_csv_volume_is_zero_for_a_new_key_and_a_stored_number(self, run):
+        data = {"keywords": {"supporting": [{"keyword": "a", "volume": 5}]}}
+        rows = ["a,,cat,keyword,", "new,,cat,keyword,"]
+        _, files = run({"cat": data}, rows, "--apply")
+        assert files["cat"]["keywords"]["supporting"] == [
+            {"keyword": "a", "volume": 0},
+            {"keyword": "new", "volume": 0},
+        ]
 
     def test_null_volume_of_a_kept_spelling_sorts_last_in_flat_list(self, run):
         entries = [

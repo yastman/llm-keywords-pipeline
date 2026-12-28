@@ -109,8 +109,8 @@ def run(tmp_path, monkeypatch):
 
 class TestCommand:
     @pytest.mark.parametrize("empty", [{"volume": None}, {}], ids=["null", "missing"])
-    def test_empty_volume_counts_as_zero_and_stays(self, run, empty):
-        """Neither an unlisted key nor a 0 in the CSV replaces a null or missing volume."""
+    def test_only_a_listed_key_replaces_an_empty_volume(self, run, empty):
+        """A listed 0 is stored; an unlisted key stays as it is and counts as 0 in stats."""
         entries = [{"keyword": k, **empty} for k in ("zero", "unlisted", "real")]
         data = {
             "keywords": {"primary": [{"keyword": "a", "volume": 1}, *entries]},
@@ -121,7 +121,7 @@ class TestCommand:
             "keywords": {
                 "primary": [
                     {"keyword": "a", "volume": 10},
-                    entries[0],
+                    {"keyword": "zero", "volume": 0},
                     entries[1],
                     {"keyword": "real", "volume": 5},
                 ]

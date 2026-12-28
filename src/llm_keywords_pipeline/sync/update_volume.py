@@ -48,7 +48,6 @@ def update_category(clean_file: Path, volumes: dict[str, int]) -> tuple[dict, li
 
     volumes: {keyword_key: volume}, как возвращает load_csv_volumes.
     Возвращает (новые данные файла, строка вывода на каждый изменённый ключ, всего ключей).
-    null или volume без поля = 0: ноль из CSV его не заменяет.
     """
     data = read_json(clean_file)
     changes = []
@@ -65,7 +64,7 @@ def update_category(clean_file: Path, volumes: dict[str, int]) -> tuple[dict, li
             total += 1
             old_vol = kw.get("volume")
             new_vol = volumes.get(keyword_key(kw["keyword"]))
-            if new_vol is not None and new_vol != (old_vol or 0):
+            if new_vol is not None and new_vol != old_vol:
                 kw["volume"] = new_vol
                 changes.append(f"{kind} {kw['keyword']!r}{where}: volume {old_vol} → {new_vol}")
 

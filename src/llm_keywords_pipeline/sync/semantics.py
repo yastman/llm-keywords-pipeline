@@ -51,12 +51,12 @@ def row_errors(rows: list[dict]) -> list[str]:
 
 
 def load_master_csv(csv_path: Path) -> list[dict]:
-    """Загружает master CSV."""
+    """Загружает master CSV. Пустая ячейка volume читается как None."""
     rows = []
     with open(csv_path, encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
         for row in reader:
-            row["volume"] = int(row["volume"] or 0)
+            row["volume"] = int(row["volume"]) if row["volume"] else None
             rows.append(row)
     return rows
 
@@ -93,7 +93,7 @@ def build_keywords_list(rows: list[dict]) -> list[dict]:
                 kw["use_in"] = row["use_in"]
             keywords.append(kw)
 
-    return sorted(keywords, key=lambda x: x["volume"], reverse=True)
+    return sorted(keywords, key=lambda x: x["volume"] or 0, reverse=True)
 
 
 def build_synonyms_list(rows: list[dict]) -> list[dict]:
@@ -106,7 +106,7 @@ def build_synonyms_list(rows: list[dict]) -> list[dict]:
                 syn["use_in"] = row["use_in"]
             synonyms.append(syn)
 
-    return sorted(synonyms, key=lambda x: x["volume"], reverse=True)
+    return sorted(synonyms, key=lambda x: x["volume"] or 0, reverse=True)
 
 
 def merge_entries(
@@ -116,10 +116,10 @@ def merge_entries(
 
     A CSV entry matches a file entry by exact spelling first, then by keyword_key. A
     matched entry keeps its place and its other fields (intent, ...); keyword, volume and
-    a non-empty use_in come from the CSV; a null or missing volume stays when the CSV has 0
-    (an empty cell). A CSV entry the file lacks is appended to
-    new_group; one whose keyword_key is already used is a repeat: it only raises the
-    volume to the highest.
+    a non-empty use_in come from the CSV; an empty volume cell (None) keeps a null or
+    missing volume and is 0 otherwise. A CSV entry the file lacks is appended to new_group;
+    one whose keyword_key is already used is a repeat: it only raises the volume to the
+    highest.
 
     A file entry the CSV lacks is dropped, but a second spelling of a used key stays as is:
     merge_master writes one row for all spellings of a key.
@@ -149,8 +149,9 @@ def merge_entries(
     for row in rest:
         key = keyword_key(row["keyword"])
         if key in used:
-            used[key]["volume"] = max(used[key]["volume"], row["volume"])
-            changes.append(("=", f"{row['keyword']!r} ({row['volume']}): repeated CSV row"))
+            if row["volume"] is not None:
+                used[key]["volume"] = max(used[key]["volume"] or 0, row["volume"])
+            changes.append(("=", f"{row['keyword']!r} ({row['volume'] or 0}): repeated CSV row"))
             continue
         used[key] = row
         if key in by_key:
@@ -166,8 +167,10 @@ def merge_entries(
             name = f"{old['keyword']!r}{where}"
             if (group, i) in matched:
                 row = matched[(group, i)]
-                if not (row["volume"] or old.get("volume")):
+                if row["volume"] is None:
                     row = {field: row[field] for field in row if field != "volume"}
+                    if old.get("volume") is not None:
+                        row["volume"] = 0
                 new = {**old, **row}
                 diff = [
                     f"{field} {old.get(field)!r} → {new.get(field)!r}"
@@ -184,6 +187,8 @@ def merge_entries(
                 changes.append(("-", f"{name} ({old.get('volume')})"))
 
     if added:
+        for row in added:
+            row["volume"] = row["volume"] or 0
         result.setdefault(new_group, []).extend(added)
         where = f" [{new_group}]" if new_group else ""
         changes += [("+", f"{row['keyword']!r}{where} ({row['volume']})") for row in added]

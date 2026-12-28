@@ -18,7 +18,7 @@ from llm_keywords_pipeline.core.clean_json import (
     write_json_atomic,
 )
 from llm_keywords_pipeline.generate.all_meta import get_primary_keyword
-from llm_keywords_pipeline.sync import merge_master, update_volume
+from llm_keywords_pipeline.sync import merge_master, semantics, update_volume
 from llm_keywords_pipeline.sync.semantics import group_by_category, load_master_csv, sync_category
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "sample_clean.json"
@@ -96,6 +96,75 @@ class TestMasterRoundTrip:
     def test_flat_in_same_flat_out(self, tmp_path):
         data = {**FLAT_DATA, "synonyms": [{"keyword": "син", "volume": 5, "use_in": "content"}]}
         assert self._round_trip(tmp_path, copy.deepcopy(data)) == data
+
+
+class TestNullVolumeRebuild:
+    """A null volume through a volume import and the next master rebuild."""
+
+    @pytest.fixture
+    def root(self, tmp_path, monkeypatch):
+        null = {"volume": None}
+        data = {
+            "id": "cat",
+            "keywords": {
+                "primary": [{"keyword": "главный", "volume": 9}, {"keyword": "ключ", **null}]
+            },
+            "synonyms": [{"keyword": "син", **null}],
+        }
+        write_clean(tmp_path, data)
+        monkeypatch.setattr(update_volume, "CATEGORIES_DIR", tmp_path / "categories")
+        monkeypatch.setattr(update_volume, "CSV_FILE", tmp_path / "key_all.csv")
+        return tmp_path
+
+    def _run(self, monkeypatch, command, *args):
+        monkeypatch.setattr(sys, "argv", ["cmd", *map(str, args)])
+        command.main()
+
+    def _merge(self, monkeypatch, root, *args):
+        paths = ("--output", root / "master.csv", "--categories", root / "categories")
+        self._run(monkeypatch, merge_master, *paths, *args)
+
+    def _sync(self, monkeypatch, root):
+        paths = ("--csv", root / "master.csv", "--categories-dir", root / "categories")
+        self._run(monkeypatch, semantics, *paths, "--apply")
+
+    def _assert_volumes(self, root, stored, cell):
+        data = read(root / "categories" / "cat" / "data" / "cat_clean.json")
+        assert data["keywords"]["primary"][1] == {"keyword": "ключ", "volume": stored}
+        assert data["synonyms"] == [{"keyword": "син", "volume": stored}]
+        lines = (root / "master.csv").read_text(encoding="utf-8").splitlines()
+        assert f"ключ,{cell},cat,keyword," in lines
+        assert f"син,{cell},cat,synonym," in lines
+
+    def test_excel_zero_is_stored(self, root, monkeypatch, capsys):
+        import pandas as pd
+
+        excel = root / "volumes.xlsx"
+        rows = [("ключ", 0), ("син", 0)]
+        pd.DataFrame(rows, columns=["Ключевое слово", "Частота"]).to_excel(excel, index=False)
+        self._merge(monkeypatch, root, "--excel", excel)
+        self._sync(monkeypatch, root)
+        out = capsys.readouterr().out
+        self._merge(monkeypatch, root)
+        assert "~ keyword 'ключ' [primary]: volume None → 0" in out
+        assert "~ synonym 'син': volume None → 0" in out
+        self._assert_volumes(root, 0, "0")
+
+    def test_key_all_zero_is_stored(self, root, monkeypatch, capsys):
+        text = "Ключевое слово,Показов в месяц\nключ,0\nсин,0\n"
+        (root / "key_all.csv").write_text(text, encoding="utf-8")
+        update_volume.main()
+        out = capsys.readouterr().out
+        self._merge(monkeypatch, root)
+        assert "~ keyword 'ключ' [primary]: volume None → 0" in out
+        assert "~ synonym 'син': volume None → 0" in out
+        self._assert_volumes(root, 0, "0")
+
+    def test_empty_cell_keeps_null(self, root, monkeypatch):
+        self._merge(monkeypatch, root)
+        self._sync(monkeypatch, root)
+        self._merge(monkeypatch, root)
+        self._assert_volumes(root, None, "")
 
 
 class TestSemanticsSync:
