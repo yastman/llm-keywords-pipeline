@@ -251,7 +251,6 @@ class TestKeywordMatcher:
 
 from llm_keywords_pipeline.core.keywords import (
     CoverageChecker,
-    get_adaptive_coverage_target,
     keyword_matches_text,
 )
 
@@ -259,20 +258,12 @@ from llm_keywords_pipeline.core.keywords import (
 class TestCoverageChecker:
     """Test CoverageChecker class."""
 
-    def test_adaptive_target_small(self):
-        """Small keyword count has 70% target."""
-        assert CoverageChecker.get_adaptive_target(3) == 70.0
-        assert CoverageChecker.get_adaptive_target(5) == 70.0
-
-    def test_adaptive_target_medium(self):
-        """Medium keyword count has 60% target."""
-        assert CoverageChecker.get_adaptive_target(6) == 60.0
-        assert CoverageChecker.get_adaptive_target(15) == 60.0
-
-    def test_adaptive_target_large(self):
-        """Large keyword count has 50% target."""
-        assert CoverageChecker.get_adaptive_target(16) == 50.0
-        assert CoverageChecker.get_adaptive_target(100) == 50.0
+    @pytest.mark.parametrize(
+        ("count", "target"), [(0, 0), (5, 70), (6, 60), (15, 60), (16, 50), (100, 50)]
+    )
+    def test_check_target_by_keyword_count(self, count, target):
+        """The target falls as the keyword count grows; no keywords, no target."""
+        assert CoverageChecker("ru").check(["щётка"] * count, "щётка")["target"] == target
 
     def test_check_empty_keywords(self):
         """Empty keyword list returns 100% coverage."""
@@ -334,11 +325,6 @@ class TestCoverageChecker:
 
 class TestBackwardCompatibleFunctions:
     """Test backward-compatible wrapper functions."""
-
-    def test_get_adaptive_coverage_target(self):
-        """Wrapper function works."""
-        assert get_adaptive_coverage_target(5) == 70.0
-        assert get_adaptive_coverage_target(10) == 60.0
 
     def test_keyword_matches_text_found(self):
         """keyword_matches_text returns True when found."""

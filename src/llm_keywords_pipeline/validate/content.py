@@ -235,12 +235,7 @@ def check_keyword_coverage(
 
     Uses CoverageChecker; use_semantic=False accepts only the exact form.
 
-    Adaptive targets:
-    - ≤5 keywords: 70% coverage
-    - 6-15 keywords: 60% coverage
-    - >15 keywords: 50% coverage
-
-    WARNING (not blocker) if below target.
+    WARNING (not blocker) if below the target of core.config.get_adaptive_coverage_target.
     """
     if not keywords:
         return {

@@ -17,6 +17,7 @@ def test_critical_constants():
 @pytest.mark.parametrize(
     "keywords_count, expected",
     [
+        (0, 0),
         (1, config.QUALITY_THRESHOLDS["coverage_shallow"]),  # <= 5
         (5, config.QUALITY_THRESHOLDS["coverage_shallow"]),
         (6, config.QUALITY_THRESHOLDS["coverage_medium"]),  # 6-15
