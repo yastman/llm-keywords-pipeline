@@ -178,7 +178,7 @@ _COMMON_WORD_CITIES = {"рівне", "ровно", "суми", "сумы"}
 
 # Пробел внутри фразы: мягкий перенос строки — тоже пробел, пустая строка — граница
 _GAP = r"(?:[^\S\n]+|[^\S\n]*\n[^\S\n]*)"
-_APOSTROPHES = str.maketrans(dict.fromkeys("’ʼ`′", "'"))
+_APOSTROPHES = str.maketrans(dict.fromkeys("’‘ʼʹ`′", "'"))
 
 
 def _visible_text(text: str) -> str:
@@ -307,12 +307,14 @@ def check_blacklist(text: str, lang: str = "ru") -> dict:
         ):
             after_preposition[k] = True
 
-    # Названия через дефис — по разбору пары слов: "Івано-Франківську", "Київ-Івано-Франківськ"
+    # Склонённые названия через дефис — по разбору пары слов ("Івано-Франківську");
+    # точные находит цикл ниже, ему не нужен pymorphy3
     for left, right in zip(words, words[1:], strict=False):
         if text_lower[left.end() : right.start()] != "-":
             continue
-        parsed = _city_parse(text_lower[left.start() : right.end()])
-        if parsed:
+        pair = text_lower[left.start() : right.end()]
+        parsed = _city_parse(pair)
+        if parsed and pair not in CITY_BLACKLIST:
             start = max(0, left.start() - 30)
             end = min(len(text), right.end() + 30)
             context = text[start:end].replace("\n", " ")
@@ -320,9 +322,9 @@ def check_blacklist(text: str, lang: str = "ru") -> dict:
                 {"entity": parsed[0], "type": "CITY", "context": f"...{context}..."}
             )
 
-    # Названия без городского разбора (Kyiv, Кропивницкий) — только целым словом
+    # Названия без городского разбора (Kyiv, Кропивницкий) и точные через дефис — целым словом
     for city in CITY_BLACKLIST if project.blacklist_cities else ():
-        if city in text_lower and "-" not in city:
+        if city in text_lower:
             for match in re.finditer(rf"(?<!\w){re.escape(city)}(?!\w)", text_lower):
                 if any(m.start() <= match.start() < m.end() for m, _ in city_words):
                     continue

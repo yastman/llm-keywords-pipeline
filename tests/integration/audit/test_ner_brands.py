@@ -260,6 +260,22 @@ class TestCityBlacklist:
         found = [c["entity"] for c in check_blacklist(text)["cities"]]
         assert sorted(found) == sorted(cities)
 
+    @pytest.mark.parametrize("with_morph", [True, False])
+    @pytest.mark.parametrize(
+        ("text", "city"),
+        [
+            ("Самовивіз: Івано-Франківськ", "івано-франківськ"),
+            ("Самовывоз: Ивано-Франковск", "ивано-франковск"),
+            ("Доставка в Санкт-Петербург", "санкт-петербург"),
+        ],
+    )
+    def test_exact_hyphenated_city_found_once_without_pymorphy3(
+        self, monkeypatch, text, city, with_morph
+    ):
+        if not with_morph:
+            monkeypatch.setattr(ner_brands, "_city_parse", lambda word: None)
+        assert [c["entity"] for c in check_blacklist(text)["cities"]] == [city]
+
     def test_no_cities_in_clean_text(self):
         """Clean text should have no cities."""
         text = "Доставка по всей Украине"
@@ -325,6 +341,8 @@ class TestStrictPhrases:
             ("Подарунки є невідʼємною частиною свята", "uk"),
             ("Подарунки є невід`ємною частиною свята", "uk"),
             ("Подарунки є невід′ємною частиною свята", "uk"),
+            ("Подарунки є невід‘ємною частиною свята", "uk"),
+            ("Подарунки є невідʹємною частиною свята", "uk"),
             ("Подарунки є **невід`ємною**\nчастиною свята", "uk"),
         ],
     )
