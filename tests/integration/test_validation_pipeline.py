@@ -6,11 +6,11 @@ import json
 import pytest
 
 from llm_keywords_pipeline.analyze import category
+from llm_keywords_pipeline.core import config
 from llm_keywords_pipeline.core.clean_json import keyword_entries
 from llm_keywords_pipeline.core.text import extract_h1
-from llm_keywords_pipeline.validate import content, meta
+from llm_keywords_pipeline.validate import content, density, meta
 from llm_keywords_pipeline.validate.content import validate_content
-from llm_keywords_pipeline.validate.density import analyze_text
 from llm_keywords_pipeline.validate.meta import validate_meta_file
 from tests.fixtures.real_data import SLUG, fixture_file, place_category
 
@@ -18,6 +18,23 @@ MAIN_KEYWORD = {"ru": "активная пена", "uk": "активна пін�
 MISSING = {
     "ru": {"core": "пена для мойки двигателя", "commercial": "активная пена цена"},
     "uk": {"core": "піна для миття двигуна", "commercial": "активна піна ціна"},
+}
+# Of 257 words: count, density and status of each keyword that goes into the text
+DENSITY = {
+    "ru": [
+        ("активная пена", 4, 1.56, "OK"),
+        ("пена для бесконтактной мойки", 1, 0.39, "LOW"),
+        ("концентрат для мойки", 1, 0.39, "LOW"),
+        ("пеногенератор", 3, 1.17, "OK"),
+        ("пена для мойки двигателя", 0, 0.0, "LOW"),
+    ],
+    "uk": [
+        ("активна піна", 4, 1.56, "OK"),
+        ("піна для безконтактної мийки", 1, 0.39, "LOW"),
+        ("концентрат для мийки", 1, 0.39, "LOW"),
+        ("піногенератор", 3, 1.17, "OK"),
+        ("піна для миття двигуна", 0, 0.0, "LOW"),
+    ],
 }
 # Without this keyword core coverage is 3 of 5, below the target
 KEYWORD_GONE = {"ru": ("еногенератор", "рибор"), "uk": ("іногенератор", "рилад")}
@@ -49,11 +66,12 @@ def run(data_root, monkeypatch, capsys):
     """Run a validator's main() with --json; return its exit code and result."""
     monkeypatch.setattr(category, "PROJECT_ROOT", data_root)
     monkeypatch.setattr(category, "SEMANTICS_CSV", None)
+    monkeypatch.setattr(config, "CATEGORIES_DIR", data_root / "categories")
 
     def _run(module, *argv):
         monkeypatch.setattr("sys.argv", ["prog", *map(str, argv), "--json"])
         with pytest.raises(SystemExit) as exc:
-            module.main()
+            raise SystemExit(module.main())  # density returns its code, the others exit
         return exc.value.code, json.loads(capsys.readouterr().out)
 
     return _run
@@ -70,8 +88,13 @@ class TestFullValidationPipeline:
     def _meta(run, files, lang):
         return run(meta, files["meta"], "--keywords", files["clean"], "--lang", lang)
 
-    def _check_good_category(self, run, root, lang):
-        files = place_category(root, lang, SLUG)
+    @staticmethod
+    def _density(run, files, lang):
+        return run(
+            density, files["content"], "--slug", SLUG, "--with-keywords", SLUG, "--lang", lang
+        )
+
+    def _check_meta_and_content_pass(self, run, files, lang):
 
         code, result = self._meta(run, files, lang)
         assert (code, result["overall"], result["errors"]) == (0, "PASS", [])
@@ -99,16 +122,36 @@ class TestFullValidationPipeline:
         assert commercial["coverage_percent"] == 50.0
         assert commercial["missing_keywords"] == [MISSING[lang]["commercial"]]
 
-        density = analyze_text(_read(files["content"]), lang=lang)
-        assert (density["total_words"], density["spam_detected"]) == (257, False)
+    def _check_density(self, run, files, lang, code, over_the_limit):
+        """over_the_limit: (stem, count, density) of each group with WARNING."""
+        exit_code, result = self._density(run, files, lang)
+
+        analysis = result["analysis"]
+        assert exit_code == code
+        assert analysis["total_words"] == 257
+        assert analysis["spam_detected"] is False
+        assert analysis["warning_detected"] is bool(over_the_limit)
+        assert [
+            (s["stem"], s["count"], s["density"])
+            for s in analysis["stem_frequencies"]
+            if s["status"] == "WARNING"
+        ] == over_the_limit
+        assert [
+            (k["keyword"], k["exact_count"], k["exact_density"], k["status"])
+            for k in result["keywords_check"] or []
+        ] == DENSITY[lang]
 
     def test_full_ru_validation_pipeline(self, run, data_root):
-        """RU category: every step passes with the expected coverage."""
-        self._check_good_category(run, data_root, "ru")
+        """RU category: meta and content PASS; density is WARNING, exit 1, for the stem «вод»."""
+        files = place_category(data_root, "ru", SLUG)
+        self._check_meta_and_content_pass(run, files, "ru")
+        self._check_density(run, files, "ru", 1, [("вод*", 7, 2.72)])
 
     def test_full_uk_validation_pipeline(self, run, data_root):
-        """UK category: every step passes with the expected coverage."""
-        self._check_good_category(run, data_root, "uk")
+        """UK category: meta and content PASS; density is OK, exit 0."""
+        files = place_category(data_root, "uk", SLUG)
+        self._check_meta_and_content_pass(run, files, "uk")
+        self._check_density(run, files, "uk", 0, [])
 
     @pytest.mark.parametrize("lang", ["ru", "uk"])
     def test_coverage_below_the_target_warns(self, run, data_root, lang):

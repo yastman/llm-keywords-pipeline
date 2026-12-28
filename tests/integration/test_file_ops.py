@@ -49,7 +49,7 @@ def test_category_builder_creates_structure(tmp_path, monkeypatch, lang, base):
     monkeypatch.setattr(all_meta, "PROJECT_ROOT", tmp_path)
     with open(meta_path, encoding="utf-8") as f:
         built = json.load(f)
-    all_meta.process_categories(lang=lang, force=True)
+    assert all_meta.process_categories(lang=lang, force=True) == (1, 0, 0)  # rewritten
     with open(meta_path, encoding="utf-8") as f:
         written = json.load(f)
     assert set(built) == set(written) - {"status", "updated_at"}

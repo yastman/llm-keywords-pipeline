@@ -98,24 +98,26 @@ class TestValidateDensitySmoke:
     """Smoke tests for validate.density."""
 
     def test_analyze_text_ru_real_file(self):
-        """RU text: word counts and the stem group near the limit."""
+        """RU text: the stem «вод» is above 2.5% of the words, a WARNING."""
         text = fixture_file("ru", SLUG, "content").read_text(encoding="utf-8")
         result = analyze_text(text, top_n=20, lang="ru")
 
         assert (result["total_words"], result["content_words"]) == (257, 189)
         top = result["word_frequencies"][0]
         assert (top["word"], top["count"], top["status"]) == ("мойки", 5, "OK")
-        assert result["spam_detected"] is False
+        stem = result["stem_frequencies"][0]
+        assert (stem["stem"], stem["count"], stem["status"]) == ("вод*", 7, "WARNING")
+        assert (result["spam_detected"], result["warning_detected"]) == (False, True)
 
     def test_analyze_text_uk_real_file(self):
-        """UK text: UK stopwords are removed, word forms share a lemma."""
+        """UK text: UK stopwords are removed, word forms share a lemma, no warning."""
         text = fixture_file("uk", SLUG, "content").read_text(encoding="utf-8")
         result = analyze_text(text, top_n=20, lang="uk")
 
         assert (result["total_words"], result["content_words"]) == (257, 188)
         stem = result["stem_frequencies"][0]
         assert (stem["stem"], stem["count"], stem["forms"]) == ("мийка*", 6, "мийка, мийки")
-        assert result["spam_detected"] is False
+        assert (result["spam_detected"], result["warning_detected"]) == (False, False)
 
     def test_check_keyword_density_specific_keyword(self):
         """Inflected forms count: 4 of 257 words."""
