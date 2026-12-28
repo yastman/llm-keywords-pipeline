@@ -165,7 +165,7 @@ lemmatizes with pymorphy3.
 | Research prompt workflow | Turns clustered keywords/entities/product insights into a research prompt contract; public docs preserve `RESEARCH_PROMPT.md` → `RESEARCH_DATA.md` as the brief workflow. |
 | Content validation | Checks H1, intro, headings, keyword coverage, and language-specific rules. |
 | Density and spam | Counts keywords by lemma n-grams (exact) and single lemmas (partial), plus stem groups and category substrings, against warning/spam thresholds. |
-| Water and nausea | Calculates water (stop-word share, calibrated), classic nausea (√ of the top lemma frequency), academic nausea (top lemma share among repeated significant lemmas), and lemma repetition. |
+| Water and nausea | Calculates water (stop-word share, calibrated), classic nausea (√ of the frequency of the most frequent lemma, function words excluded), academic nausea (top lemma share among repeated significant lemmas), and lemma repetition. |
 | Generation | Produces meta artifacts and SQL exports. |
 | Sync | Pushes the master CSV into clean JSON, updates volumes, and merges master keyword data (one row per category, type and phrase; the higher volume wins). |
 

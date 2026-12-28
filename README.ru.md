@@ -167,7 +167,7 @@ density и coverage ключей (validate.content) оставляют слов�
 | Research prompt workflow | Превращает clustered keywords/entities/product insights в research prompt contract; public docs сохраняют workflow `RESEARCH_PROMPT.md` → `RESEARCH_DATA.md` → brief. |
 | Content validation | Проверяет H1, intro, headings, keyword coverage и языковые правила. |
 | Density and spam | Считает ключи по n-граммам лемм (exact) и отдельным леммам (partial), плюс stem-группы и category substrings, против warning/spam thresholds. |
-| Water and nausea | Считает воду (доля стоп-слов, калиброванная), классическую тошноту (√ частоты топ-леммы), академическую тошноту (доля топ-леммы среди повторяющихся значимых лемм) и повтор лемм. |
+| Water and nausea | Считает воду (доля стоп-слов, калиброванная), классическую тошноту (корень из частоты самой частой леммы, кроме служебных слов), академическую тошноту (доля топ-леммы среди повторяющихся значимых лемм) и повтор лемм. |
 | Generation | Генерирует meta artifacts и SQL exports. |
 | Sync | Переносит master CSV в `_clean.json`, обновляет volumes, merge master keyword data (одна строка на категорию, тип и фразу; побеждает больший volume). |
 

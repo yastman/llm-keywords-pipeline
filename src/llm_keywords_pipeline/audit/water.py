@@ -5,11 +5,13 @@ Stage 8.1: Water and Nausea Calculator using NATASHA
 SEO 2025 v7.3 (Shop Mode - Buying Guides)
 
 Рассчитывает метрики качества текста:
-- Вода (%) = (стоп-слова / всего слов) × 100 | Target: 40-65%
-- Классическая тошнота = √(max_lemma_frequency) | Target: ≤3.5 (BLOCKER >4.0)
+- Вода (%) = (стоп-слова / всего слов) × 100 × 2.4 | Target: 40-65%
+  2.4 — калибровка под Адвего; с порогами сравнивается уже умноженное значение
+- Классическая тошнота = √(частота самой частой леммы, кроме служебных слов) | Target: ≤3.5
+  (BLOCKER >4.0)
 - Академическая тошнота (доля топ-леммы) = (max_freq / total_significant) × 100,
   где total_significant — сумма частот значимых лемм (не стоп-слова, freq>1) | Target: 7-9.5%
-  (BLOCKER >12%)
+  (выше — только WARNING: в коротком тексте доля высока и без переспама)
 Пороги берутся из QUALITY_THRESHOLDS (core/config.py).
 
 Usage:
@@ -104,6 +106,10 @@ ADDITIONAL_STOP_WORDS = {
     "тот",
     "сам",
     "мочь",
+    "быть",
+    "бути",
+    "могти",
+    "кожний",
     "сказать",
 }
 
@@ -188,13 +194,17 @@ def calculate_metrics_from_text(text: str, lang: str = "ru") -> dict | None:
 
     water_count = sum(1 for word in words_lower if word in stopwords)
     water_percent_raw = (water_count / total_words) * 100
-    water_percent = water_percent_raw * ADVEGO_MULTIPLIER
+    # Одно деление: raw * 2.4 даёт 39.99999999999999 вместо 40
+    water_percent = water_count * (100 * ADVEGO_MULTIPLIER) / total_words
 
     # 3. КЛАССИЧЕСКАЯ ТОШНОТА
     lemma_counts = Counter(lemmas)
-    significant_lemma_counts = {
-        lemma: count for lemma, count in lemma_counts.items() if lemma not in stopwords
-    }
+    # Форма проверяется отдельно: «є» → «бути», «його» → «йога»
+    significant_lemma_counts = Counter(
+        lemma
+        for word, lemma in zip(words_lower, lemmas, strict=True)
+        if word not in stopwords and lemma not in stopwords
+    )
 
     if significant_lemma_counts:
         most_common_lemma, max_frequency = max(significant_lemma_counts.items(), key=lambda x: x[1])
@@ -205,9 +215,7 @@ def calculate_metrics_from_text(text: str, lang: str = "ru") -> dict | None:
 
     # 4. АКАДЕМИЧЕСКАЯ ТОШНОТА (доля топ-леммы среди повторяющихся значимых лемм)
     significant_lemmas = {
-        lemma: count
-        for lemma, count in lemma_counts.items()
-        if count > 1 and lemma not in stopwords
+        lemma: count for lemma, count in significant_lemma_counts.items() if count > 1
     }
 
     if significant_lemmas:
@@ -321,7 +329,6 @@ def check_water(
     # 3. АКАДЕМИЧЕСКАЯ ТОШНОТА
     ACADEMIC_MIN = QUALITY_THRESHOLDS["nausea_academic_min"]
     ACADEMIC_MAX = QUALITY_THRESHOLDS["nausea_academic_max"]
-    ACADEMIC_BLOCKER = QUALITY_THRESHOLDS["nausea_academic_blocker"]
 
     print(f"📚 АКАДЕМИЧЕСКАЯ ТОШНОТА (доля топ-леммы): {metrics['academic_nausea']:.1f}%")
     if metrics["most_common_significant"]:
@@ -338,15 +345,10 @@ def check_water(
         print("   ✅ PASS")
     elif metrics["academic_nausea"] < ACADEMIC_MIN:
         print(f'   🟦 INFO: Текст "сухой" ({metrics["academic_nausea"]:.1f}% < {ACADEMIC_MIN}%)')
-    elif ACADEMIC_MAX < metrics["academic_nausea"] <= ACADEMIC_BLOCKER:
+    else:
         print(
             f"   ⚠️ WARNING: Начинается переспам ({metrics['academic_nausea']:.1f}% > {ACADEMIC_MAX}%)"
         )
-    else:
-        print(
-            f"   ❌ BLOCKER: Критический переспам ({metrics['academic_nausea']:.1f}% > {ACADEMIC_BLOCKER:g}%)"
-        )
-        status = 1
 
     print()
 
