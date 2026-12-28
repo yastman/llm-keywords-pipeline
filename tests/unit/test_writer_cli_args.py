@@ -152,7 +152,19 @@ def test_all_meta_without_any_clean_json_fails(tmp_path, args):
     result = _run(tmp_path, ALL_META, *args)
 
     assert result.returncode == 1
-    assert "No category with a _clean.json" in result.stderr
+    assert "No meta generated or preserved" in result.stderr
+
+
+def test_all_meta_fails_when_every_save_fails(root):
+    meta = _meta(root, "ru")
+    meta.parent.mkdir(mode=0o555)
+
+    result = _run(root, ALL_META)
+
+    assert "Error saving" in result.stdout
+    assert not meta.exists()
+    assert result.returncode == 1
+    assert "No meta generated or preserved" in result.stderr
 
 
 def test_sql_without_arguments_writes_the_file(root):

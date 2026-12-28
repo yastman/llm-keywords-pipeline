@@ -187,7 +187,7 @@ def process_categories(
         sys.exit(f"❌ Directory not found: {categories_dir}")
 
     generated, skipped, preserved = 0, 0, 0
-    has_clean_json = False
+    previewed = 0
 
     for category_dir in sorted(categories_dir.iterdir()):
         if not category_dir.is_dir():
@@ -202,7 +202,6 @@ def process_categories(
             print(f"  ⚠️ {slug}: No _clean.json, skipping")
             skipped += 1
             continue
-        has_clean_json = True
 
         existing_meta = load_json(meta_file, silent=True)
 
@@ -218,6 +217,7 @@ def process_categories(
             action = "Would regenerate" if existing_meta else "Would generate"
             print(f"  📝 {slug}: {action}")
             print(f"      Title: {meta['meta']['title']}")
+            previewed += 1
         else:
             if save_json(meta_file, meta):
                 action = "Regenerated" if existing_meta else "Generated"
@@ -226,8 +226,8 @@ def process_categories(
             else:
                 skipped += 1
 
-    if not has_clean_json:
-        sys.exit(f"❌ No category with a _clean.json in {categories_dir}")
+    if not (generated or preserved or previewed):
+        sys.exit(f"❌ No meta generated or preserved in {categories_dir}")
 
     return generated, skipped, preserved
 
