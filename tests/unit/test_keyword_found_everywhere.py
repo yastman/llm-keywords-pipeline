@@ -8,13 +8,18 @@ from llm_keywords_pipeline.validate.content import (
     check_primary_keyword,
     check_primary_keyword_semantic,
 )
-from llm_keywords_pipeline.validate.density import check_keyword_density
+from llm_keywords_pipeline.validate.density import analyze_text, check_keyword_density
 from llm_keywords_pipeline.validate.meta import (
     validate_description,
     validate_h1,
     validate_title,
 )
-from llm_keywords_pipeline.validate.seo import check_keyword_in_intro, check_keywords_in_h2
+from llm_keywords_pipeline.validate.seo import (
+    check_keyword_in_intro,
+    check_keywords_in_h2,
+    contains_keyword,
+    count_keyword_lemma_ngrams,
+)
 
 
 def _page(text: str) -> str:
@@ -268,3 +273,33 @@ def test_intro_limit_counts_the_visible_text_of_a_link():
 def test_counts_keep_keyword_order():
     text = "Конфеты с игрушкой оптом. Игрушки с конфетами оптом."
     assert check_keyword_density(text, "игрушки с конфетами оптом", "ru")["exact_count"] == 1
+
+
+TABLE_RU = "Сравнение:\n\n| {} | {} |\n| --- | --- |\n| Мармелад | Пакет |\n"
+TABLE_UK = "Порівняння:\n\n| {} | {} |\n| --- | --- |\n| Мармелад | Пакет |\n"
+
+
+@pytest.mark.parametrize("column", [1, 2])
+@pytest.mark.parametrize(
+    ("lang", "keyword", "table", "cell", "other"),
+    [
+        ("ru", "конфеты 1 кг", TABLE_RU, "Конфет 1 кг", "Коробка"),
+        ("uk", "цукерки 1 кг", TABLE_UK, "Цукерок 1 кг", "Коробка"),
+    ],
+)
+def test_keyword_in_a_table_cell(lang, keyword, table, cell, other, column):
+    text = table.format(*((cell, other) if column == 1 else (other, cell)))
+    density = check_keyword_density(text, keyword, lang)
+    assert density["found"] is True
+    assert check_keyword_coverage(text, [keyword], lang)["found"] == 1
+    assert contains_keyword(text, keyword, lang)
+    assert density["exact_count"] == count_keyword_lemma_ngrams(text, keyword, lang) == 1
+    assert density["partial_count"] == 3
+
+
+def test_table_cells_stay_out_of_the_word_total():
+    text = "Коробка конфет.\n\n" + TABLE_RU.format("Конфеты", "Вес")
+    assert (
+        check_keyword_density(text, "конфеты", "ru")["total_words"]
+        == (analyze_text(text, lang="ru")["total_words"])
+    )
