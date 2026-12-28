@@ -114,7 +114,7 @@ content rules и web research, затем подготовить или пров
 | Команда | Что проверяет | Язык |
 | --- | --- | --- |
 | `uv run llm-keywords-check-seo <file.md> "<main_keyword>"` | Primary keyword в intro и H2, частота ключа. | По пути: путь, который начинается с `uk/categories/` или содержит `/uk/` → uk, иначе ru. |
-| `uv run llm-keywords-density <file.md>` | Плотность ключей, stem-группы, category substrings, spam/warning thresholds. | `--lang ru\|uk`, по умолчанию ru. |
+| `uv run llm-keywords-density <file.md> --slug <slug> --with-keywords <slug>` | Плотность ключей (ключи из `--with-keywords`), stem-группы, category substrings, spam/warning thresholds. | `--lang ru\|uk`, по умолчанию ru. |
 | `uv run llm-keywords-audit-brands <file.md>` | Blacklist брендов, упоминания городов, NER-сущности, AI fluff. Strict-фразы дают FAIL; любое попадание бренда, города, AI fluff или strict-фразы даёт exit 1; NER-сущности только информативны (без exit 1). Списки strict и AI fluff — по языку файла (из пути). | По пути, как check-seo. |
 | `uv run llm-keywords-audit-water <file.md>` | Вода, классическая и академическая тошнота. | `--lang ru\|uk`, по умолчанию ru. |
 | `uv run python -m llm_keywords_pipeline.validate.content <file.md> "<primary_keyword>" --with-analysis <slug>` | Структура H1/H2, primary keyword в H1 и intro, core и commercial coverage (ключи из `--with-analysis`; без него coverage проходит на нуле ключей), вода/тошнота, blacklist, длина, content standards, markdown lint, FAQ. | `--lang ru\|uk`, по умолчанию ru; blacklist проверяется на том же языке. |

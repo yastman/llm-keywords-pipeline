@@ -178,5 +178,6 @@ def test_density_command_loads_the_category_keywords():
     command = re.search(r"uv run llm-keywords-density (?:.*\\\n)*.*", deliver)
     assert command
     assert "--slug {slug} --with-keywords {slug}" in command[0]
-    agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    assert "`uv run llm-keywords-density <file.md> --slug <slug> --with-keywords <slug>`" in agents
+    for name in ("AGENTS.md", "README.md", "README.ru.md", "README.uk.md"):
+        doc = (ROOT / name).read_text(encoding="utf-8")
+        assert "`uv run llm-keywords-density <file.md> --slug <slug> --with-keywords <slug>`" in doc
