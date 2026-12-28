@@ -5,15 +5,17 @@ default options. Coverage settings live in `.coveragerc`.
 
 ## Default Checks
 
-These are the commands used by the README:
-
 ```bash
 uv sync --frozen
-uv run ruff check src tests
-uv run mypy
-uv run pytest
+uv run poe check
 uv build
 ```
+
+- `poe check` runs `lock`, `lint`, `fmt`, `typecheck` and `test` in order and stops at the first failure.
+- Each step also runs alone, for example `uv run poe test`.
+- The steps and the coverage floor are defined once, in `[tool.poe.tasks]` of `pyproject.toml`.
+- Plain `uv run` rewrites a stale `uv.lock` before `poe` starts; use `uv run --frozen poe check` to make the lock step fail instead.
+- For one test file run `uv run pytest <path>`: the coverage floor applies only to `poe test`.
 
 To inspect collection:
 
@@ -48,32 +50,16 @@ documented. They should not hide failures in the default fixture-backed suite.
 
 ## Git Hooks
 
-There is no remote CI: the local git hooks in `.pre-commit-config.yaml` are the only
-gate. Install them once per clone:
+There is no remote CI: the git hooks in `hooks/` are the only gate. Enable both once per
+clone; linked worktrees share the setting:
 
 ```bash
-uv run pre-commit install --hook-type pre-commit --hook-type pre-push
+git config core.hooksPath hooks
 ```
 
-The pre-commit hook runs on staged files:
+- `hooks/pre-commit` runs the staged-file checks of `.pre-commit-config.yaml`: ruff check with fixes, ruff format and file hygiene.
+- `hooks/pre-push` runs `uv run --frozen poe check` on the working tree, not on the pushed commit: commit or remove local changes first.
+- A checkout of a commit without `hooks/` runs no hooks, and git gives no warning.
+- `uv build` is not part of any hook; run it by hand when packaging changes.
 
-```bash
-uv run ruff check --fix --exit-non-zero-on-fix --unsafe-fixes
-uv run ruff format
-# plus file hygiene: check-json/toml/yaml, merge markers, large files,
-# private keys, trailing whitespace, end-of-file newline
-```
-
-The pre-push hook runs on the whole repository:
-
-```bash
-uv lock --check
-uv run ruff check src tests
-uv run mypy
-uv run pytest -q --cov-fail-under=20
-```
-
-`uv build` is not part of any hook; run it by hand when packaging changes.
-
-If local commands change, update README, this file, `tests/README.md`, and
-`.pre-commit-config.yaml` together.
+If local commands change, update README (all three languages), this file and `tests/README.md` together.

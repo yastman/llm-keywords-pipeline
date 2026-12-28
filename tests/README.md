@@ -8,16 +8,17 @@ Default checks:
 
 ```bash
 uv sync --frozen
-uv run ruff check src tests
-uv run mypy
-uv run pytest
+uv run poe check
 uv build
 ```
 
-Git hooks (`.pre-commit-config.yaml`, the only gate; no remote CI): install with
-`uv run pre-commit install --hook-type pre-commit --hook-type pre-push`. Pre-commit runs
-ruff check, ruff format and file hygiene on staged files; pre-push runs `uv lock --check`,
-`uv run ruff check src tests`, `uv run mypy` and `uv run pytest -q --cov-fail-under=20`.
+`poe check` runs the lockfile check, ruff (lint and format), mypy and the tests with the coverage floor.
+
+Git hooks are the only gate (no remote CI). Enable both once per clone with
+`git config core.hooksPath hooks`:
+
+- `hooks/pre-commit` runs ruff check, ruff format and file hygiene on staged files.
+- `hooks/pre-push` runs `poe check`.
 
 Test layout:
 
