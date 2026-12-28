@@ -157,7 +157,7 @@ def test_analysis_without_a_main_keyword_needs_the_argument(run, data_root, lang
     code, out = run(page(lang), *args)
 
     assert code == 2
-    assert "No main keyword for konfety" in json.loads(out)["error"]
+    assert "konfety: missing primary keyword" in json.loads(out)["error"]
     assert run(page(lang), KEYWORD[lang], *args)[0] == 0
 
 

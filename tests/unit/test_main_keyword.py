@@ -190,7 +190,7 @@ def test_content_without_a_main_keyword_asks_for_one(root, monkeypatch, capsys):
         content.main()
 
     out = capsys.readouterr().out
-    assert exc.value.code == 1
+    assert exc.value.code == 2
     assert "missing primary keyword" in out
     assert "Could not load analysis" not in out
 
