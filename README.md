@@ -97,9 +97,8 @@ That research file is not just an attachment. It becomes the category brief for 
 next stage: product facts, competitor structure, user intent, content gaps, required
 blocks, FAQ ideas, and risks that should shape the final SEO text.
 
-The public package keeps this stage as prompt/checklist/reference material and as a
-pipeline artifact checked by task generation. External research runners and generated
-research outputs are intentionally outside this repository.
+The public package keeps this stage as prompt and reference material. External research
+runners and generated research outputs are intentionally outside this repository.
 
 ### 4. Produce SEO briefs and content
 
@@ -169,7 +168,7 @@ lemmatizes with pymorphy3.
 | Content validation | Checks H1, intro, headings, keyword coverage, meta sync, and language-specific rules. |
 | Density and spam | Counts keywords by lemma n-grams (exact) and single lemmas (partial), plus stem groups and category substrings, against warning/spam thresholds. |
 | Water and nausea | Calculates water (stop-word share, calibrated), classic nausea (√ of the top lemma frequency), academic nausea (top lemma share among repeated significant lemmas), and lemma repetition. |
-| Generation | Produces meta artifacts, SQL exports, semantic review files, catalog JSON, and checklists. |
+| Generation | Produces meta artifacts, SQL exports, and semantic review files. |
 | Sync | Pushes the master CSV into clean JSON, updates volumes, and merges master keyword data (one row per category, type and phrase; the higher volume wins). |
 
 ---
@@ -181,11 +180,10 @@ src/llm_keywords_pipeline/
   analyze/      category and metadata analysis for LLM briefs
   audit/        water, nausea, coverage, blacklist, H1, and quality audits
   core/         keyword matching, morphology, SEO rules, text utilities
-  generate/     meta, checklist, semantic review, catalog, and export tools
+  generate/     meta, semantic review, and SQL export tools
   validate/     content, meta, heading, density, language, and data validators
   sync/         CSV/master-data synchronization into _clean.json
   compare/      keyword distribution and dataset comparison helpers
-  automation/   prepare→produce→validate→deliver orchestrator, batch runner, LLM client (library, no CLI)
 tests/          pytest suite and public fixtures
 prompts/        prepare/produce/deliver LLM workflow templates
 docs/           architecture, testing, and public-version notes

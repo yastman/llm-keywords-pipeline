@@ -57,8 +57,7 @@ linked from the home text. A category text carries no terms line and no link to 
 pages.
 
 **Structure (category):** this list governs. The structure, length, FAQ count and trust
-signals printed by `analyze.category` and the content stage of `generate.checklists` are
-information only.
+signals printed by `analyze.category` are information only.
 
 1. **H1:** Must match `h1` from JSON exactly.
 2. **Opening paragraph:** its first sentence holds `main_keyword` and says what the

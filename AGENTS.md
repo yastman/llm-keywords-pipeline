@@ -142,8 +142,8 @@ never from a prompt or this file. No validator checks grammar or spelling: proof
 3. Set only the keys the client needs; `prompts/intake.md` says which the brief fills.
    A command that cannot run without a key stops before it writes anything, with
    `<root>/project.toml: <key> is not set; this command needs it`: `[paths] semantics_csv`
-   for `batch.generate`, `[opencart]` for `generate.sql` (ru) and `generate.plural_sql`
-   (uk and ru).
+   for `batch.generate`, `[opencart]` for `generate.sql`.
+   SQL export exists for RU only (`generate.sql`); no command exports UK texts to SQL.
 
 Every section, commented (a B2B sweets shop as the example):
 
@@ -199,7 +199,7 @@ warnings = false
 [niche]
 tone = "эксперт по оптовым поставкам сладостей"  # analyze.category: brief editorial tone
 
-[opencart]                    # generate.sql, generate.plural_sql; no default
+[opencart]                    # generate.sql (RU only); no default
 table_prefix = "oc_"          # table <prefix>category_description
 language_ids = { uk = 1, ru = 3 }  # language_id of each language in the shop database
 ```

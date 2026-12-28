@@ -15,7 +15,6 @@ ROOT_ATTRS = [
     ("llm_keywords_pipeline.analyze.meta", "ROOT"),
     ("llm_keywords_pipeline.analyze.order", "ROOT"),
     ("llm_keywords_pipeline.analyze.synonyms", "ROOT"),
-    ("llm_keywords_pipeline.generate.checklists", "BASE_DIR"),
 ]
 
 

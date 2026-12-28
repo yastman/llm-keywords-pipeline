@@ -60,7 +60,7 @@ class ProjectConfig:
         default_factory=lambda: dict.fromkeys(CONTENT_STANDARD_KEYS, False)
     )
     tone: str = ""
-    # OpenCart: None / no entry = not set (generate.sql and plural_sql stop on it).
+    # OpenCart: None / no entry = not set (generate.sql stops on it).
     opencart_table_prefix: str | None = None
     opencart_language_ids: dict[str, int] = field(default_factory=dict)
 

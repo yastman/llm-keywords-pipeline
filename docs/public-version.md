@@ -29,8 +29,7 @@ content generation. They are public because they show how the pipeline was desig
 they are not standalone commands.
 
 To run an equivalent workflow, a user would need compatible project data, an LLM
-endpoint, and their own runner: `src/llm_keywords_pipeline/automation/` holds the
-orchestrator, batch runner and LLM client as a library with no CLI.
+endpoint, and their own runner.
 
 ## Docker Demo
 

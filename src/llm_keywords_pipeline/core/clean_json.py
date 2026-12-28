@@ -3,8 +3,6 @@
 The canonical ``keywords`` is a dict of groups (primary/secondary/supporting/commercial);
 old files keep a flat list. Readers go through these helpers so both forms read the same
 and every keyword entry comes back as stored (``intent`` and other fields kept).
-core/models.Category also adapts both forms, but it rebuilds entries as Keyword models and
-drops their other fields, so it does not fit readers that write the file back.
 """
 
 from __future__ import annotations
