@@ -10,8 +10,11 @@ from datetime import date
 from pathlib import Path
 
 from llm_keywords_pipeline.core.clean_json import keyword_entries
+from llm_keywords_pipeline.core.config import PROJECT_ROOT
 from llm_keywords_pipeline.core.coverage import keyword_key
 from llm_keywords_pipeline.core.project import get_project
+
+CATEGORIES_DIR = PROJECT_ROOT / "categories"
 
 
 def normalize_keyword(keyword: str) -> str:
@@ -63,16 +66,17 @@ def analyze_category(json_path: Path) -> dict | None:
 
 
 def main():
-    categories_dir = Path("categories")
-
     results = []
     total_categories = 0
 
-    for json_path in sorted(categories_dir.glob("*/data/*_clean.json")):
+    for json_path in sorted(CATEGORIES_DIR.glob("*/data/*_clean.json")):
         total_categories += 1
         result = analyze_category(json_path)
         if result:
             results.append(result)
+
+    if not total_categories:
+        raise SystemExit(f"Не найдено ни одного */data/*_clean.json в: {CATEGORIES_DIR}")
 
     # Генерация отчета
     print("# ТЗ: Очистка дублей в keywords")
