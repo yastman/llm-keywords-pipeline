@@ -116,7 +116,7 @@ argument resolves against the current directory, not the data root.
    language (regexes, e.g.
    `required_phrases = { uk = ["\\bопт(ом)?\\b"], ru = [] }`); `[meta] recommended_phrases`
    gives a WARNING when missing; `[project] brand` is the title suffix ` | {brand}` of
-   the meta generators.
+   the meta generators and counts toward the title length.
 5. **Validate and fix.** Run every validator below on the file; fix the text and rerun
    until each exits 0; a WARNING you leave in place is named, with the reason, in the hand-over.
 6. **Hand over** the files under the data root. Nothing from steps 0-5 is committed.
@@ -130,7 +130,7 @@ argument resolves against the current directory, not the data root.
 | `uv run llm-keywords-audit-brands <file.md>` | Brands, cities, strict phrases, AI fluff | from the path |
 | `uv run llm-keywords-audit-water <file.md>` | Water, classic and academic nausea | `--lang ru\|uk`, default ru |
 | `uv run python -m llm_keywords_pipeline.validate.content <file.md> "<primary_keyword>" --with-analysis <slug>` | H1/H2 structure, keyword in H1 and intro, core and commercial coverage, water, blacklist, length, markdown lint, FAQ | `--lang ru\|uk`, default ru; also picks the RU or UK `_clean.json` for `<slug>` |
-| `uv run python -m llm_keywords_pipeline.validate.meta <meta.json> --keywords <_clean.json>` | Title and description length, primary keyword, `[meta] required_phrases` (FAIL) and `recommended_phrases` (WARNING) of `project.toml` | `--lang ru\|uk` if given, else the meta's `"language"` key, else the path as check-seo, else ru (also under `--all`) |
+| `uv run python -m llm_keywords_pipeline.validate.meta <meta.json> --keywords <_clean.json>` | Title and description length, H1 present (FAIL), primary keyword, `[meta] required_phrases` (FAIL) and `recommended_phrases` (WARNING) of `project.toml` | `--lang ru\|uk` if given, else the meta's `"language"` key, else the path as check-seo, else ru (also under `--all`) |
 
 The placeholders stand for absolute paths (UK: `uk/categories/`, text `{slug}_uk.md`):
 

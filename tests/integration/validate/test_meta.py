@@ -47,8 +47,8 @@ class TestValidateMetaFile:
 
         result = validate_meta_file(str(meta_file))
 
-        # H1 is empty, not an error but validation should reflect this
         assert result["h1"]["value"] == ""
+        assert result["overall"] == "FAIL"
 
     def test_invalid_json_returns_errors(self, tmp_path: Path):
         """Invalid JSON file should return errors."""
@@ -91,7 +91,6 @@ class TestValidateTitle:
         """Title within length limits should pass."""
         from llm_keywords_pipeline.validate.meta import validate_title
 
-        # Title without brand (before |) should be 30-60 chars
         title = "Активная пена для авто — купить, цены в Украине | Ultimate"
         result = validate_title(title)
 
@@ -352,3 +351,195 @@ class TestMainLanguagePrecedence:
         [result] = self._run_main(monkeypatch, capsys, ["--all"])
 
         assert result["lang"] == "uk"
+
+
+GOOD = {
+    "ru": {
+        "h1": "Шоколадные конфеты",
+        "title": "Шоколадные конфеты — купить, цены | Genesis",
+        "description": (
+            "Шоколадные конфеты в коробках и на развес: молочные, тёмные и с начинкой. "
+            "Состав, вес и фасовка указаны в карточке товара."
+        ),
+        "keyword": "шоколадные конфеты",
+    },
+    "uk": {
+        "h1": "Шоколадні цукерки",
+        "title": "Шоколадні цукерки — купити, ціни | Genesis",
+        "description": (
+            "Шоколадні цукерки в коробках і на вагу: молочні, темні та з начинкою. "
+            "Склад, вага й фасування вказані в картці товару."
+        ),
+        "keyword": "шоколадні цукерки",
+    },
+}
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+class TestVerdicts:
+    """Verdict and exit code of main() on one category, RU and UK."""
+
+    @pytest.fixture(autouse=True)
+    def _root(self, tmp_path, monkeypatch, capsys):
+        from llm_keywords_pipeline.core import config
+
+        monkeypatch.setattr(config, "PROJECT_ROOT", tmp_path)
+        monkeypatch.chdir(tmp_path)
+        self.monkeypatch, self.capsys = monkeypatch, capsys
+
+    def _write(self, lang: str, clean: object = None, **changes) -> tuple[str, str]:
+        """Write a good meta with ``changes`` (None drops h1) and its _clean.json."""
+        base = Path("uk/categories/x" if lang == "uk" else "categories/x")
+        good = {**GOOD[lang], **changes}
+        meta = {"meta": {"title": good["title"], "description": good["description"]}}
+        if good["h1"] is not None:
+            meta["h1"] = good["h1"]
+        if clean is None:
+            clean = {"keywords": {"primary": [{"keyword": good["keyword"]}]}}
+        paths = base / "meta" / "x_meta.json", base / "data" / "x_clean.json"
+        for path, data in zip(paths, (meta, clean), strict=True):
+            path.parent.mkdir(parents=True)
+            text = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)
+            path.write_text(text, encoding="utf-8")
+        return str(paths[0]), str(paths[1])
+
+    def _run(self, *argv: str) -> tuple[int, str]:
+        from llm_keywords_pipeline.validate import meta
+
+        self.monkeypatch.setattr("sys.argv", ["meta", *argv])
+        with pytest.raises(SystemExit) as exc:
+            meta.main()
+        return exc.value.code, self.capsys.readouterr().out
+
+    def test_good_meta_passes(self, lang):
+        meta, clean = self._write(lang)
+
+        assert self._run(meta, "--keywords", clean)[0] == 0
+        assert self._run(meta)[0] == 0
+        assert self._run("--all")[0] == 0
+
+    @pytest.mark.parametrize(
+        ("clean", "reason"),
+        [
+            ("{ broken", "Cannot load keywords file"),
+            (
+                {"keywords": {"primary": [], "supporting": [{"keyword": "x"}]}},
+                "No main keyword in keywords file",
+            ),
+        ],
+    )
+    def test_keyword_source_without_main_keyword_fails(self, lang, clean, reason):
+        meta, clean_path = self._write(lang, clean)
+
+        for argv in ([meta, "--keywords", clean_path], ["--all"]):
+            code, out = self._run(*argv)
+            assert code == 2, out
+            assert reason in out
+
+    @pytest.mark.parametrize("path", ["no_such.json", ""])
+    def test_missing_keywords_file_fails(self, lang, path):
+        meta, _ = self._write(lang)
+
+        code, out = self._run(meta, "--keywords", path)
+
+        assert code == 2, out
+        assert "Cannot load keywords file" in out
+
+    def test_meta_own_keywords_do_not_replace_a_broken_source(self, lang):
+        meta, _ = self._write(lang)
+        data = json.loads(Path(meta).read_text(encoding="utf-8"))
+        data["keywords_in_content"] = {"primary": [GOOD[lang]["keyword"]]}
+        Path(meta).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+        assert self._run(meta, "--keywords", "no_such.json")[0] == 2
+
+    @pytest.mark.parametrize("tail", [[], ["--json"]])
+    def test_keywords_flag_without_value_is_a_launch_error(self, lang, tail):
+        meta, _ = self._write(lang)
+
+        code, out = self._run(meta, "--keywords", *tail)
+
+        assert code == 2, out
+        assert "--keywords needs a path" in out
+
+    def test_all_fails_a_meta_without_clean_json(self, lang):
+        meta, clean = self._write(lang)
+        Path(clean).rename(Path(clean).with_name("x.json"))
+
+        code, out = self._run("--all")
+
+        assert code == 2, out
+        assert f"❌ {meta}\n   Cannot load keywords file" in out
+        assert "x_clean.json" in out
+
+    def test_all_without_files_and_other_launch_errors_exit_2(self, lang):
+        assert self._run("--all", "--lang", lang)[0] == 2
+        assert self._run()[0] == 2
+        assert self._run("x.json", "--lang", f"{lang}x")[0] == 2
+
+    @pytest.mark.parametrize(("length", "code"), [(160, 0), (161, 1)])
+    def test_description_over_the_limit_warns(self, lang, length, code):
+        text = GOOD[lang]["description"].ljust(length, "а")
+        meta, clean = self._write(lang, description=text)
+
+        assert self._run(meta, "--keywords", clean)[0] == code
+
+    @pytest.mark.parametrize("h1", ["", None])
+    def test_empty_h1_fails_with_the_reason(self, lang, h1):
+        meta, clean = self._write(lang, h1=h1)
+
+        for argv in ([meta, "--keywords", clean], [meta], ["--all"]):
+            code, out = self._run(*argv)
+            assert code == 2, out
+            assert "H1 is empty or missing" in out
+
+    def test_h1_mismatch_warns_with_the_reason(self, lang):
+        meta, clean = self._write(lang, h1="Мармелад")
+
+        for argv in ([meta, "--keywords", clean], ["--all"]):
+            code, out = self._run(*argv)
+            assert code == 1, out
+            assert f"H1 'Мармелад' не містить '{GOOD[lang]['keyword']}'" in out
+
+    def test_colon_without_space_fails(self, lang):
+        title = GOOD[lang]["title"].replace(" — ", " 1:10 — ")
+        meta, clean = self._write(lang, title=title)
+
+        code, out = self._run(meta, "--keywords", clean)
+
+        assert code == 2, out
+        assert "Contains colon" in out
+
+    def test_title_length_counts_the_brand_suffix(self, lang):
+        """30-60 chars with the suffix: 60 pass, 61 warn; the part before it is below 60."""
+        head = GOOD[lang]["title"].split(" | ")[0].ljust(50, "а")
+        for brand, code in (("Genesis", 0), ("Genesis1", 1)):
+            title = f"{head} | {brand}"
+            assert len(title) == 60 + code
+            meta = Path(f"{brand}.json")
+            data = {"h1": GOOD[lang]["h1"], "meta": {**GOOD[lang], "title": title}}
+            meta.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            assert self._run(str(meta), "--lang", lang)[0] == code
+
+    def test_short_title_passes_with_its_suffix(self, lang):
+        title = f"{GOOD[lang]['h1']} | Genesis Trade"
+        assert len(title.split(" | ")[0]) < 30 <= len(title)
+        meta, clean = self._write(lang, title=title)
+
+        assert self._run(meta, "--keywords", clean)[0] == 0
+
+
+@pytest.mark.parametrize(
+    ("text", "passed"),
+    [
+        ("Быстрорастворимый кофе", True),
+        ("Швидкорозчинна кава", True),
+        ("Доставим быстро", False),
+        ("Швидко доставимо", False),
+    ],
+)
+def test_fluff_adverb_is_a_whole_word(text, passed):
+    from llm_keywords_pipeline.validate.meta import validate_description, validate_title
+
+    for result in (validate_title(text), validate_description(text)):
+        assert result["checks"]["no_fluff"]["passed"] is passed

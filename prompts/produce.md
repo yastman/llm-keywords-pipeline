@@ -110,7 +110,7 @@ Create `$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/meta/{slug}_meta.json` in t
 ```
 
 * `h1`: Same as in Markdown.
-* `title`: 30-60 chars before an optional ` | {brand}` suffix (`[project] brand` of
+* `title`: 30-60 chars including the ` | {brand}` suffix (`[project] brand` of
   `project.toml` in the data root; no brand, no suffix). Contains the main keyword, no colon.
 * `description`: 100-160 chars. Contains the main keyword; state only facts about
   the store given in the inputs.

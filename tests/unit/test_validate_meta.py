@@ -34,7 +34,6 @@ class TestValidateTitle:
         title = "Купить Активная пена для мойки авто (5л) | Ultimate"
         keywords = ["активная пена"]
         result = validate_title(title, keywords)
-        # Length without brand: "Купить Активная пена для мойки авто (5л)" = ~40 chars > 30.
         assert result["checks"]["length"]["passed"]
         assert result["checks"]["no_colon"]["passed"]
         assert result["checks"]["primary_keyword"]["passed"]

@@ -6,8 +6,9 @@ validate_meta.py — Meta Tags Validation (v17.0)
 
 Перевірки:
 - Title містить primary keyword
-- Title довжина 30-60 chars (core/config.py)
+- Title довжина 30-60 chars разом із суфіксом " | бренд" (core/config.py)
 - Title без двокрапки
+- H1 не порожній (FAIL) і містить primary keyword (немає = WARNING)
 - Description містить primary keyword
 - Description довжина 100-160 chars (core/config.py)
 - Description містить фрази [meta] required_phrases з <data root>/project.toml
@@ -23,7 +24,7 @@ Usage:
 Exit codes:
     0 = PASS
     1 = WARNING
-    2 = FAIL
+    2 = FAIL, or a launch error
 """
 
 import json
@@ -52,11 +53,9 @@ DESC_MIN_LENGTH = QUALITY_THRESHOLDS["description_min"]
 DESC_MAX_LENGTH = QUALITY_THRESHOLDS["description_max"]
 
 # Patterns to detect
-COLON_PATTERN = re.compile(r":\s")
-
 MARKETING_FLUFF = [
-    r"быстро",
-    r"швидко",
+    r"\bбыстро\b",
+    r"\bшвидко\b",
     r"качественн",
     r"якісн",
     r"лучшие цены",
@@ -107,7 +106,7 @@ def validate_title(
     Validate meta title.
 
     Checks:
-    - Length TITLE_MIN_LENGTH-TITLE_MAX_LENGTH chars (before the | brand suffix)
+    - Length TITLE_MIN_LENGTH-TITLE_MAX_LENGTH chars, the " | brand" suffix included
     - No colon
     - Contains primary keyword
     - No marketing fluff
@@ -130,15 +129,8 @@ def validate_title(
         "overall": "FAIL",
     }
 
-    # Extract title without brand suffix
-    title_clean = title
-    if "|" in title:
-        title_clean = title.split("|")[0].strip()
-
-    title_length = len(title_clean)
-    results["length_without_brand"] = title_length
-
     # 1. Length check
+    title_length = len(title)
     if TITLE_MIN_LENGTH <= title_length <= TITLE_MAX_LENGTH:
         results["checks"]["length"]["passed"] = True
         results["checks"]["length"]["message"] = f"OK ({title_length} chars)"
@@ -148,7 +140,7 @@ def validate_title(
         results["checks"]["length"]["message"] = f"Too long ({title_length} > {TITLE_MAX_LENGTH})"
 
     # 2. No colon check
-    if not COLON_PATTERN.search(title_clean):
+    if ":" not in title:
         results["checks"]["no_colon"]["passed"] = True
         results["checks"]["no_colon"]["message"] = "OK (no colon)"
     else:
@@ -249,10 +241,7 @@ def validate_description(
     elif desc_length < DESC_MIN_LENGTH:
         results["checks"]["length"]["message"] = f"Too short ({desc_length} < {DESC_MIN_LENGTH})"
     else:
-        results["checks"]["length"]["passed"] = True  # Warning only
-        results["checks"]["length"]["message"] = (
-            f"Slightly long ({desc_length} > {DESC_MAX_LENGTH})"
-        )
+        results["checks"]["length"]["message"] = f"Too long ({desc_length} > {DESC_MAX_LENGTH})"
 
     # 2. Primary keyword check (with stem matching, language-aware)
     # Also check plural form since Description may start with plural
@@ -398,7 +387,8 @@ def validate_meta_file(
 
     Args:
         meta_path: Path to meta JSON file
-        keywords_path: Optional path to keywords JSON file
+        keywords_path: Optional path to keywords JSON file; FAIL when it cannot be read or
+            has no main keyword
         lang: 'ru' or 'uk' for language-specific validation. Precedence: this argument
             (CLI --lang) > the meta JSON "language" key > the path (detect_language) > 'ru'
 
@@ -437,22 +427,18 @@ def validate_meta_file(
         lang = meta["language"]
         results["lang"] = lang
 
-    # Load keywords if provided
-    primary_keywords = []
-    # commercial_keywords = []
-
-    if keywords_path:
+    # The keywords file when given, else keywords_in_content of the meta file
+    if keywords_path is not None:
         try:
-            keywords_data = load_json(keywords_path)
-            primary_keywords = get_primary_keywords(keywords_data)
+            primary_keywords = get_primary_keywords(load_json(keywords_path))
         except Exception as e:
             results["errors"].append(f"Cannot load keywords file: {e}")
-
-    # Also check keywords_in_content from meta file
-    if not primary_keywords and "keywords_in_content" in meta:
-        kic = meta["keywords_in_content"]
-        if "primary" in kic:
-            primary_keywords = [k.lower() for k in kic["primary"][:1]]
+            return results
+        if not primary_keywords:
+            results["errors"].append(f"No main keyword in keywords file: {keywords_path}")
+            return results
+    else:
+        primary_keywords = get_primary_keywords({"keywords": meta.get("keywords_in_content")})
 
     # Validate title (with language support)
     results["title"] = validate_title(title, primary_keywords, lang=lang)
@@ -467,7 +453,9 @@ def validate_meta_file(
         "message": "No keywords provided",
     }
 
-    if primary_keywords and h1:
+    if not h1:
+        h1_validation.update(passed=False, message="H1 is empty or missing")
+    elif primary_keywords:
         h1_validation = validate_h1(h1, primary_keywords[0], lang=lang)
 
     results["h1"] = {
@@ -479,8 +467,10 @@ def validate_meta_file(
     title_ok = results["title"]["overall"] in ["PASS", "WARNING"]
     desc_ok = results["description"]["overall"] in ["PASS", "WARNING"]
 
-    # H1 mismatch is WARNING, not BLOCKER
+    # H1 mismatch is WARNING, an empty H1 is FAIL
     h1_ok = h1_validation["passed"]
+    if not h1_ok:
+        results["warnings"] = [f"H1 validation: {h1_validation['message']}"]
 
     if (
         results["title"]["overall"] == "PASS"
@@ -488,28 +478,22 @@ def validate_meta_file(
         and h1_ok
     ):
         results["overall"] = "PASS"
-    elif title_ok and desc_ok:
-        if not h1_ok:
-            results["overall"] = "WARNING"
-            results["warnings"] = results.get("warnings", []) + [
-                f"H1 validation: {h1_validation['message']}"
-            ]
-        else:
-            results["overall"] = "WARNING"
+    elif h1 and title_ok and desc_ok:
+        results["overall"] = "WARNING"
     else:
         results["overall"] = "FAIL"
 
     return results
 
 
-def find_all_meta_files(base_path: str = ".") -> list[tuple[str, str | None]]:
+def find_all_meta_files(base_path: str = ".") -> list[tuple[str, str]]:
     """
     Find all meta files and their corresponding keywords files.
 
     Uses rglob to find nested categories (L2, L3).
 
     Returns:
-        List of (meta_path, keywords_path) tuples
+        List of (meta_path, keywords_path) tuples; the _clean.json may not exist
     """
     base = Path(base_path)
     results = []
@@ -523,10 +507,7 @@ def find_all_meta_files(base_path: str = ".") -> list[tuple[str, str | None]]:
                 continue
             slug = meta_file.stem.replace("_meta", "")
             data_dir = meta_file.parent.parent / "data"
-            keywords_file = data_dir / f"{slug}_clean.json"
-            if not keywords_file.exists():
-                keywords_file = data_dir / f"{slug}.json"
-            results.append((str(meta_file), str(keywords_file) if keywords_file.exists() else None))
+            results.append((str(meta_file), str(data_dir / f"{slug}_clean.json")))
 
     # Search in uk/categories/ (UK) - including nested
     uk_categories_path = base / "uk" / "categories"
@@ -537,10 +518,7 @@ def find_all_meta_files(base_path: str = ".") -> list[tuple[str, str | None]]:
                 continue
             slug = meta_file.stem.replace("_meta", "")
             data_dir = meta_file.parent.parent / "data"
-            keywords_file = data_dir / f"{slug}_clean.json"
-            if not keywords_file.exists():
-                keywords_file = data_dir / f"{slug}.json"
-            results.append((str(meta_file), str(keywords_file) if keywords_file.exists() else None))
+            results.append((str(meta_file), str(data_dir / f"{slug}_clean.json")))
 
     return results
 
@@ -572,9 +550,7 @@ def print_results(results: dict[str, Any]):
     icon = "✅" if title["overall"] == "PASS" else ("⚠️" if title["overall"] == "WARNING" else "❌")
     print(f"{icon} TITLE: {title['overall']}")
     print(f"   Value: {title['value'][:60]}...")
-    print(
-        f"   Length: {title.get('length_without_brand', title['length'])} chars (target: {TITLE_MIN_LENGTH}-{TITLE_MAX_LENGTH})"
-    )
+    print(f"   Length: {title['length']} chars (target: {TITLE_MIN_LENGTH}-{TITLE_MAX_LENGTH})")
     for check_name, check_data in title["checks"].items():
         check_icon = "✓" if check_data["passed"] else "✗"
         print(f"   {check_icon} {check_name}: {check_data['message']}")
@@ -594,6 +570,8 @@ def print_results(results: dict[str, Any]):
     # H1
     if results.get("h1"):
         print(f"ℹ️  H1: {results['h1']['value']}")
+        if not results["h1"]["validation"]["passed"]:
+            print(f"   ✗ {results['h1']['validation']['message']}")
     print()
 
     # Overall
@@ -641,7 +619,7 @@ def print_summary(all_results: list[dict[str, Any]]):
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
-        sys.exit(1)
+        sys.exit(2)
 
     output_json = "--json" in sys.argv
     validate_all = "--all" in sys.argv
@@ -655,7 +633,15 @@ def main():
             lang = sys.argv[idx + 1]
             if lang not in ("ru", "uk"):
                 print(f"Invalid language: {lang}. Use 'ru' or 'uk'.")
-                sys.exit(1)
+                sys.exit(2)
+
+    keywords_path = None
+    if "--keywords" in sys.argv:
+        idx = sys.argv.index("--keywords")
+        if idx + 1 == len(sys.argv) or sys.argv[idx + 1].startswith("--"):
+            print("--keywords needs a path to a _clean.json")
+            sys.exit(2)
+        keywords_path = sys.argv[idx + 1]
 
     if validate_all:
         # Validate all meta files
@@ -663,11 +649,11 @@ def main():
 
         if not meta_files:
             print("No meta files found")
-            sys.exit(1)
+            sys.exit(2)
 
         all_results = []
-        for meta_path, keywords_path in meta_files:
-            results = validate_meta_file(meta_path, keywords_path, lang=lang)
+        for meta_path, clean_path in meta_files:
+            results = validate_meta_file(meta_path, clean_path, lang=lang)
             all_results.append(results)
 
             if not output_json:
@@ -678,6 +664,8 @@ def main():
                     else ("⚠️" if results["overall"] == "WARNING" else "❌")
                 )
                 print(f"{icon} {meta_path}")
+                for reason in results["errors"] + results.get("warnings", []):
+                    print(f"   {reason}")
 
         if output_json:
             print(json.dumps(all_results, ensure_ascii=False, indent=2))
@@ -694,13 +682,6 @@ def main():
     else:
         # Validate single file
         meta_path = sys.argv[1]
-
-        keywords_path = None
-        if "--keywords" in sys.argv:
-            idx = sys.argv.index("--keywords")
-            if idx + 1 < len(sys.argv):
-                keywords_path = sys.argv[idx + 1]
-
         results = validate_meta_file(meta_path, keywords_path, lang=lang)
 
         if output_json:

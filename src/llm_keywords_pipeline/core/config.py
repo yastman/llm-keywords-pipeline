@@ -62,7 +62,7 @@ QUALITY_THRESHOLDS = {
     "nausea_academic_min": 7.0,
     "nausea_academic_max": 9.5,
     "nausea_academic_blocker": 12.0,
-    # Meta tags (chars) - soft limits
+    # Meta tags (chars) - soft limits; the title counts with its " | {brand}" suffix
     "title_min": 30,
     "title_max": 60,
     "description_min": 100,
