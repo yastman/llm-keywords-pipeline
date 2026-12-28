@@ -472,7 +472,7 @@ def process_category(slug: str, log: dict, analyze_only: bool = False) -> str:
     print("\n[3/3] Validating content...")
     # FIX: Правильный путь к primary keyword в структуре analyze_category.py
     keywords_data = analysis.get("keywords", {})
-    primary_data = keywords_data.get("primary", {})
+    primary_data = keywords_data.get("primary") or {}
     primary_kw = primary_data.get("keyword", "") or slug.replace("-", " ")
     success, validation = run_validate(slug, primary_kw)
 
