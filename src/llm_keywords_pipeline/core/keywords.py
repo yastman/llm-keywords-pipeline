@@ -190,13 +190,49 @@ class MorphAnalyzer:
 
         return frozenset(forms)
 
+    def _non_surname_parses(self, word: str) -> list:
+        """All pymorphy3 parses of the word except surnames; empty without pymorphy3."""
+        if not self._use_pymorphy or not self._morph:
+            return []
+        return [p for p in self._morph.parse(word) if "Surn" not in p.tag]
+
+    # A keyword is a product name: when its first parse is one of these and a common noun has
+    # the same score, the noun is meant (ковров is ковёр, not ковровый or the town Ковров)
+    _NOUN_PREFERRED_OVER = frozenset({"ADJS", "VERB", "Name"})
+    _PROPER_NOUN = frozenset({"Name", "Geox"})
+
+    @lru_cache(maxsize=1000)  # noqa: B019 - singleton, no memory leak
+    def _keyword_lemma(self, word: str) -> str:
+        """The one lemma of a keyword token: get_lemma, or the common noun of an equal score."""
+        parses = self._non_surname_parses(word)
+        if parses:
+            first = parses[0]
+            if first.tag.grammemes & self._NOUN_PREFERRED_OVER:
+                for p in parses:
+                    is_common_noun = p.tag.POS == "NOUN" and not p.tag.grammemes & self._PROPER_NOUN
+                    if is_common_noun and p.score >= first.score:
+                        return p.normal_form
+        return self.get_lemma(word)
+
+    @lru_cache(maxsize=10000)  # noqa: B019 - singleton, no memory leak
+    def _text_lemmas(self, word: str) -> frozenset[str]:
+        """Every lemma a text token can have."""
+        return frozenset(
+            {self.get_lemma(word), *(p.normal_form for p in self._non_surname_parses(word))}
+        )
+
     def same_word(self, keyword_token: str, text_token: str) -> bool:
-        """The only rule for "a text token is the keyword token": a form of it or the same lemma."""
+        """
+        The only rule for "a text token is the keyword token"; the two sides are not equal.
+
+        The keyword has one lemma, a text token has all of its lemmas: «мыло» is not in
+        «мыть руки», «торт» is in «тортов» (тортовый or торт).
+        """
         if keyword_token == text_token:
             return True
         if _is_literal(keyword_token) or _is_literal(text_token):
             return False
-        return self.get_lemma(keyword_token) == self.get_lemma(
+        return self._keyword_lemma(keyword_token) in self._text_lemmas(
             text_token
         ) or text_token in self.get_all_forms(keyword_token)
 

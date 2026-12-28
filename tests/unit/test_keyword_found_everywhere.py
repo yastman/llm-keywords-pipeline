@@ -130,6 +130,37 @@ EXAMPLES = [
     ("ru", "активная пена", "Активная белая густая пена", True),
     ("ru", "активная пена", "Активная белая и густая пена", True),
     ("ru", "активная пена", "Активная белая густая мягкая пена", False),
+    # a text word is the keyword word if any of its parses gives the keyword's lemma
+    ("ru", "детские ковры", "Большой выбор детских ковров", True),
+    ("ru", "торты", "Доставка тортов на праздник", True),
+    ("ru", "черный чай", "Набор с черным чаем", True),
+    ("uk", "сухий корм", "Сухі корми для котів", True),
+    ("ru", "чай", "Скидка по случаю праздника", False),
+    ("uk", "чай", "Знижка на випадок свята", False),
+    ("ru", "печенье", "Паштет из печени", False),
+    ("ru", "печень", "Коробка печенья", False),
+    ("uk", "печиво", "Паштет з печінки", False),
+    ("ru", "торт", "Тортовый нож", False),
+    ("uk", "торт", "Тортовий ніж", False),
+    ("ru", "черным чаем", "Лимон к черному чаю", True),
+    ("uk", "старий", "Старе крісло", True),
+    ("ru", "зефира", "Пачка зефиров", True),
+    # a surname parse does not count
+    ("ru", "рубин", "Выставка Анны Рубиной", False),
+    ("uk", "гель", "Подруга Геля", False),
+    # but the keyword has one lemma
+    ("ru", "мыло", "Как мыть руки", False),
+    ("uk", "мило", "Як мити руки", False),
+    # an inflected keyword: the common noun, not a short adjective, a verb or a name
+    ("ru", "детских ковров", "Детские ковры", True),
+    ("ru", "черным чаем", "Черный чай", True),
+    ("ru", "зефира", "Коробка с зефиром", True),
+    ("uk", "сухі корми", "Сухий корм для котів", True),
+    ("uk", "куплю цукерки", "Де купити цукерки", True),
+    # and still every form of its first parse
+    ("uk", "брати участь", "Беремо участь", True),
+    # a noun of a lower score is not meant
+    ("ru", "куплю конфеты", "Купля конфет", False),
 ]
 # 5. every apostrophe variant in the keyword against every variant in the text
 EXAMPLES += [
