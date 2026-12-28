@@ -1,7 +1,12 @@
+import os
 import sys
 from pathlib import Path
 
 import pytest
+
+# core.config reads the variable once at import, so drop the caller's value before any
+# test module imports the package; a fixture would be too late.
+os.environ.pop("LLM_KEYWORDS_PROJECT_ROOT", None)
 
 # Добавляем корень проекта в sys.path, чтобы тесты видели пакет scripts
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
