@@ -221,7 +221,7 @@ def analyze_text(
     stem_freq = count_stem_frequencies(all_words, lang)
 
     # Substring analysis (user's methodology) - if slug provided and configured for lang.
-    substring_analysis = None
+    substring_analysis: dict[str, Any] | None = None
     category_substrings = get_project().category_substrings.get(lang, {})
     if slug and slug in category_substrings:
         primary_subs, anti_subs = category_substrings[slug]
