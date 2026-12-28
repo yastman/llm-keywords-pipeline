@@ -152,10 +152,12 @@ never from a prompt or this file. No validator checks grammar or spelling: proof
    A command that cannot run without a key stops before it writes anything, with
    `<root>/project.toml: <key> is not set; this command needs it`: `[paths] semantics_csv`
    for `batch.generate`, `[opencart]` for `generate.sql`.
-   SQL export exists for RU only (`generate.sql`); no command exports UK texts to SQL.
-   It covers only the slugs of `data/opencart_mapping.json`: take the ids from the shop database.
-   Upload the export with
-   `uv run --env-file <file> python scripts/upload_to_db.py <data root>/content_updates.sql`.
+   `uv run python -m llm_keywords_pipeline.generate.sql` exports the RU texts and meta to
+   `<data root>/content_updates.sql`.
+   With `--lang uk` it exports the UK ones to `<data root>/content_updates_uk.sql`.
+   Both cover only the slugs of `data/opencart_mapping.json`: take the ids from the shop database.
+   Upload each export with
+   `uv run --env-file <file> python scripts/upload_to_db.py <data root>/<export file>`.
    The env file holds the `DB_HOST`, `DB_PORT` and `MYSQL_*` names of `.env.example`;
    the uploader does not load `.env` itself and falls back to the demo database.
    MySQL does not count a row that already holds the same values as changed, so a repeated
@@ -214,9 +216,9 @@ warnings = false
 [niche]
 tone = "эксперт по оптовым поставкам сладостей"  # analyze.category: brief editorial tone
 
-[opencart]                    # generate.sql (RU only); no default
+[opencart]                    # generate.sql; no default
 table_prefix = "oc_"          # table <prefix>category_description
-language_ids = { ru = 3 }     # language_id of RU in the shop database
+language_ids = { ru = 3, uk = 1 }  # language_id of each language in the shop database
 ```
 
 ## Changing the code

@@ -83,6 +83,7 @@ def test_help_prints_usage_and_writes_nothing(root, module):
         (ALL_META, ["--dry"]),
         (ALL_META, ["--lang=xx"]),
         (SQL, ["--dry-run"]),
+        (SQL, ["--lang=xx"]),
         (SQL, ["--hel"]),
         (BATCH, ["--unknown"]),
         (BATCH, ["--analyze"]),

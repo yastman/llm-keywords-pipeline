@@ -15,6 +15,7 @@ tmp/
 /data/
 /project.toml
 /content_updates.sql
+/content_updates_uk.sql
 /sql_cats_dump.txt
 /.playwright-mcp/
 /key_all.csv
