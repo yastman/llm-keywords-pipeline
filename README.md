@@ -9,7 +9,7 @@
 **Turns a raw keyword list into clustered SEO groups, LLM-ready briefs, and measurable content checks: coverage, density, spam, wateriness, and nausea.**
 
 <p>
-  <img alt="Python" src="https://img.shields.io/badge/python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white">
+  <img alt="Python" src="https://img.shields.io/badge/python-3.15-3776AB?style=for-the-badge&logo=python&logoColor=white">
   <img alt="uv" src="https://img.shields.io/badge/package%20manager-uv-6E56CF?style=for-the-badge">
   <img alt="Ruff" src="https://img.shields.io/badge/lint-ruff-46A758?style=for-the-badge">
   <img alt="Pytest" src="https://img.shields.io/badge/tests-pytest-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white">
@@ -215,11 +215,9 @@ uv run poe check
 
 There is no remote CI: these hooks are the only gate.
 
-`uv sync` installs the default groups `nlp`, `dev` and `test`. The `nlp` group holds
-pymorphy3 with its Russian and Ukrainian dictionaries, natasha, pymorphy2-dicts-ru,
-snowballstemmer and pymarkdownlnt. If a language's pymorphy3 dictionary is missing,
-lemmatization emits a `RuntimeWarning` once and falls back to Russian stemming, so
-Ukrainian lemmas are wrong.
+`uv sync` installs the package dependencies and the default groups `dev` and `test`.
+If a language's pymorphy3 dictionary is missing, lemmatization emits a `RuntimeWarning`
+once and falls back to Russian stemming, so Ukrainian lemmas are wrong.
 
 Run a public fixture through one of the packaged CLI tools:
 

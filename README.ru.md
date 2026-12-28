@@ -9,7 +9,7 @@
 **Превращает сырой список ключей в SEO-группы, LLM-ready briefs и измеримые проверки текста: coverage, density, переспам, вода и тошнота.**
 
 <p>
-  <img alt="Python" src="https://img.shields.io/badge/python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white">
+  <img alt="Python" src="https://img.shields.io/badge/python-3.15-3776AB?style=for-the-badge&logo=python&logoColor=white">
   <img alt="uv" src="https://img.shields.io/badge/package%20manager-uv-6E56CF?style=for-the-badge">
   <img alt="Ruff" src="https://img.shields.io/badge/lint-ruff-46A758?style=for-the-badge">
   <img alt="Pytest" src="https://img.shields.io/badge/tests-pytest-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white">
@@ -217,10 +217,9 @@ uv run poe check
 
 Remote CI нет: эти hooks единственный gate.
 
-`uv sync` ставит default groups `nlp`, `dev` и `test`. Группа `nlp`: pymorphy3 с
-русским и украинским словарями, natasha, pymorphy2-dicts-ru, snowballstemmer и
-pymarkdownlnt. Если словаря pymorphy3 для языка нет, лемматизация один раз выдаёт `RuntimeWarning` и откатывается на
-русский stemming, так что украинские леммы будут неверными.
+`uv sync` ставит зависимости пакета и default groups `dev` и `test`.
+Если словаря pymorphy3 для языка нет, лемматизация один раз выдаёт `RuntimeWarning` и
+откатывается на русский stemming, так что украинские леммы будут неверными.
 
 Запуск публичного fixture через packaged CLI:
 

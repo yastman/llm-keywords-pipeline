@@ -1,6 +1,5 @@
 import json
 import tempfile
-import unittest
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,25 +13,25 @@ from llm_keywords_pipeline.audit.ner_brands import (
 from llm_keywords_pipeline.core.project import ProjectConfig
 
 
-class TestCheckNerBrands(unittest.TestCase):
+class TestCheckNerBrands:
     def test_is_false_positive_location(self):
         # "ровно" is in FALSE_POSITIVE_CITIES
 
         # 1. No preposition -> False Positive (True)
-        self.assertTrue(is_false_positive_location("ровно", "отрезал ровно половину"))
-        self.assertTrue(is_false_positive_location("Ровно", "Лежит Ровно посередине"))
+        assert is_false_positive_location("ровно", "отрезал ровно половину")
+        assert is_false_positive_location("Ровно", "Лежит Ровно посередине")
 
         # 2. With preposition -> Real City (False)
-        self.assertFalse(is_false_positive_location("ровно", "поехал в ровно на машине"))
-        self.assertFalse(is_false_positive_location("Ровно", "из Ровно привезли"))
-        self.assertFalse(is_false_positive_location("ровно", "до ровно пять километров"))
+        assert not is_false_positive_location("ровно", "поехал в ровно на машине")
+        assert not is_false_positive_location("Ровно", "из Ровно привезли")
+        assert not is_false_positive_location("ровно", "до ровно пять километров")
 
         # 3. "суми" (mistake for "суммы" or city)
-        self.assertTrue(is_false_positive_location("суми", "большие суми денег"))
-        self.assertFalse(is_false_positive_location("суми", "в суми отличная погода"))
+        assert is_false_positive_location("суми", "большие суми денег")
+        assert not is_false_positive_location("суми", "в суми отличная погода")
 
         # 4. Word NOT in false positive list -> Always Real City (False)
-        self.assertFalse(is_false_positive_location("киев", "просто киев стоит"))
+        assert not is_false_positive_location("киев", "просто киев стоит")
 
     def test_check_blacklist_brands(self):
         # Test detection of banned brands
@@ -42,9 +41,9 @@ class TestCheckNerBrands(unittest.TestCase):
             results = check_blacklist(text)
 
         brands_found = [item["entity"] for item in results["brands"]]
-        self.assertIn("karcher", brands_found)
-        self.assertIn("grass", brands_found)
-        self.assertEqual(len(results["brands"]), 2)
+        assert "karcher" in brands_found
+        assert "grass" in brands_found
+        assert len(results["brands"]) == 2
 
     def test_check_blacklist_cities(self):
         # Test detection of banned cities
@@ -52,15 +51,15 @@ class TestCheckNerBrands(unittest.TestCase):
         results = check_blacklist(text)
 
         cities_found = [item["entity"] for item in results["cities"]]
-        self.assertIn("киев", cities_found)
-        self.assertIn("харьков", cities_found)
+        assert "киев" in cities_found
+        assert "харьков" in cities_found
         # "одесса" is not a substring of "одессу"; the lemma pass catches it
-        self.assertIn("одесса", cities_found)
+        assert "одесса" in cities_found
 
         # Let's test exact match
         text2 = "Город Одесса красивый."
         results2 = check_blacklist(text2)
-        self.assertIn("одесса", [item["entity"] for item in results2["cities"]])
+        assert "одесса" in [item["entity"] for item in results2["cities"]]
 
     def test_city_parse_skips_language_without_morph(self):
         """A language whose analyzer has no `_morph` is skipped, not dereferenced."""
@@ -75,8 +74,8 @@ class TestCheckNerBrands(unittest.TestCase):
         ner_brands._city_parse.cache_clear()
         try:
             with patch.object(ner_brands, "MorphAnalyzer", Stub):
-                self.assertIsNone(ner_brands._city_parse("києві"))
-                self.assertEqual(ner_brands._city_parse("киеву")[0], "киев")
+                assert ner_brands._city_parse("києві") is None
+                assert ner_brands._city_parse("киеву")[0] == "киев"
         finally:
             ner_brands._city_parse.cache_clear()
 
@@ -90,8 +89,8 @@ class TestCheckNerBrands(unittest.TestCase):
         # "в заключение"
         # "стоит отметить"
 
-        self.assertTrue(any("в заключение" in f for f in fluff_found))
-        self.assertTrue(any("стоит отметить" in f for f in fluff_found))
+        assert any("в заключение" in f for f in fluff_found)
+        assert any("стоит отметить" in f for f in fluff_found)
 
     def test_clean_markdown(self):
         md_text = """
@@ -104,11 +103,11 @@ Frontmatter
 * List item
 """
         cleaned = clean_markdown(md_text)
-        self.assertNotIn("# Header", cleaned)  # Headers usually removed or hash removed
-        self.assertNotIn("[link](url)", cleaned)  # Links simplified
-        self.assertNotIn("**Bold**", cleaned)  # Formatting removed
-        self.assertIn("Some link here", cleaned)
-        self.assertIn("Bold text", cleaned)
+        assert "# Header" not in cleaned  # Headers usually removed or hash removed
+        assert "[link](url)" not in cleaned  # Links simplified
+        assert "**Bold**" not in cleaned  # Formatting removed
+        assert "Some link here" in cleaned
+        assert "Bold text" in cleaned
 
     def test_analyze_file_safe_pass(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -120,7 +119,7 @@ Frontmatter
             with patch("builtins.print"):
                 exit_code = analyze_file(str(temp_file))
 
-        self.assertEqual(exit_code, 0)
+        assert exit_code == 0
 
     def test_analyze_file_warning(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -130,7 +129,7 @@ Frontmatter
             with patch("builtins.print"):
                 exit_code = analyze_file(str(temp_file))
 
-        self.assertEqual(exit_code, 1)
+        assert exit_code == 1
 
     def test_check_blacklist_uk_lists(self):
         text = (
@@ -140,28 +139,26 @@ Frontmatter
         results = check_blacklist(text, "uk")
 
         fluff_found = [item["entity"] for item in results["ai_fluff"]]
-        self.assertIn("у цій статті", fluff_found)
-        self.assertIn("ви дізнаєтеся", fluff_found)
-        self.assertIn("варто зазначити", fluff_found)
+        assert "у цій статті" in fluff_found
+        assert "ви дізнаєтеся" in fluff_found
+        assert "варто зазначити" in fluff_found
         strict_found = [item["entity"] for item in results["strict_phrases"]]
-        self.assertEqual(strict_found, ["широкий асортимент", "є невід’ємною частиною"])
+        assert strict_found == ["широкий асортимент", "є невід’ємною частиною"]
 
     def test_check_blacklist_ru_lists_unchanged(self):
         text = "В современном мире, стоит отметить, широкий ассортимент безусловно важен."
         results = check_blacklist(text)
 
-        self.assertEqual(results, check_blacklist(text, "ru"))
-        self.assertEqual(
-            [item["entity"] for item in results["ai_fluff"]], ["стоит отметить", "безусловно"]
-        )
-        self.assertEqual(
-            [item["entity"] for item in results["strict_phrases"]],
-            ["в современном мире", "широкий ассортимент"],
-        )
+        assert results == check_blacklist(text, "ru")
+        assert [item["entity"] for item in results["ai_fluff"]] == ["стоит отметить", "безусловно"]
+        assert [item["entity"] for item in results["strict_phrases"]] == [
+            "в современном мире",
+            "широкий ассортимент",
+        ]
         # RU text is not checked against the UK lists.
         uk_results = check_blacklist(text, "uk")
-        self.assertEqual(uk_results["ai_fluff"], [])
-        self.assertEqual(uk_results["strict_phrases"], [])
+        assert uk_results["ai_fluff"] == []
+        assert uk_results["strict_phrases"] == []
 
     def test_analyze_file_uses_uk_lists_for_uk_path(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -172,12 +169,12 @@ Frontmatter
             with patch("builtins.print"):
                 exit_code = analyze_file(str(temp_file))
 
-        self.assertEqual(exit_code, 1)
+        assert exit_code == 1
 
     def test_check_blacklist_uk_fluff_both_reflexive_forms(self):
         for text in ("Ви дізнаєтеся все.", "Ви дізнаєтесь все."):
             fluff_found = [item["entity"] for item in check_blacklist(text, "uk")["ai_fluff"]]
-            self.assertEqual(fluff_found, [text.lower().removesuffix(" все.")])
+            assert fluff_found == [text.lower().removesuffix(" все.")]
 
     def _analyze_uk_strict_only(self, output_json: bool) -> tuple[int, str]:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -194,10 +191,10 @@ Frontmatter
         exit_code, printed = self._analyze_uk_strict_only(output_json=True)
 
         summary = json.loads(printed)["summary"]
-        self.assertEqual(exit_code, 1)
-        self.assertEqual(summary["strict_count"], 1)
-        self.assertEqual(summary["total_issues"], 1)
-        self.assertEqual(summary["status"], "FAIL")
+        assert exit_code == 1
+        assert summary["strict_count"] == 1
+        assert summary["total_issues"] == 1
+        assert summary["status"] == "FAIL"
 
     def test_analyze_file_fluff_without_strict_is_warning(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -208,19 +205,15 @@ Frontmatter
                 exit_code = analyze_file(str(temp_file), output_json=True)
         summary = json.loads(mock_print.call_args.args[0])["summary"]
 
-        self.assertEqual(exit_code, 1)
-        self.assertEqual(summary["strict_count"], 0)
-        self.assertEqual(summary["status"], "WARNING")
+        assert exit_code == 1
+        assert summary["strict_count"] == 0
+        assert summary["status"] == "WARNING"
 
     def test_analyze_file_uk_strict_only_text(self):
         exit_code, printed = self._analyze_uk_strict_only(output_json=False)
 
-        self.assertEqual(exit_code, 1)
-        self.assertIn("STRICT-ФРАЗЫ (1)", printed)
-        self.assertIn('"широкий асортимент"', printed)
-        self.assertIn("FAIL", printed)
-        self.assertNotIn("PASS", printed)
-
-
-if __name__ == "__main__":
-    unittest.main()
+        assert exit_code == 1
+        assert "STRICT-ФРАЗЫ (1)" in printed
+        assert '"широкий асортимент"' in printed
+        assert "FAIL" in printed
+        assert "PASS" not in printed

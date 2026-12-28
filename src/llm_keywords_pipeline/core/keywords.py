@@ -119,7 +119,7 @@ class MorphAnalyzer:
             fallback = "suffix stripping"
         message = (
             f"MorphAnalyzer({lang!r}): {missing} is not installed, falling back to {fallback}; "
-            "run `uv sync` (nlp group) to get real lemmas."
+            "run `uv sync` to get real lemmas."
         )
         if lang != "ru":
             message += f" The fallback is RU-only, so {lang!r} lemmas will be wrong."
