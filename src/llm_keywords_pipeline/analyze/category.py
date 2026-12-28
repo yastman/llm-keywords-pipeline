@@ -43,6 +43,7 @@ from llm_keywords_pipeline.core.clean_json import (
 )
 from llm_keywords_pipeline.core.config import (
     PROJECT_ROOT,
+    QUALITY_THRESHOLDS,
     SEMANTICS_CSV,
     get_adaptive_coverage_target,
 )
@@ -365,7 +366,10 @@ def generate_content_guidelines(analysis: dict) -> dict:
 
     # Quality requirements (Google 2025)
     quality = {
-        "water_percent": {"min": 40, "max": 65},
+        "water_percent": {
+            "min": QUALITY_THRESHOLDS["water_target_min"],
+            "max": QUALITY_THRESHOLDS["water_target_max"],
+        },
         "nausea_classic": {"max": 3.5},
         "blacklist_phrases": 0,
         "unique_content": True,

@@ -9,7 +9,7 @@ RULES 2025 v8.0 (Google December 2025 Update — Adaptive Approach):
 НЕ используем жёсткие tier-based требования по объёму!
 Вместо этого:
 - Структура важнее объёма (H1, Intro, H2, FAQ)
-- Качество (Water 40-65%, Nausea ≤3.5)
+- Качество (Water 40-75%, Nausea ≤3.5)
 - Адаптивный coverage по количеству ключей
 - LLM определяет длину по теме
 
@@ -271,14 +271,11 @@ def get_adaptive_requirements(keywords_count: int = 10) -> dict[str, Any]:
         "primary_in_intro": True,  # BLOCKER
         "coverage_target": coverage_target,  # WARNING if below
         "density_info_only": True,  # Density is informational, not validated
-        # Quality (BLOCKERS)
+        # Quality
         "water_min": QUALITY_THRESHOLDS["water_target_min"],
         "water_max": QUALITY_THRESHOLDS["water_target_max"],
-        "water_blocker_low": QUALITY_THRESHOLDS["water_blocker_low"],
-        "water_blocker_high": QUALITY_THRESHOLDS["water_blocker_high"],
         "nausea_classic_max": QUALITY_THRESHOLDS["nausea_classic_target"],
         "nausea_classic_blocker": QUALITY_THRESHOLDS["nausea_classic_blocker"],
-        "nausea_academic_blocker": QUALITY_THRESHOLDS["nausea_academic_blocker"],
         # Commercial
         "commercial_min": 1,  # At least one trust signal
         # Blacklist

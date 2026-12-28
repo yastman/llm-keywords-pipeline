@@ -148,6 +148,7 @@ def test_brief_gives_coverage_but_no_structure_or_length(
     assert set(content) == {"keyword_requirements", "quality"}
     assert set(content["keyword_requirements"]) == {"coverage_target", "density", "note"}
     assert content["keyword_requirements"]["coverage_target"] == coverage
+    assert content["quality"]["water_percent"] == {"min": 40, "max": 75}
 
     with pytest.raises(SystemExit) as exc:
         category.main(["--list", "--lang", lang])
