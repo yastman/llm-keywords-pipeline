@@ -186,9 +186,7 @@ class TestCommand:
             encoding="utf-8",
         )
         assert result.returncode == 1
-        # runpy may warn first that sync/__init__ imported the module
-        lines = [line for line in result.stderr.splitlines() if "<frozen runpy>" not in line]
-        assert lines == [f"❌ {message}: {tmp_path / missing}"]
+        assert result.stderr == f"❌ {message}: {tmp_path / missing}\n"
         assert result.stdout == ""
 
 
