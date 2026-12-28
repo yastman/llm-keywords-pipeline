@@ -28,7 +28,7 @@ def _sentences(markdown: str) -> list[str]:
     """
     text = strip_front_matter(markdown)
     for table_re in (_BARE_TABLE_RE, _TABLE_ROW_RE):
-        text = table_re.sub(lambda m: "\n\n" + m.group().replace("|", "\n\n") + "\n\n", text)
+        text = table_re.sub(lambda m: "\n\n" + re.sub(r"[|\n]", "\n\n", m.group()) + "\n\n", text)
     text = re.sub(r"^(#+\s.*)$", r"\n\1\n", text, flags=re.MULTILINE)
     return [
         sentence
