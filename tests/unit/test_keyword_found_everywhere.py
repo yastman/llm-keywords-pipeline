@@ -49,6 +49,9 @@ SURFACES = {
     "density": lambda t, k, lang: check_keyword_density(t, k, lang)["found"],
 }
 
+LINKED_RU = "Для подарка подойдут [шоколадные конфеты](/shokoladnye-konfety/) в коробках по 1 кг."
+LINKED_UK = "Для подарунка є [шоколадні цукерки](/uk/shokoladni-tsukerky/) у коробках по 1 кг."
+
 # (lang, keyword, text, found)
 EXAMPLES = [
     # 1. part of another word
@@ -87,16 +90,32 @@ EXAMPLES = [
     ("uk", "шампунь 5 л", "Шампунь 5 мл", False),
     ("uk", "цукерки 1 кг", "Цукерки в коробках 1 шт", False),
     ("uk", "цукерки 1 кг", "Цукерки 1 шт 5 кг", False),
-    # decision: decimals, function words, order, gap
+    # decision: any order, a number stays with its unit
+    ("ru", "игрушки с конфетами оптом", "Конфеты с игрушкой оптом", True),
+    ("uk", "іграшки з цукерками оптом", "Цукерки з іграшкою оптом", True),
+    ("ru", "активная пена", "Пена очень активная", True),
+    ("uk", "активна піна", "Піна дуже активна", True),
+    ("ru", "конфеты 1 кг", "Пакет 1 кг конфет", True),
+    ("uk", "цукерки 1 кг", "Пакет 1 кг цукерок", True),
+    ("ru", "конфеты 1 кг", "Конфеты кг 1", False),
+    ("ru", "кофе 3 в 1 оптом", "Кофе оптом 3 в 1", True),
+    ("ru", "активная пена", "Пена белая густая мягкая активная", False),
+    # the first «зефир» is too far from «мармелад», the second is not
+    ("ru", "конфеты зефир мармелад", "Конфеты зефир белый зефир розовый мармелад", True),
+    # each keyword word needs its own place in the text
+    ("ru", "конфеты к конфетам", "Конфеты оптом", False),
+    # decision: a link gives its label only
+    ("ru", "конфеты 1 кг", LINKED_RU, True),
+    ("uk", "цукерки 1 кг", LINKED_UK, True),
+    ("ru", "shop", "Смотрите [каталог](https://shop.example/a/)", False),
+    # decision: decimals, function words, gap
     ("ru", "масло 1,5 л", "Масла 1.5 л", True),
     ("ru", "масло 1 л", "Масло 1,5 л", False),
     ("ru", "крем с маслом", "Крема на масле", True),
     ("uk", "крем з олією", "Креми на олії", True),
-    ("ru", "активная пена", "Пена очень активная", False),
     ("ru", "активная пена", "Активная белая густая пена", True),
     ("ru", "активная пена", "Активная белая и густая пена", True),
     ("ru", "активная пена", "Активная белая густая мягкая пена", False),
-    ("uk", "активна піна", "Піна дуже активна", False),
 ]
 # 5. every apostrophe variant in the keyword against every variant in the text
 EXAMPLES += [
@@ -182,3 +201,25 @@ def test_matched_form_keeps_function_words_of_the_text():
 )
 def test_density_counts_tokens_in_a_row(lang, keyword, text, count):
     assert check_keyword_density(text, keyword, lang)["exact_count"] == count
+
+
+@pytest.mark.parametrize(
+    ("lang", "keyword", "text"),
+    [("ru", "конфеты 1 кг", LINKED_RU), ("uk", "цукерки 1 кг", LINKED_UK)],
+)
+def test_linked_text_gives_the_intro_result_of_the_plain_text(lang, keyword, text):
+    label = text[text.index("[") + 1 : text.index("]")]
+    plain = text[: text.index("[")] + label + text[text.index(")") + 1 :]
+    linked = check_keyword_in_intro(_page(text), keyword, lang=lang)
+    assert linked == check_keyword_in_intro(_page(plain), keyword, lang=lang)
+
+
+def test_intro_limit_counts_the_visible_text_of_a_link():
+    text = "Берите [сладости](https://shop.example/" + "a" * 150 + "/) и конфеты."
+    result = check_keyword_in_intro(_page(text), "конфеты")
+    assert (result["passed"], result["in_first_sentence"]) == (True, True)
+
+
+def test_counts_keep_keyword_order():
+    text = "Конфеты с игрушкой оптом. Игрушки с конфетами оптом."
+    assert check_keyword_density(text, "игрушки с конфетами оптом", "ru")["exact_count"] == 1

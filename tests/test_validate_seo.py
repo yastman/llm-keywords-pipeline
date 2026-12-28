@@ -71,7 +71,7 @@ Questions.
         assert result["total_h2"] == 4
 
     def test_ru_h2_with_partial_keyword_match(self):
-        """RU H2 matches the keyword words in order with up to 2 other words in between."""
+        """RU H2 matches the keyword words with up to 2 other words in between."""
         from llm_keywords_pipeline.validate.seo import check_keywords_in_h2
 
         text = """# Title
@@ -84,7 +84,7 @@ Some text.
 
 Questions.
 """
-        # щетка/для/авто occur in the H2 in this order, "мойки" between them is fine
+        # щетка/для/авто occur in the H2, "мойки" between them is fine
         result = check_keywords_in_h2(text, "щетка для авто", lang="ru")
         assert result["with_keyword"] >= 1
 

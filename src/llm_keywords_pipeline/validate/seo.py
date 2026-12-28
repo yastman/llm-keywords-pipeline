@@ -22,7 +22,7 @@ from pathlib import Path
 
 from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS
 from llm_keywords_pipeline.core.keywords import KeywordMatcher, keyword_matches_text
-from llm_keywords_pipeline.core.text import extract_h2s
+from llm_keywords_pipeline.core.text import extract_h2s, strip_link_destinations
 
 
 def detect_language(file_path: str) -> str:
@@ -72,6 +72,7 @@ def check_keyword_in_intro(text: str, keyword: str, limit: int = 150, lang: str 
         Dict с результатами
     """
     # Убираем H1 заголовок, берём только текст после него
+    text = strip_link_destinations(text)  # before the limit: a cut link has no closing bracket
     lines = text.split("\n")
     intro_text = ""
     found_h1 = False

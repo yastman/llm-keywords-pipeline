@@ -25,7 +25,12 @@ import re
 import warnings
 from functools import lru_cache
 
-from llm_keywords_pipeline.core.text import _APOSTROPHES, STOPWORDS_RU, STOPWORDS_UK
+from llm_keywords_pipeline.core.text import (
+    _APOSTROPHES,
+    STOPWORDS_RU,
+    STOPWORDS_UK,
+    strip_link_destinations,
+)
 
 # =============================================================================
 # Tokens
@@ -46,11 +51,12 @@ _FUNCTION_WORDS = frozenset(w for w in STOPWORDS_RU | STOPWORDS_UK if len(w) <= 
 
 def keyword_tokens(text: str) -> list[str]:
     """
-    Lowercase tokens of a keyword or a text, in order.
+    Lowercase tokens of a keyword or a text, in order; a markdown link gives its label only.
 
     "Крем-мыло 1,5 л, 5W30" → ["крем", "мыло", "1.5", "л", "5w30"]
     """
-    tokens = _TOKEN_RE.findall(text.lower().translate(_TOKEN_APOSTROPHES))
+    visible = strip_link_destinations(text)
+    tokens = _TOKEN_RE.findall(visible.lower().translate(_TOKEN_APOSTROPHES))
     return [t.replace(",", ".") for t in tokens]
 
 
@@ -347,8 +353,8 @@ class KeywordMatcher:
         """
         Поиск по леммам — основной метод.
 
-        Every significant keyword token is in the text, in keyword order, with at most
-        MAX_GAP other tokens between neighbours and none after a number («1 кг»).
+        Every significant keyword token has its own place in the text, in any order, with at
+        most MAX_GAP other tokens between neighbours; a number and its unit («1 кг») stay together.
 
         Returns:
             (found: bool, matched_form: str | None)
@@ -367,22 +373,40 @@ class KeywordMatcher:
         positions = [i for i, t in enumerate(all_tokens) if t not in _FUNCTION_WORDS]
         tokens = [all_tokens[i] for i in positions]
 
-        for start, token in enumerate(tokens):
-            if self.morph.same_word(kw[0], token):
-                end = self._match_rest(kw, tokens, start)
-                if end is not None:
-                    return (True, " ".join(all_tokens[positions[start] : positions[end] + 1]))
+        parts = self._split_parts(kw)
+        for start in range(len(tokens)):
+            end = self._match_parts(parts, tokens, range(start, start + 1))
+            if end is not None:
+                return (True, " ".join(all_tokens[positions[start] : positions[end - 1] + 1]))
 
         return (False, None)
 
-    def _match_rest(self, kw: list[str], tokens: list[str], pos: int) -> int | None:
-        """Index of the last keyword token in tokens, given kw[0] at pos; None if no match."""
-        if len(kw) == 1:
-            return pos
-        max_gap = 0 if _NUMBER_RE.fullmatch(kw[0]) else self.MAX_GAP
-        for i in range(pos + 1, min(pos + max_gap + 2, len(tokens))):
-            if self.morph.same_word(kw[1], tokens[i]):
-                end = self._match_rest(kw[1:], tokens, i)
+    @staticmethod
+    def _split_parts(kw: list[str]) -> list[list[str]]:
+        """Parts free to change places: a number with the token after it, or a single token."""
+        parts: list[list[str]] = []
+        for token in kw:
+            if parts and len(parts[-1]) == 1 and _NUMBER_RE.fullmatch(parts[-1][0]):
+                parts[-1].append(token)
+            else:
+                parts.append([token])
+        return parts
+
+    def _in_row_at(self, part: list[str], tokens: list[str], pos: int) -> bool:
+        """True if the tokens of part stand in a row in tokens from pos."""
+        window = tokens[pos : pos + len(part)]
+        return len(window) == len(part) and all(map(self.morph.same_word, part, window))
+
+    def _match_parts(self, parts: list[list[str]], tokens: list[str], starts: range) -> int | None:
+        """Position after the last part when the parts stand in tokens, the first in starts."""
+        for start in starts:
+            for n, part in enumerate(parts):
+                if not self._in_row_at(part, tokens, start):
+                    continue
+                end = start + len(part)
+                rest = parts[:n] + parts[n + 1 :]
+                if rest:
+                    end = self._match_parts(rest, tokens, range(end, end + self.MAX_GAP + 1))
                 if end is not None:
                     return end
         return None
@@ -391,13 +415,9 @@ class KeywordMatcher:
         """Occurrences of the significant keyword tokens in a row (inflected forms count)."""
         kw = significant_tokens(keyword)
         tokens = significant_tokens(text)
-        n = len(kw)
-        if not n:
+        if not kw:
             return 0
-        return sum(
-            all(map(self.morph.same_word, kw, tokens[i : i + n]))
-            for i in range(len(tokens) - n + 1)
-        )
+        return sum(self._in_row_at(kw, tokens, i) for i in range(len(tokens)))
 
     def find_in_text(self, keyword: str, text: str) -> tuple[bool, str | None]:
         """

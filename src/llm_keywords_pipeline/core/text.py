@@ -283,6 +283,11 @@ def get_stopwords(lang: str = "ru") -> frozenset[str]:
 # =============================================================================
 
 
+def strip_link_destinations(text: str) -> str:
+    """Replace each markdown link with its visible label."""
+    return re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
+
+
 def clean_markdown(text: str) -> str:
     """
     Remove markdown formatting for analysis (SSOT).
@@ -318,7 +323,7 @@ def clean_markdown(text: str) -> str:
     text = re.sub(r"^#+\s+", "", text, flags=re.MULTILINE)
 
     # Remove links (keep text)
-    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
+    text = strip_link_destinations(text)
 
     # Remove bold/italic
     text = re.sub(r"\*{1,2}([^*]+)\*{1,2}", r"\1", text)
