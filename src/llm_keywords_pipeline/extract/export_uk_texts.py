@@ -4,6 +4,7 @@ export_uk_category_texts.py — Export Ukrainian category content to a single CS
 
 Reads:
   - uk/categories/{slug}/data/{slug}_clean.json
+  - uk/categories/{slug}/meta/{slug}_meta.json
   - uk/categories/{slug}/content/{slug}_uk.md
 
 Writes:
@@ -19,6 +20,7 @@ import sys
 from collections.abc import Iterable
 from pathlib import Path
 
+from llm_keywords_pipeline.core.clean_json import keyword_entries
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, SEMANTICS_CSV
 
 # main() prints a sign that a CP1251 console cannot encode
@@ -30,24 +32,23 @@ UK_CATEGORIES_DIR = ROOT / "uk" / "categories"
 
 
 def _load_json(path: Path) -> dict:
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
 def _read_text(path: Path) -> str:
-    return path.read_text(encoding="utf-8").strip() + "\n"
+    return path.read_text(encoding="utf-8-sig").strip() + "\n"
 
 
 def _slugify_l3(l3_name: str) -> str:
-    from llm_keywords_pipeline.core.seo import slug_for
+    from llm_keywords_pipeline.core.seo import get_mappings_for_lang, slug_for
 
-    return slug_for(l3_name)
+    # The structure CSV may name categories in either language
+    ru_slugs, _ = get_mappings_for_lang("ru")
+    return ru_slugs.get(l3_name) or slug_for(l3_name, "uk")
 
 
-def iter_slugs_from_semantics_csv(csv_path: Path | None) -> Iterable[str]:
-    if csv_path is None or not csv_path.exists():
-        return
-
-    with csv_path.open("r", encoding="utf-8", newline="") as f:
+def iter_slugs_from_semantics_csv(csv_path: Path) -> Iterable[str]:
+    with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
         reader = csv.reader(f)
         for row in reader:
             if not row:
@@ -59,48 +60,46 @@ def iter_slugs_from_semantics_csv(csv_path: Path | None) -> Iterable[str]:
                     yield _slugify_l3(l3)
 
 
+def _uk_folders() -> list[str]:
+    return sorted(p.name for p in UK_CATEGORIES_DIR.glob("*") if p.is_dir())
+
+
 def get_slugs_in_order() -> list[str]:
-    slugs: list[str] = []
-    seen = set()
+    """UK folders in structure CSV order; without a structure CSV, all of them by name."""
+    folders = _uk_folders()
+    if SEMANTICS_CSV is None or not SEMANTICS_CSV.exists():
+        return folders
 
-    for slug in iter_slugs_from_semantics_csv(SEMANTICS_CSV):
-        if slug in seen:
-            continue
-        if (UK_CATEGORIES_DIR / slug).is_dir():
-            slugs.append(slug)
-            seen.add(slug)
-
-    # Fallback: whatever exists on disk.
-    if not slugs:
-        for p in sorted(UK_CATEGORIES_DIR.glob("*")):
-            if p.is_dir():
-                slugs.append(p.name)
-
-    return slugs
+    listed = dict.fromkeys(iter_slugs_from_semantics_csv(SEMANTICS_CSV))
+    return [slug for slug in listed if slug in folders]
 
 
 def build_rows(slugs: list[str]) -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
     for slug in slugs:
         json_path = UK_CATEGORIES_DIR / slug / "data" / f"{slug}_clean.json"
+        meta_path = UK_CATEGORIES_DIR / slug / "meta" / f"{slug}_meta.json"
         md_path = UK_CATEGORIES_DIR / slug / "content" / f"{slug}_uk.md"
 
         if not json_path.exists():
             raise SystemExit(f"Missing JSON: {json_path}")
+        if not meta_path.exists():
+            raise SystemExit(f"Missing meta: {meta_path}")
         if not md_path.exists():
             raise SystemExit(f"Missing content: {md_path}")
 
         data = _load_json(json_path)
-        seo = data.get("seo_titles") or {}
-        meta = seo.get("meta") or {}
+        meta_file = _load_json(meta_path)
+        meta = meta_file.get("meta") or {}
+        keywords = keyword_entries(data)
 
         rows.append(
             {
                 "slug": slug,
                 "language": (data.get("language") or "uk"),
-                "category_name_uk": (data.get("category_name_uk") or ""),
-                "h1": (seo.get("h1") or ""),
-                "main_keyword": (seo.get("main_keyword") or ""),
+                "category_name_uk": (data.get("category_name_uk") or data.get("name") or ""),
+                "h1": (meta_file.get("h1") or ""),
+                "main_keyword": (keywords[0]["keyword"] if keywords else ""),
                 "meta_title": (meta.get("title") or ""),
                 "meta_description": (meta.get("description") or ""),
                 "text_md": _read_text(md_path),
@@ -139,8 +138,11 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     slugs = get_slugs_in_order()
+    for folder in _uk_folders():
+        if folder not in slugs:
+            print(f"Not in the structure CSV, not exported: {UK_CATEGORIES_DIR / folder}")
     if not slugs:
-        raise SystemExit(f"No categories found in: {UK_CATEGORIES_DIR}")
+        raise SystemExit(f"No categories to export in: {UK_CATEGORIES_DIR}")
 
     rows = build_rows(slugs)
     write_csv_file(Path(args.output), rows)
