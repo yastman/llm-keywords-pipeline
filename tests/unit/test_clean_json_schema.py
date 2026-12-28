@@ -11,7 +11,12 @@ from pathlib import Path
 import pytest
 
 from llm_keywords_pipeline.analyze import duplicates as analyze_duplicates
-from llm_keywords_pipeline.core.clean_json import keyword_entries, keyword_groups
+from llm_keywords_pipeline.core.clean_json import (
+    keyword_entries,
+    keyword_groups,
+    read_json,
+    write_json_atomic,
+)
 from llm_keywords_pipeline.generate.all_meta import get_primary_keyword
 from llm_keywords_pipeline.sync import merge_master, update_volume
 from llm_keywords_pipeline.sync.semantics import group_by_category, load_master_csv, sync_category
@@ -80,7 +85,8 @@ class TestMasterRoundTrip:
         csv_path = tmp_path / "master.csv"
         merge_master.save_master_csv(rows, csv_path)
         for category, cat_rows in group_by_category(load_master_csv(csv_path)).items():
-            sync_category(category, cat_rows, tmp_path / "categories", dry_run=False)
+            stats = sync_category(category, cat_rows, tmp_path / "categories")
+            write_json_atomic(stats["path"], stats["data"])
         return read(clean)
 
     def test_dict_in_same_dict_out(self, tmp_path):
@@ -95,7 +101,8 @@ class TestMasterRoundTrip:
 class TestSemanticsSync:
     def _sync(self, tmp_path: Path, data: dict, rows: list[dict]) -> dict:
         clean = write_clean(tmp_path, data)
-        sync_category("cat", rows, tmp_path / "categories", dry_run=False)
+        stats = sync_category("cat", rows, tmp_path / "categories")
+        write_json_atomic(stats["path"], stats["data"])
         return read(clean)
 
     def test_csv_volume_and_membership_applied_in_groups(self, tmp_path):
@@ -132,7 +139,8 @@ class TestSemanticsSync:
     def test_new_file_is_dict_of_groups(self, tmp_path):
         (tmp_path / "categories").mkdir()
         rows = [{"keyword": "a", "volume": 1, "type": "keyword", "use_in": ""}]
-        sync_category("cat", rows, tmp_path / "categories", dry_run=False)
+        stats = sync_category("cat", rows, tmp_path / "categories")
+        write_json_atomic(stats["path"], stats["data"])
         result = read(tmp_path / "categories" / "cat" / "data" / "cat_clean.json")
         assert result["keywords"] == {"supporting": [{"keyword": "a", "volume": 1}]}
 
@@ -147,6 +155,20 @@ class TestSemanticsSync:
         assert result["keywords"]["commercial"] == [
             {"keyword": "a", "volume": 1, "use_in": expected}
         ]
+
+
+class TestFiles:
+    def test_bom_is_ignored(self, tmp_path):
+        path = tmp_path / "x.json"
+        path.write_text('{"keywords": []}', encoding="utf-8-sig")
+        assert read_json(path) == {"keywords": []}
+
+    def test_failed_write_leaves_old_file_whole(self, tmp_path):
+        path = write_clean(tmp_path, DICT_DATA)
+        # a lone surrogate cannot be encoded: the write itself fails
+        with pytest.raises(UnicodeEncodeError):
+            write_json_atomic(path, {"keywords": [{"keyword": "\ud800"}]})
+        assert read(path) == DICT_DATA
 
 
 class TestReadersAcceptDict:

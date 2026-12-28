@@ -66,6 +66,8 @@ Run commands from the repo root with `uv run`; data paths are absolute or under 
    first.
    - The CSV decides which keywords a file holds: an entry the CSV lacks is dropped, a new
      one lands in `supporting`.
+   - A second spelling of a key the CSV still has stays in the file: only an edit of the
+     JSON removes it.
    - A category with no CSV rows is only reported; name it in `--categories` to clear it.
    - Clear it before `sync.merge_master`, which else puts its keywords back in the CSV.
    - An empty `use_in` cell keeps the file's value; to remove `use_in`, edit the JSON.
@@ -83,6 +85,8 @@ Run commands from the repo root with `uv run`; data paths are absolute or under 
    `sync.update_volume` (no flags) rewrites their volumes from
    `key_all.csv`, in place.
    - Sync pending CSV edits before `sync.merge_master`: it overwrites the CSV.
+   - Rows that `--excel` adds get the category `uncategorized`, which `sync.semantics` skips:
+     give each row you keep a real category in the CSV before the sync.
    - After `sync.update_volume` run `sync.merge_master` before the next sync: the sync
      writes the CSV volumes back over the new ones.
 

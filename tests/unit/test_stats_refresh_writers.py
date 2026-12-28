@@ -3,7 +3,7 @@
 import json
 
 from llm_keywords_pipeline.core.clean_json import refresh_stats_totals
-from llm_keywords_pipeline.core.synonyms import apply_cleanup
+from llm_keywords_pipeline.core.synonyms import analyze_category, apply_cleanup
 
 STATS = {"before": 9, "after": 3, "total_volume": 175}
 
@@ -27,15 +27,16 @@ def _read(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def test_stats_count_extra_group_and_missing_volume():
+def test_stats_count_extra_group_and_empty_volumes():
     keywords = _keywords()
     keywords["extra"] = [{"keyword": "epsilon", "volume": 7}, {"keyword": "zeta"}]
+    keywords["extra"].append({"keyword": "eta", "volume": None})
     data = {"keywords": keywords, "stats": dict(STATS)}
 
     refresh_stats_totals(data)
 
-    # every list group counts; an entry without volume counts as 0
-    assert data["stats"] == {"before": 9, "after": 5, "total_volume": 182}
+    # every list group counts; a null or missing volume counts as 0
+    assert data["stats"] == {"before": 9, "after": 6, "total_volume": 182}
 
 
 def _synonym_category(tmp_path, data):
@@ -59,7 +60,7 @@ def test_synonyms_cleanup_refreshes_stats(tmp_path):
         tmp_path, {"keywords": _synonym_keywords(), "stats": {"after": 3, "total_volume": 180}}
     )
 
-    assert apply_cleanup(cat) == 1
+    assert apply_cleanup(analyze_category(cat)) == 1
 
     assert _read(cat / "data" / "cat_clean.json")["stats"] == {"after": 2, "total_volume": 130}
 
@@ -67,6 +68,6 @@ def test_synonyms_cleanup_refreshes_stats(tmp_path):
 def test_synonyms_cleanup_adds_no_stats(tmp_path):
     cat = _synonym_category(tmp_path, {"keywords": _synonym_keywords()})
 
-    assert apply_cleanup(cat) == 1
+    assert apply_cleanup(analyze_category(cat)) == 1
 
     assert "stats" not in _read(cat / "data" / "cat_clean.json")

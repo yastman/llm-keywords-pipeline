@@ -2,13 +2,18 @@
 """Создание/обновление master CSV из существующих источников."""
 
 import csv
+import io
 import json
 import sys
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from llm_keywords_pipeline.core.clean_json import keyword_entries
+from llm_keywords_pipeline.core.clean_json import (
+    keyword_entries,
+    read_json,
+    write_text_atomic,
+)
 from llm_keywords_pipeline.core.config import PROJECT_ROOT
 from llm_keywords_pipeline.core.coverage import keyword_key
 
@@ -28,7 +33,7 @@ def extract_category_slug(clean_file: Path) -> str:
     """Извлекает slug категории из пути или содержимого файла."""
     # Try from file content first
     try:
-        data = json.loads(clean_file.read_text(encoding="utf-8"))
+        data = read_json(clean_file)
         if "id" in data:
             return data["id"]
     except (json.JSONDecodeError, OSError):
@@ -40,7 +45,7 @@ def extract_category_slug(clean_file: Path) -> str:
 
 def collect_from_clean_json(clean_file: Path) -> list[dict]:
     """Собирает ключи из одного _clean.json файла."""
-    data = json.loads(clean_file.read_text(encoding="utf-8"))
+    data = read_json(clean_file)
     category = extract_category_slug(clean_file)
     rows = []
 
@@ -168,11 +173,11 @@ def save_master_csv(rows: list[dict], output_path: Path):
     # Sort
     sorted_rows = sorted(rows, key=lambda r: (r["category"], -(r["volume"] or 0)))
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(output_path, "w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=CSV_COLUMNS)
-        writer.writeheader()
-        writer.writerows(sorted_rows)
+    text = io.StringIO(newline="")
+    writer = csv.DictWriter(text, fieldnames=CSV_COLUMNS)
+    writer.writeheader()
+    writer.writerows(sorted_rows)
+    write_text_atomic(output_path, text.getvalue())
 
 
 def main():

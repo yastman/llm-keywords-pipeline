@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """Обновление частотности keywords из CSV файла."""
 
+import copy
 import csv
-import json
 from pathlib import Path
 
-from llm_keywords_pipeline.core.clean_json import keyword_entries, refresh_stats_totals
+from llm_keywords_pipeline.core.clean_json import (
+    keyword_groups,
+    read_json,
+    refresh_stats_totals,
+    write_json_atomic,
+)
 from llm_keywords_pipeline.core.config import PROJECT_ROOT
 from llm_keywords_pipeline.core.coverage import keyword_key
 
@@ -38,43 +43,33 @@ def load_csv_volumes() -> dict[str, int]:
     return volumes
 
 
-def update_category(clean_file: Path, volumes: dict[str, int]) -> tuple[int, int]:
-    """Обновляет volume в _clean.json. Возвращает (обновлено, всего).
+def update_category(clean_file: Path, volumes: dict[str, int]) -> tuple[dict, list[str], int]:
+    """Готовит новые volume одного _clean.json, файл не пишет.
 
     volumes: {keyword_key: volume}, как возвращает load_csv_volumes.
+    Возвращает (новые данные файла, строка вывода на каждый изменённый ключ, всего ключей).
+    null или volume без поля = 0: ноль из CSV его не заменяет.
     """
-    data = json.loads(clean_file.read_text(encoding="utf-8"))
-    updated = 0
+    data = read_json(clean_file)
+    changes = []
     total = 0
 
-    # Обновляем keywords: dict групп (primary/secondary/...) или плоский список
-    keywords = keyword_entries(data)
-    for kw in keywords:
-        total += 1
-        keyword = keyword_key(kw["keyword"])
-        if keyword in volumes:
-            old_vol = kw.get("volume", 0)
-            new_vol = volumes[keyword]
-            if old_vol != new_vol:
+    # keywords: dict групп (primary/secondary/...) или плоский список; затем synonyms
+    lists = [
+        ("keyword", f" [{group}]" if group else "", items)
+        for group, items in keyword_groups(data).items()
+    ]
+    lists.append(("synonym", "", data.get("synonyms", [])))
+    for kind, where, items in lists:
+        for kw in items:
+            total += 1
+            old_vol = kw.get("volume")
+            new_vol = volumes.get(keyword_key(kw["keyword"]))
+            if new_vol is not None and new_vol != (old_vol or 0):
                 kw["volume"] = new_vol
-                updated += 1
+                changes.append(f"{kind} {kw['keyword']!r}{where}: volume {old_vol} → {new_vol}")
 
-    # Обновляем synonyms
-    for kw in data.get("synonyms", []):
-        total += 1
-        keyword = keyword_key(kw["keyword"])
-        if keyword in volumes:
-            old_vol = kw.get("volume", 0)
-            new_vol = volumes[keyword]
-            if old_vol != new_vol:
-                kw["volume"] = new_vol
-                updated += 1
-
-    if updated > 0:
-        refresh_stats_totals(data)
-        clean_file.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-
-    return updated, total
+    return data, changes, total
 
 
 def main():
@@ -87,14 +82,26 @@ def main():
     total_keywords = 0
     files_updated = 0
 
-    for clean_file in sorted(CATEGORIES_DIR.rglob("*_clean.json")):
-        updated, total = update_category(clean_file, volumes)
-        total_updated += updated
+    # Сначала читаются все файлы: ошибка в одном останавливает запуск до первой записи
+    plans = [
+        (clean_file, *update_category(clean_file, volumes))
+        for clean_file in sorted(CATEGORIES_DIR.rglob("*_clean.json"))
+    ]
+
+    for clean_file, data, changes, total in plans:
+        total_updated += len(changes)
         total_keywords += total
-        if updated > 0:
+        if changes:
+            old_stats = copy.copy(data.get("stats"))
+            refresh_stats_totals(data)
+            write_json_atomic(clean_file, data)
             files_updated += 1
             slug = clean_file.stem.replace("_clean", "")
-            print(f"  {slug}: {updated} обновлено")
+            print(f"  {slug}: {len(changes)} обновлено")
+            for change in changes:
+                print(f"    ~ {change}")
+            if data.get("stats") != old_stats:
+                print(f"    ~ stats {old_stats} → {data['stats']}")
 
     print(f"\n✅ Итого: {total_updated} из {total_keywords} ключей обновлено")
     print(f"✅ Файлов изменено: {files_updated}")
