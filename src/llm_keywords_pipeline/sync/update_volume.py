@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Обновление частотности keywords из CSV файла."""
 
+import argparse
 import copy
 import csv
+import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 from llm_keywords_pipeline.core.clean_json import (
@@ -71,7 +74,19 @@ def update_category(clean_file: Path, volumes: dict[str, int]) -> tuple[dict, li
     return data, changes, total
 
 
-def main():
+def main(argv: Sequence[str] = ()) -> None:
+    parser = argparse.ArgumentParser(
+        prog="uv run python -m llm_keywords_pipeline.sync.update_volume",
+        description="Rewrite keyword volumes of the RU _clean.json files, in place, "
+        "from key_all.csv.",
+        allow_abbrev=False,
+    )
+    parser.parse_args(argv)
+    if not CSV_FILE.is_file():
+        sys.exit(f"❌ File not found: {CSV_FILE}")
+    if not CATEGORIES_DIR.is_dir():
+        sys.exit(f"❌ Directory not found: {CATEGORIES_DIR}")
+
     print("📊 Обновление частотности из key_all.csv...\n")
 
     volumes = load_csv_volumes()
@@ -107,4 +122,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])
