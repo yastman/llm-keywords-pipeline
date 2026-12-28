@@ -2,7 +2,11 @@
 """Tests for merge_to_master.py"""
 
 import json
+import sys
 
+import pytest
+
+from llm_keywords_pipeline.sync import merge_master
 from llm_keywords_pipeline.sync.merge_master import (
     collect_from_clean_json,
     find_clean_json_files,
@@ -289,3 +293,126 @@ class TestSaveMasterCsv:
         lines = csv_path.read_text(encoding="utf-8").strip().split("\n")
         assert lines[1].startswith("b,5,")
         assert lines[2].startswith("a,,")
+
+
+OLD_CSV = (
+    "keyword,volume,category,type,use_in\n"
+    "ключ а,500,a,keyword,\n"
+    "ключ б,1900,b,keyword,\n"
+    "без файла,70,c,keyword,\n"
+    "ничей,30,uncategorized,keyword,\n"
+)
+
+
+class TestMain:
+    """The command on a temporary data root with real _clean.json and Excel files."""
+
+    @pytest.fixture
+    def root(self, tmp_path):
+        self.write_clean(tmp_path, "a", "ключ а", 500)
+        self.write_clean(tmp_path, "b", "ключ б", 1900)
+        (tmp_path / "master.csv").write_text(OLD_CSV, encoding="utf-8")
+        return tmp_path
+
+    def write_clean(self, root, slug, keyword, volume):
+        path = root / "categories" / slug / "data" / f"{slug}_clean.json"
+        path.parent.mkdir(parents=True)
+        data = {"id": slug, "keywords": {"primary": [{"keyword": keyword, "volume": volume}]}}
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+    def write_excel(self, root, rows, volume_column="Точное вхождение"):
+        import pandas as pd
+
+        path = root / "volumes.xlsx"
+        pd.DataFrame(rows, columns=["Ключевое слово", volume_column]).to_excel(path, index=False)
+        return path
+
+    def run(self, monkeypatch, root, *excel):
+        argv = ["merge", "--categories", str(root / "categories")]
+        argv += ["--output", str(root / "master.csv")]
+        if excel:
+            argv += ["--excel", *map(str, excel)]
+        monkeypatch.setattr(sys, "argv", argv)
+        merge_master.main()
+
+    def volumes(self, root):
+        lines = (root / "master.csv").read_text(encoding="utf-8").splitlines()[1:]
+        return dict(line.split(",")[:2] for line in lines)
+
+    def assert_refused(self, monkeypatch, root, *excel):
+        with pytest.raises(SystemExit) as exc:
+            self.run(monkeypatch, root, *excel)
+        assert exc.value.code not in (0, None)
+        assert (root / "master.csv").read_text(encoding="utf-8") == OLD_CSV
+        return str(exc.value.code)
+
+    def test_broken_clean_json_keeps_old_csv(self, root, monkeypatch):
+        broken = root / "categories" / "b" / "data" / "b_clean.json"
+        broken.write_text('{"id": "b", "keywords": {},}', encoding="utf-8")
+        assert "b_clean.json" in self.assert_refused(monkeypatch, root)
+
+    def test_no_clean_json_keeps_old_csv(self, root, monkeypatch):
+        for path in (root / "categories").rglob("*_clean.json"):
+            path.unlink()
+        excel = self.write_excel(root, [("ключ а", 5)])
+        self.assert_refused(monkeypatch, root, excel)
+
+    def test_clean_json_without_keywords_keeps_old_csv(self, root, monkeypatch):
+        for path in (root / "categories").rglob("*_clean.json"):
+            path.write_text("{}", encoding="utf-8")
+        self.assert_refused(monkeypatch, root)
+
+    def test_missing_excel_keeps_old_csv(self, root, monkeypatch):
+        assert "none.xlsx" in self.assert_refused(monkeypatch, root, root / "none.xlsx")
+
+    def test_excel_without_volume_column_keeps_old_csv(self, root, monkeypatch):
+        excel = self.write_excel(root, [("ключ а", 5)], volume_column="Конкуренция")
+        self.assert_refused(monkeypatch, root, excel)
+
+    def test_excel_without_rows_keeps_old_csv(self, root, monkeypatch):
+        self.assert_refused(monkeypatch, root, self.write_excel(root, []))
+
+    def test_dropped_rows_printed_before_write(self, root, monkeypatch, capsys):
+        def stop(rows, path):
+            raise RuntimeError("write")
+
+        monkeypatch.setattr(merge_master, "save_master_csv", stop)
+        with pytest.raises(RuntimeError, match="write"):
+            self.run(monkeypatch, root)
+        assert "old CSV that disappear: 2\n" in capsys.readouterr().out
+
+    def test_first_run_without_old_csv(self, root, monkeypatch, capsys):
+        (root / "master.csv").unlink()
+        self.run(monkeypatch, root)
+        assert "old CSV that disappear: 0\n" in capsys.readouterr().out
+        assert self.volumes(root) == {"ключ а": "500", "ключ б": "1900"}
+
+    def test_documented_export_columns(self, root, monkeypatch):
+        rows = [("ключ а", 7), ("новый", 8)]
+        excel = self.write_excel(root, rows, volume_column="Показов в месяц")
+        self.run(monkeypatch, root, excel)
+        assert self.volumes(root) == {"ключ а": "7", "ключ б": "1900", "новый": "8"}
+
+    def test_exact_match_column_wins_over_impressions(self, root):
+        import pandas as pd
+
+        path = root / "both.xlsx"
+        row = {"Ключевое слово": ["к"], "Показов в месяц": [900], "Точное вхождение": [10]}
+        pd.DataFrame(row).to_excel(path, index=False)
+        assert load_excel_keywords(path) == {"к": 10}
+
+    @pytest.mark.parametrize("cell", [None, "н/д"])
+    def test_unreadable_volume_keeps_real_one(self, root, monkeypatch, capsys, cell):
+        excel = self.write_excel(root, [("ключ а", cell), ("ключ б", 5), ("новый", cell)])
+        self.run(monkeypatch, root, excel)
+        assert self.volumes(root) == {"ключ а": "500", "ключ б": "5", "новый": ""}
+        assert "no volume read for 2: ключ а, новый" in capsys.readouterr().out
+
+    @pytest.mark.parametrize("cell", ["2 900", "2\u00a0900", "2\u202f900"])
+    def test_volume_with_thousands_space(self, root, monkeypatch, cell):
+        self.run(monkeypatch, root, self.write_excel(root, [("ключ б", cell)]))
+        assert self.volumes(root)["ключ б"] == "2900"
+
+    def test_last_excel_row_wins_whatever_case(self, root):
+        excel = self.write_excel(root, [("ключ", 10), ("Ключ", 20), ("ключ", 30), ("КЛЮЧ", None)])
+        assert load_excel_keywords(excel) == {"ключ": 30}

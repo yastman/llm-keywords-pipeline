@@ -180,11 +180,10 @@ class TestReaderCallers:
 class TestSourcePrecedence:
     """lkp-euc: Excel/CSV volume sources resolve by keyword_key."""
 
-    def _run_merge(self, tmp_path, monkeypatch, sources: list[dict], clean: dict | None) -> list:
+    def _run_merge(self, tmp_path, monkeypatch, sources: list[dict], clean: dict) -> list:
         categories = tmp_path / "categories"
         categories.mkdir()
-        if clean is not None:
-            write_clean(tmp_path, clean)
+        write_clean(tmp_path, clean)
         names = [f"s{i}.xlsx" for i in range(len(sources))]
         by_name = dict(zip(names, sources, strict=True))
         monkeypatch.setattr(merge_master, "load_excel_keywords", lambda p: by_name[p.name])
@@ -200,8 +199,10 @@ class TestSourcePrecedence:
         assert self._run_merge(tmp_path, monkeypatch, sources, clean) == [("КЛЮЧ", 30)]
 
     def test_new_keyword_keeps_first_spelling(self, tmp_path, monkeypatch):
+        clean = {"id": "cat", "keywords": {"primary": [{"keyword": "ключ", "volume": 1}]}}
         sources = [{"Новый": 1}, {"новый": 2}]
-        assert self._run_merge(tmp_path, monkeypatch, sources, None) == [("Новый", 2)]
+        rows = self._run_merge(tmp_path, monkeypatch, sources, clean)
+        assert rows == [("ключ", 1), ("Новый", 2)]
 
     def _load_volumes(self, tmp_path, monkeypatch, capsys, lines: list[str]):
         csv_file = tmp_path / "key_all.csv"

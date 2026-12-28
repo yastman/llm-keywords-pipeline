@@ -74,7 +74,8 @@ Run commands from the repo root with `uv run`; data paths are absolute or under 
    `commercial` in the JSON.
    Related commands, RU only (they scan `categories/`, never `uk/`):
    `sync.merge_master [--excel f.xlsx ...]` rebuilds the master CSV from the RU
-   `_clean.json` files; `sync.update_volume` (no flags) rewrites their volumes from
+   `_clean.json` files, so rows not yet synced into one are lost: sync them first;
+   `sync.update_volume` (no flags) rewrites their volumes from
    `key_all.csv`, in place.
 
    UK has no CSV and no sync: you make each UK file yourself by translating and adapting
