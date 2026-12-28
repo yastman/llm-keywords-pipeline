@@ -35,6 +35,13 @@ def root(tmp_path):
     (tmp_path / "structure.csv").write_text("", encoding="utf-8")
     _add_category(tmp_path / "categories")
     _add_category(tmp_path / "uk" / "categories")
+    content = tmp_path / "categories" / SLUG / "content" / f"{SLUG}_ru.md"
+    content.parent.mkdir()
+    content.write_text("# H1\n\nText", encoding="utf-8")
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "opencart_mapping.json").write_text(
+        json.dumps({"slug_to_id": {SLUG: 7}}), encoding="utf-8"
+    )
     return tmp_path
 
 

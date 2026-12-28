@@ -9,6 +9,7 @@ This module is intentionally test-first friendly:
 
 Writes RU content (`{slug}_ru.md`). Table and language id come from [opencart] of
 <data root>/project.toml: `table_prefix` and `language_ids.ru`; unset stops the command.
+Category ids come from `slug_to_id` of <data root>/data/opencart_mapping.json.
 """
 
 from __future__ import annotations
@@ -23,12 +24,10 @@ import markdown
 
 from llm_keywords_pipeline.core.config import PROJECT_ROOT
 from llm_keywords_pipeline.core.project import load_project, required
+from llm_keywords_pipeline.core.seo import parse_front_matter
 
 PROJECT_DIR = PROJECT_ROOT
 OUTPUT_FILE = PROJECT_DIR / "content_updates.sql"
-
-# Can be overridden in tests/usage.
-CATEGORY_MAP: dict[str, int] = {}
 
 
 def opencart_target(root: Path, lang: str) -> tuple[str, int]:
@@ -41,12 +40,26 @@ def opencart_target(root: Path, lang: str) -> tuple[str, int]:
     return f"{prefix}category_description", language_id
 
 
+def load_slug_to_id(root: Path) -> dict[str, int]:
+    """Category ids of <root>/data/opencart_mapping.json; a slug with an empty id is not mapped."""
+    path = root / "data" / "opencart_mapping.json"
+    try:
+        slug_to_id = json.loads(path.read_text(encoding="utf-8"))["slug_to_id"]
+        return {slug: int(category_id) for slug, category_id in slug_to_id.items() if category_id}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise SystemExit(
+            f'{path}: cannot read {{"slug_to_id": {{"<slug>": <category_id>}}}}: {exc!r}'
+        ) from exc
+
+
 def escape_sql(value: str) -> str:
     return value.replace("\\", "\\\\").replace("'", "\\'").replace('"', '\\"')
 
 
 def md_to_html(md_text: str) -> tuple[str, str]:
-    lines = md_text.splitlines()
+    # Front matter and blank lines may precede the H1
+    _, _, body = parse_front_matter(md_text.lstrip())
+    lines = body.splitlines()
     h1 = ""
     body_lines = lines
     if lines and lines[0].startswith("# "):
@@ -121,44 +134,41 @@ def _read_category_meta(slug: str) -> CategoryMeta:
 
 def generate_update_sql(slug: str, category_id: int) -> str:
     table, language_id = opencart_target(PROJECT_DIR, "ru")
-    md_text = _read_category_md(slug)
-    if not md_text:
+    h1, html = md_to_html(_read_category_md(slug) or "")
+    if not h1 and not html:
         return f"-- {slug} (category_id: {category_id})\n-- Нет контента\n"
 
-    h1, html = md_to_html(md_text)
     meta = _read_category_meta(slug)
-
-    html_sql = escape_sql(html)
-    h1_sql = escape_sql(h1)
-
-    # Empty meta is left out of SET so it never blanks the store's current value.
-    meta_lines = []
-    if meta.title:
-        meta_lines.append(f"    `meta_title` = '{escape_sql(meta.title)}',")
-    if meta.description:
-        meta_lines.append(f"    `meta_description` = '{escape_sql(meta.description)}',")
+    fields = {
+        "description": html,
+        "meta_title": meta.title,
+        "meta_description": meta.description,
+        "meta_h1": h1,
+    }
+    # An empty field is left out of SET so it never blanks the store's current value.
+    assignments = [
+        f"    `{name}` = '{escape_sql(value)}'" for name, value in fields.items() if value
+    ]
 
     return "\n".join(
         [
             f"-- {slug} (category_id: {category_id})",
             f"UPDATE `{table}`",
             "SET",
-            f"    `description` = '{html_sql}',",
-            *meta_lines,
-            f"    `meta_h1` = '{h1_sql}'",
+            ",\n".join(assignments),
             f"WHERE `category_id` = {category_id} AND `language_id` = {language_id};",
             "",
         ]
     )
 
 
-def _header_sql() -> str:
+def _header_sql(category_count: int) -> str:
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
     return "\n".join(
         [
             "-- SEO Content Updates",
             f"-- Сгенерировано: {now}",
-            f"-- Категорий: {len(CATEGORY_MAP)}",
+            f"-- Категорий: {category_count}",
             "",
             "SET NAMES utf8mb4;",
             "",
@@ -175,12 +185,19 @@ def main(argv: list[str] | None = None) -> None:
 
     # Check [opencart] before writing anything, even with no category to update
     opencart_target(PROJECT_DIR, "ru")
-    chunks: list[str] = [_header_sql()]
-    for slug, category_id in CATEGORY_MAP.items():
-        chunks.append(generate_update_sql(slug, category_id))
+    slug_to_id = load_slug_to_id(PROJECT_DIR)
+    chunks = [generate_update_sql(slug, category_id) for slug, category_id in slug_to_id.items()]
+    update_count = sum("\nUPDATE `" in chunk for chunk in chunks)
+    if not update_count:
+        raise SystemExit(
+            "No category mapped in data/opencart_mapping.json has RU content "
+            f"(categories/<slug>/content/<slug>_ru.md); {OUTPUT_FILE} is not written"
+        )
 
     OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT_FILE.write_text("\n".join(chunks).strip() + "\n", encoding="utf-8")
+    OUTPUT_FILE.write_text(
+        "\n".join([_header_sql(update_count), *chunks]).strip() + "\n", encoding="utf-8"
+    )
     print(f"SQL сохранён: {OUTPUT_FILE}")
 
 
