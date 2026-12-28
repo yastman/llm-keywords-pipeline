@@ -170,3 +170,13 @@ def test_usage_names_a_runnable_command(module, command, monkeypatch, capsys):
     assert f"uv run {command or f'python -m llm_keywords_pipeline.{module}'}" in out
     assert "python3 " not in out
     assert "--fix" not in out
+
+
+def test_density_command_loads_the_category_keywords():
+    """Only --with-keywords makes density report the main keyword phrase."""
+    deliver = (PROMPTS / "deliver.md").read_text(encoding="utf-8")
+    command = re.search(r"uv run llm-keywords-density (?:.*\\\n)*.*", deliver)
+    assert command
+    assert "--slug {slug} --with-keywords {slug}" in command[0]
+    agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    assert "`uv run llm-keywords-density <file.md> --slug <slug> --with-keywords <slug>`" in agents

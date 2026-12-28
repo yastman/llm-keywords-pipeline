@@ -46,7 +46,8 @@ uv run llm-keywords-check-seo \
   "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md" "{main_keyword}"
 
 uv run llm-keywords-density \
-  "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md" --slug {slug}
+  "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md" \
+  --slug {slug} --with-keywords {slug}
 
 uv run llm-keywords-audit-brands \
   "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md"
@@ -63,9 +64,10 @@ uv run python -m llm_keywords_pipeline.validate.meta \
   --keywords "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/data/{slug}_clean.json"
 ```
 
-`--with-analysis` и `--keywords` обязательны: без источника ключей coverage и проверка
-главного ключа в meta проходят на нуле ключей. Если в выводе есть `Could not load analysis`
-или `Cannot load keywords file`, проверка не засчитана, даже при PASS.
+`--with-analysis`, `--keywords` и `--with-keywords` обязательны: без источника ключей
+coverage и проверка главного ключа в meta проходят на нуле ключей, а `density` не считает
+плотность главного ключа. Если в выводе есть `Could not load analysis`,
+`Cannot load keywords file` или `Файл ключей не найден`, проверка не засчитана, даже при PASS.
 
 Значения exit codes: `AGENTS.md`, раздел Validators.
 
@@ -97,6 +99,10 @@ uv run python -m llm_keywords_pipeline.validate.meta \
 
 4. **Keyword Density** (`density`)
    - Main keyword: 1.0-2.5% (warning >2.5%, spam >3.0%)
+   - Смотреть строку `{main_keyword}` в таблице `Target Keywords Check`: это плотность всей
+     фразы, а stem-группа считает и слова вне её
+   - Exit code считается по отдельным словам и stem-группам, не по этой строке: сверить её
+     с диапазоном отдельно
    - Равномерное распределение (не кластеры): вычиткой
 
 5. **NER & Blacklist** (`audit-brands`)
@@ -109,13 +115,14 @@ uv run python -m llm_keywords_pipeline.validate.meta \
 
 ### Step 2: Fix Issues
 
-Если валидатор вышел не с 0 или вывел WARNING:
+Если валидатор вышел не с 0, вывел WARNING или главный ключ вне диапазона density:
 
 1. Определить проблемные секции по выводу валидатора
 2. Исправить контент
 3. Перезапустить Step 1 целиком
 
-WARNING можно оставить, только назвав его и причину в отчёте.
+WARNING и LOW главного ключа можно оставить, только назвав их и причину в отчёте. FAIL,
+BLOCKER и SPAM исправляются до сдачи.
 
 **Типичные ошибки:**
 
@@ -123,7 +130,7 @@ WARNING можно оставить, только назвав его и при�
 |--------|-----|
 | Water >70% | Убрать вводные слова, сократить параграфы |
 | Nausea >4.0 | Synonym rotation, разнообразить предложения |
-| Density <1.0% | Заменить синоним главным keyword в H2 или тексте, не добавляя текст |
+| Density <1.0% у главного ключа (LOW) | Заменить синоним главным keyword в H2 или тексте, не добавляя текст |
 | Competitor found | Убрать бренд или заменить названием вида товара |
 
 ### Step 3: Hand Over
@@ -135,8 +142,8 @@ WARNING можно оставить, только назвав его и при�
 ## Output Report
 
 Вернуть Orchestrator. «All checks passed» — только если все шесть валидаторов вышли с 0 и
-`audit-water` не вывел WARNING (на WARNING он тоже выходит с 0); иначе перечислить каждый
-оставленный WARNING с причиной.
+`audit-water` не вывел WARNING (на WARNING он тоже выходит с 0), а главный ключ в диапазоне
+density; иначе перечислить каждый оставленный WARNING и LOW с причиной.
 
 ```
 ✅ DELIVER завершён для {slug}
@@ -155,7 +162,7 @@ Files:
 - $LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/meta/{slug}_meta.json
 
 Metrics:
-- Density: {highest stem group}% (target: 1.0-2.5%)
+- Density: "{main_keyword}" {density}% (target: 1.0-2.5%)
 - Water: {water}% (target: 40-65%)
 - Classic Nausea: {nausea} (target: ≤3.5)
 - Academic Nausea: {academic}% (target: 7-9.5%)
@@ -170,14 +177,16 @@ Owner questions: {list or none}
 
 ### Если валидация провалена
 
+Провал — это FAIL, BLOCKER или SPAM. Названный WARNING сдаче не мешает.
+
 ```
 ❌ VALIDATION FAILED
 
 Failed checks:
-- audit-water: Water 75% (max 65%)
+- audit-water: Classic Nausea 4.2 (target: ≤3.5, BLOCKER >4.0), exit 1
 
 Action Required:
-1. Reduce water by removing intro phrases
+1. Apply synonym rotation to the most frequent word
 2. Re-run Step 1
 
 Do not hand over.
