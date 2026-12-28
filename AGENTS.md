@@ -63,8 +63,12 @@ Run commands from the repo root with `uv run`; data paths are absolute or under 
    sells); once step 2 has made its `_clean.json`, list it there under `excluded` with
    that reason (`prompts/intake.md`, section Excluding keywords).
 2. **Per-category JSON.** Push the master CSV into `_clean.json` files; review the dry run
-   first. The CSV decides which keywords a file holds: an entry the CSV lacks is dropped,
-   a new one lands in `supporting`.
+   first.
+   - The CSV decides which keywords a file holds: an entry the CSV lacks is dropped, a new
+     one lands in `supporting`.
+   - A category with no CSV rows is only reported; name it in `--categories` to clear it.
+   - Clear it before `sync.merge_master`, which else puts its keywords back in the CSV.
+   - An empty `use_in` cell keeps the file's value; to remove `use_in`, edit the JSON.
 
    ```bash
    uv run python -m llm_keywords_pipeline.sync.semantics [--categories a,b]         # dry run
@@ -78,6 +82,9 @@ Run commands from the repo root with `uv run`; data paths are absolute or under 
    `_clean.json` files, so rows not yet synced into one are lost: sync them first;
    `sync.update_volume` (no flags) rewrites their volumes from
    `key_all.csv`, in place.
+   - Sync pending CSV edits before `sync.merge_master`: it overwrites the CSV.
+   - After `sync.update_volume` run `sync.merge_master` before the next sync: the sync
+     writes the CSV volumes back over the new ones.
 
    UK has no CSV and no sync: you make each UK file yourself by translating and adapting
    the RU `_clean.json` into `uk/categories/{slug}/data/{slug}_clean.json` (same shape).

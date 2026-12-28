@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Синхронизация master CSV → _clean.json файлы."""
 
+import copy
 import csv
 import json
-from collections import defaultdict
+import re
+import sys
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from llm_keywords_pipeline.core.clean_json import (
@@ -22,6 +25,28 @@ CATEGORIES_DIR = ROOT / "categories"
 
 # Group of a keyword the CSV adds to a dict-of-groups file
 NEW_KEYWORD_GROUP = "supporting"
+
+ROW_TYPES = ("keyword", "synonym")
+
+
+def slug_error(slug: str | None) -> str | None:
+    """Why slug cannot name a category folder; None when it can."""
+    if not (slug or "").strip():
+        return "category is empty"
+    if slug in (".", "..") or re.search(r"[/\\*?\[\]]", slug or ""):
+        return f"category {slug!r} has path or pattern characters"
+    return None
+
+
+def row_errors(rows: list[dict]) -> list[str]:
+    """Rows that sync cannot place: a bad category or a type other than ROW_TYPES."""
+    errors = []
+    for row in rows:
+        if error := slug_error(row["category"]):
+            errors.append(f"{row['keyword']!r}: {error}")
+        if row["type"] not in ROW_TYPES:
+            errors.append(f"{row['keyword']!r}: type {row['type']!r} is not keyword or synonym")
+    return errors
 
 
 def load_master_csv(csv_path: Path) -> list[dict]:
@@ -85,40 +110,79 @@ def build_synonyms_list(rows: list[dict]) -> list[dict]:
 
 def merge_entries(
     old_groups: dict[str, list[dict]], csv_entries: list[dict], new_group: str
-) -> dict[str, list[dict]]:
-    """Applies CSV entries to the file's groups by keyword_key.
+) -> tuple[dict[str, list[dict]], list[tuple[str, str]]]:
+    """Applies CSV entries (volume DESC) to the file's groups; returns (groups, changes).
 
-    A matched entry stays in its group with its other fields (intent, ...); keyword,
-    volume and use_in come from the CSV. An entry the CSV lacks is dropped; a CSV entry
-    the file lacks goes to new_group. Each group is sorted by volume DESC.
-    A key the file holds in two groups matches only its first entry; the copy in the
-    second group is dropped on sync.
+    A CSV entry matches a file entry by exact spelling first, then by keyword_key. A
+    matched entry keeps its place and its other fields (intent, ...); keyword, volume and
+    a non-empty use_in come from the CSV. A CSV entry the file lacks is appended to
+    new_group; one whose keyword_key is already used is a repeat: it only raises the
+    volume to the highest.
+
+    A file entry the CSV lacks is dropped, but a second spelling of a used key stays as is:
+    merge_master writes one row for all spellings of a key.
+
+    changes: (sign, text) with "+" added, "-" dropped, "~" changed, "=" note, no change.
     """
-    positions: dict[str, tuple[str, int]] = {}
-    for group, items in old_groups.items():
-        for i, entry in enumerate(items):
-            positions.setdefault(keyword_key(entry["keyword"]), (group, i))
+    by_spelling: dict[str, tuple[str, int]] = {}
+    by_key: dict[str, tuple[str, int]] = {}
+    for group in sorted(old_groups, key=lambda g: g != "primary"):
+        for i, entry in enumerate(old_groups[group]):
+            by_spelling.setdefault(entry["keyword"], (group, i))
+            by_key.setdefault(keyword_key(entry["keyword"]), (group, i))
 
     matched: dict[tuple[str, int], dict] = {}
-    added = []
+    used: dict[str, dict] = {}
+    rest = []
     for row in csv_entries:
-        pos = positions.pop(keyword_key(row["keyword"]), None)
-        if pos is None:
-            added.append(row)
-            continue
-        old = old_groups[pos[0]][pos[1]]
-        matched[pos] = {**{k: v for k, v in old.items() if k != "use_in"}, **row}
+        pos = by_spelling.get(row["keyword"])
+        if pos is None or pos in matched:
+            rest.append(row)
+        else:
+            matched[pos] = row
+            used.setdefault(keyword_key(row["keyword"]), row)
 
-    result = {
-        group: [matched[(group, i)] for i in range(len(items)) if (group, i) in matched]
-        for group, items in old_groups.items()
-    }
+    added = []
+    changes = []
+    for row in rest:
+        key = keyword_key(row["keyword"])
+        if key in used:
+            used[key]["volume"] = max(used[key]["volume"], row["volume"])
+            changes.append(("=", f"{row['keyword']!r} ({row['volume']}): repeated CSV row"))
+            continue
+        used[key] = row
+        if key in by_key:
+            matched[by_key[key]] = row
+        else:
+            added.append(row)
+
+    result: dict[str, list[dict]] = {}
+    for group, items in old_groups.items():
+        result[group] = []
+        where = f" [{group}]" if group else ""
+        for i, old in enumerate(items):
+            name = f"{old['keyword']!r}{where}"
+            if (group, i) in matched:
+                new = {**old, **matched[(group, i)]}
+                diff = [
+                    f"{field} {old.get(field)!r} → {new.get(field)!r}"
+                    for field in ("keyword", "volume", "use_in")
+                    if old.get(field) != new.get(field)
+                ]
+                if diff:
+                    changes.append(("~", f"{name}: {', '.join(diff)}"))
+                result[group].append(new)
+            elif keyword_key(old["keyword"]) in used and by_spelling[old["keyword"]] == (group, i):
+                changes.append(("=", f"{name}: kept, the CSV has another spelling of it"))
+                result[group].append(old)
+            else:
+                changes.append(("-", f"{name} ({old.get('volume')})"))
+
     if added:
         result.setdefault(new_group, []).extend(added)
-    return {
-        group: sorted(items, key=lambda x: x.get("volume", 0), reverse=True)
-        for group, items in result.items()
-    }
+        where = f" [{new_group}]" if new_group else ""
+        changes += [("+", f"{row['keyword']!r}{where} ({row['volume']})") for row in added]
+    return result, changes
 
 
 def sync_category(
@@ -126,10 +190,13 @@ def sync_category(
 ) -> dict:
     """Синхронизирует одну категорию. Возвращает статистику.
 
-    CSV задаёт состав ключей и синонимов и их volume/use_in; всё прочее в файле
-    (группы keywords, поля ключей вроде intent, meta и др.) сохраняется;
+    CSV задаёт состав ключей и синонимов, их volume и непустой use_in; всё прочее в файле
+    (группы keywords, порядок и поля ключей вроде intent, meta, excluded) сохраняется.
+    Старый плоский список keywords сортируется по volume: его главный ключ — самый частотный;
     stats.total_volume и stats.after (если ключ есть) пересчитываются по новым ключам,
-    если stats есть.
+    если stats есть. Файл пишется, только если его данные изменились.
+
+    changes в статистике: (sign, kind, text), знаки см. merge_entries.
     """
     clean_path = find_clean_json_path(category, categories_dir)
 
@@ -151,23 +218,36 @@ def sync_category(
     # Update in place of the file's own shape: dict of groups stays dict, flat stays flat
     old_groups = keyword_groups(existing)
     new_group = FLAT_GROUP if FLAT_GROUP in old_groups else NEW_KEYWORD_GROUP
-    updated = dict(existing)
-    set_keyword_groups(updated, merge_entries(old_groups, new_keywords, new_group))
+    updated = copy.deepcopy(existing)
+    groups, kw_changes = merge_entries(old_groups, new_keywords, new_group)
+    changes = [(sign, "keyword", text) for sign, text in kw_changes]
+    if new_group == FLAT_GROUP:
+        by_volume = sorted(groups[FLAT_GROUP], key=lambda x: x.get("volume", 0), reverse=True)
+        if by_volume != groups[FLAT_GROUP]:
+            changes.append(("~", "order", "of the flat keywords list: by volume, highest first"))
+            groups[FLAT_GROUP] = by_volume
+    set_keyword_groups(updated, groups)
     if new_synonyms or "synonyms" in existing:
-        updated["synonyms"] = merge_entries(
+        synonyms, syn_changes = merge_entries(
             {FLAT_GROUP: existing.get("synonyms", [])}, new_synonyms, FLAT_GROUP
-        ).get(FLAT_GROUP, [])
+        )
+        updated["synonyms"] = synonyms[FLAT_GROUP]
+        changes += [(sign, "synonym", text) for sign, text in syn_changes]
     refresh_stats_totals(updated)
+    if updated.get("stats") != existing.get("stats"):
+        changes.append(("~", "stats", f"{existing['stats']} → {updated['stats']}"))
 
     stats = {
         "category": category,
         "keywords_before": old_kw_count,
         "keywords_after": len(keyword_entries(updated)),
         "synonyms_before": old_syn_count,
-        "synonyms_after": len(new_synonyms),
+        "synonyms_after": len(updated.get("synonyms", [])),
+        "updated": updated != existing,
+        "changes": changes,
     }
 
-    if not dry_run:
+    if not dry_run and stats["updated"]:
         clean_path.parent.mkdir(parents=True, exist_ok=True)
         clean_path.write_text(json.dumps(updated, ensure_ascii=False, indent=2), encoding="utf-8")
 
@@ -197,13 +277,31 @@ def main():
     rows = load_master_csv(args.csv)
     print(f"Loaded {len(rows)} rows")
 
+    selected = None
+    if args.categories is not None:
+        selected = {slug.strip() for slug in args.categories.split(",")}
+
+    errors = row_errors(rows)
+    errors += [f"--categories: {error}" for slug in selected or () if (error := slug_error(slug))]
+    if errors:
+        sys.exit("Nothing written, fix the input first:\n  " + "\n  ".join(errors))
+
     grouped = group_by_category(rows)
     print(f"Found {len(grouped)} categories\n")
 
-    # Filter categories if specified
-    if args.categories:
-        filter_cats = set(args.categories.split(","))
-        grouped = {k: v for k, v in grouped.items() if k in filter_cats}
+    in_files = {
+        path.name.removesuffix("_clean.json"): path
+        for path in args.categories_dir.rglob("*_clean.json")
+    }
+    # A full sync only reports these, by file name: it never reads them
+    without_rows = sorted(set(in_files) - set(grouped)) if selected is None else []
+
+    # Filter categories if specified; a selected file without CSV rows gets cleared
+    if selected is not None:
+        for slug in sorted(selected - set(grouped) - set(in_files)):
+            print(f"⚠️  {slug}: no CSV rows and no _clean.json\n")
+        known = set(grouped) | set(in_files)
+        grouped = {slug: grouped.get(slug, []) for slug in selected & known}
         print(f"Filtering to {len(grouped)} categories\n")
 
     # Skip uncategorized
@@ -212,33 +310,32 @@ def main():
         del grouped["uncategorized"]
 
     # Sync each category
-    total_stats = {"updated": 0, "kw_added": 0, "kw_removed": 0, "syn_added": 0, "syn_removed": 0}
+    updated = 0
+    totals: Counter[tuple[str, str]] = Counter()
 
     for category, cat_rows in sorted(grouped.items()):
         stats = sync_category(category, cat_rows, args.categories_dir, dry_run=dry_run)
+        updated += stats["updated"]
+        totals.update((sign, kind) for sign, kind, _ in stats["changes"])
 
-        kw_diff = stats["keywords_after"] - stats["keywords_before"]
-        syn_diff = stats["synonyms_after"] - stats["synonyms_before"]
-
-        if kw_diff != 0 or syn_diff != 0:
-            total_stats["updated"] += 1
-            if kw_diff > 0:
-                total_stats["kw_added"] += kw_diff
-            else:
-                total_stats["kw_removed"] += abs(kw_diff)
-            if syn_diff > 0:
-                total_stats["syn_added"] += syn_diff
-            else:
-                total_stats["syn_removed"] += abs(syn_diff)
-
+        if stats["updated"] or stats["changes"] or not cat_rows:
             print(
                 f"  {category}: kw {stats['keywords_before']}→{stats['keywords_after']}, "
                 f"syn {stats['synonyms_before']}→{stats['synonyms_after']}"
+                + ("" if cat_rows else " (no CSV rows)")
             )
+            for sign, kind, text in stats["changes"]:
+                print(f"    {sign} {kind} {text}")
 
-    print(f"\n{'Would update' if dry_run else 'Updated'}: {total_stats['updated']} categories")
-    print(f"Keywords: +{total_stats['kw_added']} / -{total_stats['kw_removed']}")
-    print(f"Synonyms: +{total_stats['syn_added']} / -{total_stats['syn_removed']}")
+    for slug in without_rows:
+        if error := slug_error(slug):
+            print(f"⚠️  {in_files[slug]}: bad file name, {error}; file left as is")
+        else:
+            print(f"⚠️  {slug}: no CSV rows, file left as is; to clear it: --categories {slug}")
+
+    print(f"\n{'Would update' if dry_run else 'Updated'}: {updated} categories")
+    for title, kind in (("Keywords", "keyword"), ("Synonyms", "synonym")):
+        print(f"{title}: +{totals['+', kind]} / -{totals['-', kind]} / ~{totals['~', kind]}")
 
     if dry_run:
         print("\n💡 Run with --apply to make changes")
