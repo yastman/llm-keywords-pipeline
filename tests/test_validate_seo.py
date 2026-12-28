@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for validate_seo.py UK language support."""
+"""Tests for validate.seo UK language support."""
 
 from llm_keywords_pipeline.validate.seo import detect_language
 

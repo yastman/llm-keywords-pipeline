@@ -26,14 +26,6 @@ class TestNormalizeKeyword:
         # "ручная мойка" -> "мойка ручная"
         assert normalize_keyword("ручная мойка") == "мойка ручная"
 
-    def test_stemming_prefixes(self):
-        # "полироль кузова" -> "кузов полир" (prefixes: полиров, полирал -> полир; кузов -> кузов)
-        # Wait, script logic:
-        # if w.startswith("полиров") or w.startswith("полирал")...
-        # "полироль" does NOT start with "полиров".
-        # Let's check script source again.
-        pass
-
     def test_stop_words_removal(self):
         kw = "шампунь для бесконтактной мойки"
         expected = "бесконтактной мойки шампунь"

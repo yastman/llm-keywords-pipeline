@@ -88,32 +88,6 @@ QUALITY_THRESHOLDS = {
 }
 
 # =============================================================================
-# Validation Modes
-# =============================================================================
-
-VALIDATION_MODES = {
-    "quality": {
-        "description": "Full QA mode - catches LLM degradation",
-        "checks": [
-            "structure",
-            "primary_keyword",
-            "coverage",
-            "quality",
-            "blacklist",
-            "length",
-            "content_standards",
-            "md_lint",
-        ],
-        "blockers": ["structure", "primary_keyword", "quality", "blacklist"],
-    },
-    "seo": {
-        "description": "Minimal SEO mode - ready for publish",
-        "checks": ["structure", "primary_keyword", "strict_blacklist"],
-        "blockers": ["primary_keyword", "strict_blacklist"],
-    },
-}
-
-# =============================================================================
 # Commercial Keywords (for coverage split)
 # =============================================================================
 
@@ -215,7 +189,6 @@ FALSE_POSITIVE_CITIES: list[str] = [
 # =============================================================================
 
 __version__ = "8.5.0"
-__standard__ = "Google 2025 (Depth over Length, Two-Mode Validation)"
 __updated__ = "2025-12-15"
 
 

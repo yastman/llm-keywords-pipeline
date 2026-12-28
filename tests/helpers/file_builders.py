@@ -27,7 +27,6 @@ class CategoryBuilder:
         }
         self._keywords: Any = {"primary": [{"keyword": "main keyword", "volume": 100}]}
         self._content: str | None = None
-        self._research: str | None = None
         self._clean_json_extra: dict[str, Any] = {}
 
     def with_slug(self, slug: str) -> "CategoryBuilder":
@@ -66,10 +65,6 @@ class CategoryBuilder:
 
     def with_content(self, markdown_text: str) -> "CategoryBuilder":
         self._content = markdown_text
-        return self
-
-    def with_research(self, markdown_text: str) -> "CategoryBuilder":
-        self._research = markdown_text
         return self
 
     def build(self, root_path: Path) -> Path:
@@ -119,12 +114,5 @@ class CategoryBuilder:
                 full_text = self._content
 
             content_file.write_text(full_text, encoding="utf-8")
-
-        # 4. Create research/
-        if self._research is not None:
-            res_dir = cat_dir / "research"
-            res_dir.mkdir(exist_ok=True)
-            res_file = res_dir / "RESEARCH_DATA.md"
-            res_file.write_text(self._research, encoding="utf-8")
 
         return cat_dir

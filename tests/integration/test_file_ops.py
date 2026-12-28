@@ -1,4 +1,5 @@
-from llm_keywords_pipeline.core.seo import load_json
+import json
+
 from tests.helpers.file_builders import CategoryBuilder
 
 
@@ -34,10 +35,9 @@ def test_category_builder_creates_structure(tmp_path):
     content_file = cat_dir / "content" / f"{slug}_ru.md"
     assert content_file.exists()
 
-    # Verify content using project utility
-    meta_data = load_json(meta_file)
+    meta_data = json.loads(meta_file.read_text(encoding="utf-8"))
     assert meta_data["title"] == "Integaration Test"
 
-    clean_data = load_json(clean_file)
+    clean_data = json.loads(clean_file.read_text(encoding="utf-8"))
     assert clean_data["slug"] == slug
     assert clean_data["keywords"]["primary"][0]["keyword"] == "k1"

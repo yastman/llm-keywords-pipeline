@@ -1,5 +1,5 @@
 # tests/unit/test_sync_semantics.py
-"""Tests for sync_semantics.py"""
+"""Tests for sync.semantics"""
 
 import json
 import sys

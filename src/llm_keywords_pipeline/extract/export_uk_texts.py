@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-export_uk_category_texts.py — Export Ukrainian category content to a single CSV.
+extract/export_uk_texts.py — Export Ukrainian category content to a single CSV.
 
 Reads:
   - uk/categories/{slug}/data/{slug}_clean.json

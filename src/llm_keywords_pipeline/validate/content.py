@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-validate_content.py — Content Validation (Google 2025 Approach)
+validate/content.py — Content Validation (Google 2025 Approach)
 
 Валидирует контент категории по структуре и качеству.
 НЕ использует жёсткие требования по объёму.
@@ -73,7 +73,7 @@ VALIDATION_MODES = ("quality", "seo")
 
 
 # =============================================================================
-# Text Processing (extract_h1, extract_h2s, extract_intro imported from text_utils)
+# Text Processing (extract_h1, extract_h2s, extract_intro imported from core.text)
 # =============================================================================
 
 
@@ -520,7 +520,7 @@ def check_length(text: str, keywords_count: int | None = None) -> dict:
 
 def check_content_standards(text: str, lang: str = "ru") -> dict:
     """
-    Check content against CONTENT_GUIDE.md requirements.
+    Check content against the content standards.
 
     Each check is required only when [content_standards] of <data root>/project.toml
     switches it on (safety_block, howto_steps, evergreen_math, warnings); none by default.

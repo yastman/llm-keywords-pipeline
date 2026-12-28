@@ -1,4 +1,4 @@
-"""Tests for validate_density.py UK support."""
+"""Tests for validate.density UK support."""
 
 from llm_keywords_pipeline.core.text import (
     STOPWORDS_RU,
@@ -56,7 +56,7 @@ class TestStopwords:
 
 
 class TestTokenizeStopwords:
-    """Tests for tokenize with stopwords removal (via text_utils)."""
+    """Tests for tokenize with stopwords removal (via core.text)."""
 
     def test_tokenize_removes_ru_stopwords(self):
         """Tokenize with remove_stopwords=True removes Russian stopwords."""

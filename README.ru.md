@@ -190,7 +190,6 @@ prompts/        intake/prepare/produce/deliver LLM workflow templates
 docs/           architecture, testing, research-workflow и public-version notes
 hooks/          git hooks: pre-commit и pre-push
 scripts/        загрузка SQL в базу данных
-archive/        старые разовые скрипты, только для справки
 .github/        конфиг Dependabot
 ```
 

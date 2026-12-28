@@ -1,5 +1,5 @@
 """
-keyword_utils.py — Unified Keyword Matching with Russian/Ukrainian Morphology
+core/keywords.py — Unified Keyword Matching with Russian/Ukrainian Morphology
 
 Единый модуль для:
 - Лемматизации (pymorphy3)
@@ -533,27 +533,6 @@ class CoverageChecker:
             "passed": coverage >= target,
             "found_keywords": found_keywords,
             "missing_keywords": missing_keywords,
-        }
-
-    def check_split(
-        self,
-        core_keywords: list[str],
-        commercial_keywords: list[str],
-        text: str,
-    ) -> dict:
-        """
-        Check coverage split by intent (core vs commercial).
-
-        Core keywords: target applies (WARNING if below)
-        Commercial keywords: INFO only (no penalty)
-        """
-        core_result = self.check(core_keywords, text)
-        comm_result = self.check(commercial_keywords, text, use_lemma=False)
-
-        return {
-            "core": core_result,
-            "commercial": comm_result,
-            "overall_passed": core_result["passed"],
         }
 
 

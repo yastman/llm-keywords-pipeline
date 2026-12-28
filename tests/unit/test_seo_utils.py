@@ -8,7 +8,6 @@ from llm_keywords_pipeline.core.seo import (
 from llm_keywords_pipeline.core.text import (
     clean_markdown,
     count_words,
-    normalize_text,
 )
 
 
@@ -73,22 +72,6 @@ class TestCleanMarkdown:
         assert clean_markdown("") == ""
 
 
-class TestNormalizeText:
-    def test_lowercase_preserved(self):
-        # normalize_text does NOT lowercase by default based on previous expectation
-        assert "TeSt" in normalize_text("TeSt")
-
-    def test_strip_and_spaces(self):
-        assert normalize_text("  test   text  ") == "test text"
-
-    def test_remove_punctuation(self):
-        text = "Hello, world! It's me."
-        normalized = normalize_text(text)
-        assert "," not in normalized
-        assert "!" not in normalized
-        assert "Hello world It's me" in normalized
-
-
 class TestCountWords:
     """Tests for count_words function."""
 
@@ -139,28 +122,3 @@ class TestCommercialModifiers:
         mods = get_commercial_modifiers("uk")
         assert "купити" in mods
         assert "ціна" in mods
-
-
-class TestJsonUtils:
-    """Tests for JSON load/save utilities."""
-
-    def test_save_and_load_json(self, tmp_path):
-        from llm_keywords_pipeline.core.seo import load_json, save_json
-
-        data = {"key": "value", "list": [1, 2, 3]}
-        file_path = tmp_path / "test.json"
-
-        # Test Save
-        save_json(data, file_path)
-        assert file_path.exists()
-
-        # Test Load
-        loaded = load_json(file_path)
-        assert loaded == data
-
-    def test_load_nonexistent_json(self, tmp_path):
-        from llm_keywords_pipeline.core.seo import load_json
-
-        # Should return empty dict and print error (suppressed here)
-        result = load_json(tmp_path / "nonexistent.json")
-        assert result == {}

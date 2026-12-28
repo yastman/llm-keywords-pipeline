@@ -1,4 +1,4 @@
-"""Tests for generate_sql.py"""
+"""Tests for generate.sql"""
 
 import json
 import os

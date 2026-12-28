@@ -72,18 +72,12 @@ default-groups = ["nlp", "dev", "test"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-extend-exclude = [
-    ".github_repos",
-    "archive",
-]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
 ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
-"archive/*" = ["E402", "E722", "E741", "E721", "F401", "F811", "F841", "B007", "B905"]
-".github_repos/*" = ["E402", "E722", "E741", "E721", "F401", "F811", "F841", "B007", "B905"]
 "tests/*" = ["E402"]
 
 [tool.ruff.format]
