@@ -194,6 +194,72 @@ class TestCityBlacklist:
         assert check_blacklist("## НАНЕСІТЬ РІВНИМ ШАРОМ")["cities"] == []
         assert check_blacklist("| Спосіб | Рівним шаром |")["cities"] == []
 
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "Плівка з високим рівнем захисту",
+            "Багаторівневий шов",
+            "Дворівнева полиця",
+            "Скрывает неровность стены",
+            "Рівне покриття без смуг",
+            "## Рівне покриття",
+            "| Дно | Рівне |",
+            "Суми замовлень від 1000 грн",
+            "Ровно 5 минут",
+            "## НАНЕСІТЬ",
+            "Набор киев для бильярда",
+            "[Доставка](/dostavka-kyiv)",
+        ],
+    )
+    def test_common_word_or_part_of_word_not_city(self, text):
+        assert check_blacklist(text)["cities"] == []
+
+    @pytest.mark.parametrize(
+        "text", ["Склад в Ровно. Скрывает неровность стены", "В Ровно ровно 5 складов"]
+    )
+    def test_city_nearby_does_not_turn_a_word_into_a_city(self, text):
+        assert [c["entity"] for c in check_blacklist(text)["cities"]] == ["ровно"]
+
+    @pytest.mark.parametrize(
+        ("text", "city"),
+        [
+            ("## Киев", "киев"),
+            ("## Київ", "київ"),
+            ("## КИЇВ", "київ"),
+            ("Киев принимает заказы", "киев"),
+            ("Київ приймає замовлення", "київ"),
+            ("| Місто | Термін |\n|---|---|\n| Київ | 1 день |", "київ"),
+            ("## Рівне", "рівне"),
+            ("## Ровно", "ровно"),
+            ("Самовивіз:\n\n- **Рівне**\n", "рівне"),
+        ],
+    )
+    def test_city_name_opens_heading_line_or_cell(self, text, city):
+        assert [c["entity"] for c in check_blacklist(text)["cities"]] == [city]
+
+    @pytest.mark.parametrize(
+        ("text", "cities"),
+        [
+            ("у Києві", ["київ"]),
+            ("в Рівному", ["рівне"]),
+            ("біля Рівного", ["рівне"]),
+            ("у Львові", ["львів"]),
+            ("в Одесі", ["одеса"]),
+            ("в Киеве", ["киев"]),
+            ("из Львова", ["львів"]),
+            ("в Ровно", ["ровно"]),
+            ("у КИЄВІ", ["київ"]),
+            ("Івано-Франківську", ["івано-франківськ"]),
+            ("в Ивано-Франковске", ["ивано-франковск"]),
+            ("Київ-Одеса", ["київ", "одеса"]),
+            ("Київ-Івано-Франківськ", ["київ", "івано-франківськ"]),
+            ("Kyiv office", ["kyiv"]),
+        ],
+    )
+    def test_declined_and_compound_city_found_once(self, text, cities):
+        found = [c["entity"] for c in check_blacklist(text)["cities"]]
+        assert sorted(found) == sorted(cities)
+
     def test_no_cities_in_clean_text(self):
         """Clean text should have no cities."""
         text = "Доставка по всей Украине"
@@ -243,6 +309,49 @@ class TestStrictPhrases:
         text = "В современном мире автохимия стала необходимостью"
         result = check_blacklist(text)
         assert len(result["strict_phrases"]) > 0
+
+    @pytest.mark.parametrize(
+        ("text", "lang"),
+        [
+            ("**Широкий** ассортимент конфет", "ru"),
+            ("широкий\nассортимент конфет", "ru"),
+            ("широкий [ассортимент](/catalog) конфет", "ru"),
+            ("_Широкий_ ассортимент конфет", "ru"),
+            ("`Широкий` ассортимент конфет", "ru"),
+            ("**Широкий** асортимент цукерок", "uk"),
+            ("широкий\nасортимент цукерок", "uk"),
+            ("Подарунки є невід'ємною частиною свята", "uk"),
+            ("Подарунки є невід’ємною частиною свята", "uk"),
+            ("Подарунки є невідʼємною частиною свята", "uk"),
+            ("Подарунки є невід`ємною частиною свята", "uk"),
+            ("Подарунки є невід′ємною частиною свята", "uk"),
+            ("Подарунки є **невід`ємною**\nчастиною свята", "uk"),
+        ],
+    )
+    def test_strict_phrase_found_in_visible_text(self, text, lang):
+        assert len(check_blacklist(text, lang)["strict_phrases"]) == 1
+
+    @pytest.mark.parametrize(
+        ("text", "lang"),
+        [
+            ("Выбор широкий\n\nассортимент конфет", "ru"),
+            ("## Выбор широкий\nассортимент конфет", "ru"),
+            ("* выбор широкий\n* ассортимент конфет", "ru"),
+            ("Вибір широкий\n\nасортимент цукерок", "uk"),
+        ],
+    )
+    def test_strict_phrase_not_joined_across_blocks(self, text, lang):
+        assert check_blacklist(text, lang)["strict_phrases"] == []
+
+    @pytest.mark.parametrize(
+        ("text", "lang", "entity"),
+        [
+            ("В **этой**\nстатье о конфетах", "ru", "в этой статье"),
+            ("У **цій**\nстатті про цукерки", "uk", "у цій статті"),
+        ],
+    )
+    def test_ai_fluff_found_in_visible_text(self, text, lang, entity):
+        assert [f["entity"] for f in check_blacklist(text, lang)["ai_fluff"]] == [entity]
 
 
 UK_NER_TEXT = "Доставка по Києву, Харкову та Тернополю від компанії Нова Пошта."

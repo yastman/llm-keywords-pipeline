@@ -202,6 +202,49 @@ def test_phrases_allow_drops_a_strict_phrase(data_root):
     assert found == ["у сучасному світі"]
 
 
+@pytest.mark.parametrize(
+    ("allow", "text", "lang"),
+    [
+        ("широкий ассортимент", "**Широкий** ассортимент", "ru"),
+        ("широкий ассортимент", "широкий\nассортимент", "ru"),
+        ("широкий асортимент", "**Широкий** асортимент", "uk"),
+        ("широкий асортимент", "широкий\nасортимент", "uk"),
+        *[("є невід'ємною частиною", f"є невід{a}ємною частиною", "uk") for a in "'’ʼ`′"],
+        ("є невідʼємною частиною", "є невід'ємною частиною", "uk"),
+    ],
+)
+def test_phrases_allow_covers_every_written_form(data_root, allow, text, lang):
+    from llm_keywords_pipeline.audit.ner_brands import check_blacklist
+
+    assert len(check_blacklist(text, lang)["strict_phrases"]) == 1
+
+    _toml(data_root, f'[blacklist]\nphrases_allow = ["{allow}"]\n')
+
+    assert check_blacklist(text, lang)["strict_phrases"] == []
+
+
+@pytest.mark.parametrize(
+    ("text", "brands"),
+    [
+        ("Возьмите [шампунь](https://koch.example/koch) для мойки", []),
+        ("Візьміть [шампунь](https://koch.example/koch) для миття", []),
+        ("Возьмите [шампунь](/a_(b)/koch) для мойки", []),
+        ("Возьмите [Koch](https://shop.example/a) для мойки", ["koch"]),
+        ("Візьміть [Koch](https://shop.example/a_(b)) для миття", ["koch"]),
+        ("Воск Turtle\nWax для кузова", ["turtle wax"]),
+        ("Віск **Turtle** Wax для кузова", ["turtle wax"]),
+        ("Віск [Turtle](/turtle) Wax для кузова", ["turtle wax"]),
+        ("## Воск Turtle\nWax для кузова", []),
+    ],
+)
+def test_brand_is_read_from_the_visible_text(data_root, text, brands):
+    from llm_keywords_pipeline.audit.ner_brands import check_blacklist
+
+    _toml(data_root, '[blacklist]\nbrands = ["Koch", "Turtle Wax"]\n')
+
+    assert [b["entity"] for b in check_blacklist(text)["brands"]] == brands
+
+
 # --- density category substrings -------------------------------------------------------
 
 

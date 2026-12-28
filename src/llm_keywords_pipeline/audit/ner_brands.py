@@ -172,6 +172,43 @@ def _is_city_abbreviation(text: str, dot: int) -> bool:
     return not (before and before[-1].isdigit())
 
 
+# Названия, которые в начале предложения обычно читаются как обычное слово:
+# "Рівне покриття", "Ровно 5 минут", "Суми замовлень"
+_COMMON_WORD_CITIES = {"рівне", "ровно", "суми", "сумы"}
+
+# Пробел внутри фразы: мягкий перенос строки — тоже пробел, пустая строка — граница
+_GAP = r"(?:[^\S\n]+|[^\S\n]*\n[^\S\n]*)"
+_APOSTROPHES = str.maketrans(dict.fromkeys("’ʼ`′", "'"))
+
+
+def _visible_text(text: str) -> str:
+    """Text the reader sees: no link targets and emphasis marks, line structure kept.
+
+    Unlike clean_markdown it keeps newlines, list markers and table bars: they bound
+    sentences for the city check. A backtick between letters is an apostrophe and stays.
+    """
+    text = re.sub(r"\]\((?:[^()]|\([^()]*\))*\)", "]", text)
+    text = re.sub(r"[\[\]]", "", text)
+    text = re.sub(r"^([ \t]*)\*(?=\s)", r"\1-", text, flags=re.MULTILINE)
+    text = re.sub(r"\*|(?<![^\W_])_+|_+(?![^\W_])", "", text)
+    text = re.sub(r"(?<![^\W\d_])`|`(?![^\W\d_])", "", text)
+    # Заголовок не продолжается на следующей строке
+    return re.sub(r"^([ \t]*#+[ \t].*)$", r"\1\n", text, flags=re.MULTILINE)
+
+
+def _phrase_regex(phrase: str) -> str:
+    """Regex of a plain phrase: any whitespace of one paragraph between its words."""
+    return _GAP.join(re.escape(word) for word in phrase.split())
+
+
+def _alone_on_line(text: str, start: int, end: int) -> bool:
+    """True if text[start:end] is the only word of its line ('## Рівне', '- Суми')."""
+    line_start = text.rfind("\n", 0, start) + 1
+    line_end = text.find("\n", end)
+    rest = text[line_start:start] + text[end : len(text) if line_end < 0 else line_end]
+    return not re.search(r"\w", rest)
+
+
 def _is_title_case(word: str) -> bool:
     """Capital first letter and not ALL-CAPS ('Рівне', not 'РІВНЕ' or 'рівне')."""
     return word[:1].isupper() and not word.isupper()
@@ -210,7 +247,9 @@ def _city_parse(word: str) -> tuple[str, bool] | None:
 
 def check_blacklist(text: str, lang: str = "ru") -> dict:
     """Проверяет текст на наличие запрещённых слов; strict и AI-fluff — списки языка lang (ru/uk)."""
+    text = _visible_text(text)
     text_lower = text.lower()
+    phrase_text = text_lower.translate(_APOSTROPHES)
     project = get_project()
 
     found_brands = []
@@ -220,18 +259,16 @@ def check_blacklist(text: str, lang: str = "ru") -> dict:
 
     # Проверка брендов
     for brand in project.blacklist_brands:
-        if brand in text_lower:
-            # Только целое слово: "ауди" не ловится внутри "аудиосистемы"
-            for match in re.finditer(rf"(?<!\w){re.escape(brand)}(?!\w)", text_lower):
-                start = max(0, match.start() - 30)
-                end = min(len(text), match.end() + 30)
-                context = text[start:end].replace("\n", " ")
-                found_brands.append(
-                    {"entity": brand, "type": "BRAND", "context": f"...{context}..."}
-                )
+        # Только целое слово: "ауди" не ловится внутри "аудиосистемы"
+        brand_regex = _phrase_regex(brand.translate(_APOSTROPHES))
+        for match in re.finditer(rf"(?<!\w){brand_regex}(?!\w)", phrase_text):
+            start = max(0, match.start() - 30)
+            end = min(len(text), match.end() + 30)
+            context = text[start:end].replace("\n", " ")
+            found_brands.append({"entity": brand, "type": "BRAND", "context": f"...{context}..."})
 
-    # Слова с городским разбором (Києві, Рівному, Львові) проверяются по разбору ниже,
-    # а не по основе-подстроке ("львов" внутри "львові"); cities = false — без городов
+    # Слова с городским разбором (Києві, Рівному, Львові) проверяются по разбору ниже;
+    # cities = false — без городов
     words = list(re.finditer(r"\w+", text_lower)) if project.blacklist_cities else []
     parses = [_city_parse(m.group()) for m in words]
     city_words = [(m, parsed) for m, parsed in zip(words, parses, strict=True) if parsed]
@@ -270,10 +307,23 @@ def check_blacklist(text: str, lang: str = "ru") -> dict:
         ):
             after_preposition[k] = True
 
-    # Проверка городов (с фильтрацией false positives)
+    # Названия через дефис — по разбору пары слов: "Івано-Франківську", "Київ-Івано-Франківськ"
+    for left, right in zip(words, words[1:], strict=False):
+        if text_lower[left.end() : right.start()] != "-":
+            continue
+        parsed = _city_parse(text_lower[left.start() : right.end()])
+        if parsed:
+            start = max(0, left.start() - 30)
+            end = min(len(text), right.end() + 30)
+            context = text[start:end].replace("\n", " ")
+            found_cities.append(
+                {"entity": parsed[0], "type": "CITY", "context": f"...{context}..."}
+            )
+
+    # Названия без городского разбора (Kyiv, Кропивницкий) — только целым словом
     for city in CITY_BLACKLIST if project.blacklist_cities else ():
-        if city in text_lower:
-            for match in re.finditer(re.escape(city), text_lower):
+        if city in text_lower and "-" not in city:
+            for match in re.finditer(rf"(?<!\w){re.escape(city)}(?!\w)", text_lower):
                 if any(m.start() <= match.start() < m.end() for m, _ in city_words):
                     continue
                 start = max(0, match.start() - 30)
@@ -287,7 +337,9 @@ def check_blacklist(text: str, lang: str = "ru") -> dict:
 
     # Форма, которая читается и как обычное слово (рівному: рівне/рівний, сумах: суми/сума,
     # києві: київ/кий), — город, если (а) с заглавной буквы не в начале предложения
-    # или (б) после предлога места / в списке после него. Строчная форма из
+    # или (б) после предлога места / в списке после него, или (в) само название с большой
+    # буквы или КАПСОМ в любом месте ("## КИЇВ", "Киев принимает заказы"); название из
+    # _COMMON_WORD_CITIES по (в) — только одно на строке ("## Рівне"). Строчная форма из
     # FALSE_POSITIVE_CITIES ("у сумах до 1000 грн", "до суми замовлення")
     # по (б) не считается, кроме "ровно": "в ровно" — город, как в is_false_positive_location.
     # Слово КАПСОМ ("## НАНЕСІТЬ РІВНИМ ШАРОМ") по (а) не считается.
@@ -302,7 +354,15 @@ def check_blacklist(text: str, lang: str = "ru") -> dict:
             title_case = _is_title_case(text[match.start() : match.end()])
             by_capital = title_case and not _starts_sentence(text, match.start())
             vetoed = not upper and word in FALSE_POSITIVE_CITIES and word != "ровно"
-            if not by_capital and not (after_preposition[k] and not vetoed):
+            by_name = (
+                upper
+                and word in CITY_BLACKLIST
+                and (
+                    word not in _COMMON_WORD_CITIES
+                    or _alone_on_line(text, match.start(), match.end())
+                )
+            )
+            if not by_capital and not by_name and not (after_preposition[k] and not vetoed):
                 continue
         start = max(0, match.start() - 30)
         end = min(len(text), match.end() + 30)
@@ -310,25 +370,36 @@ def check_blacklist(text: str, lang: str = "ru") -> dict:
         found_cities.append({"entity": lemma, "type": "CITY", "context": f"...{context}..."})
 
     # Проверка Strict Phrases (FAIL)
-    for phrase in STRICT_BLACKLIST_PHRASES[lang]:
-        if phrase in text_lower and phrase not in project.phrases_allow:
-            for match in re.finditer(re.escape(phrase), text_lower):
-                start = max(0, match.start() - 30)
-                end = min(len(text), match.end() + 30)
-                context = text[start:end].replace("\n", " ")
-                found_strict.append(
-                    {"entity": phrase, "type": "STRICT_BLACKLIST", "context": f"...{context}..."}
-                )
+    # Варианты фразы с разными апострофами — один шаблон; entity — как написано в тексте
+    allowed = {_phrase_regex(p.translate(_APOSTROPHES)) for p in project.phrases_allow}
+    strict = dict.fromkeys(
+        _phrase_regex(p.translate(_APOSTROPHES)) for p in STRICT_BLACKLIST_PHRASES[lang]
+    )
+    for phrase_regex in strict:
+        if phrase_regex in allowed:
+            continue
+        for match in re.finditer(phrase_regex, phrase_text):
+            start = max(0, match.start() - 30)
+            end = min(len(text), match.end() + 30)
+            context = text[start:end].replace("\n", " ")
+            entity = " ".join(text_lower[match.start() : match.end()].split())
+            found_strict.append(
+                {"entity": entity, "type": "STRICT_BLACKLIST", "context": f"...{context}..."}
+            )
 
     # Проверка AI-fluff
     for pattern in AI_FLUFF_PATTERNS[lang]:
-        matches = re.finditer(pattern, text_lower)
+        matches = re.finditer(pattern.replace(" ", _GAP), text_lower)
         for match in matches:
             start = max(0, match.start() - 20)
             end = min(len(text), match.end() + 20)
             context = text[start:end].replace("\n", " ")
             found_ai_fluff.append(
-                {"entity": match.group(), "type": "AI_FLUFF", "context": f"...{context}..."}
+                {
+                    "entity": " ".join(match.group().split()),
+                    "type": "AI_FLUFF",
+                    "context": f"...{context}...",
+                }
             )
 
     return {
