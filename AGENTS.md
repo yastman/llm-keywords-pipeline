@@ -34,6 +34,7 @@ categories/{slug}/content/{slug}_ru.md       category text (RU)
 categories/{slug}/meta/{slug}_meta.json      meta (RU)
 uk/categories/{slug}/...                     same for UK; text is content/{slug}_uk.md
 data/ru_semantics_master.csv                 master CSV: keyword,volume,category,type,use_in
+data/opencart_mapping.json                   shop category ids: {"slug_to_id": {"<slug>": <category_id>}}
 key_all.csv                                  volume export: columns "Ключевое слово","Показов в месяц"
 project.toml                                 client rules, see New client below
 brief.md                                     client facts (prompts/intake.md); only the agent reads it
@@ -145,6 +146,13 @@ never from a prompt or this file. No validator checks grammar or spelling: proof
    `<root>/project.toml: <key> is not set; this command needs it`: `[paths] semantics_csv`
    for `batch.generate`, `[opencart]` for `generate.sql`.
    SQL export exists for RU only (`generate.sql`); no command exports UK texts to SQL.
+   It covers only the slugs of `data/opencart_mapping.json`: take the ids from the shop database.
+   Upload the export with
+   `uv run --env-file <file> python scripts/upload_to_db.py <data root>/content_updates.sql`.
+   The env file holds the `DB_HOST`, `DB_PORT` and `MYSQL_*` names of `.env.example`;
+   the uploader does not load `.env` itself and falls back to the demo database.
+   MySQL does not count a row that already holds the same values as changed, so a repeated
+   upload prints 0 rows; on 0 after a first upload check the ids in the mapping and `language_ids`.
 
 Every section, commented (a B2B sweets shop as the example):
 

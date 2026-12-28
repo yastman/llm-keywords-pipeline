@@ -5,7 +5,7 @@ mysql-connector-python is an optional dependency — import is deferred so
 the rest of the package works without it.
 
 Usage:
-    uv run python scripts/upload_to_db.py <file.sql>
+    uv run --env-file .env python scripts/upload_to_db.py <file.sql>
 """
 
 from __future__ import annotations
@@ -69,22 +69,24 @@ def split_statements(sql: str) -> list[str]:
     ]
 
 
-def execute_sql_file(conn, sql_path: Path) -> int:
-    """Execute SQL statements from a file. Returns count of executed statements."""
+def execute_sql_file(conn, sql_path: Path) -> tuple[int, int]:
+    """Execute SQL statements from a file. Returns counts of statements and changed rows."""
     sql = sql_path.read_text(encoding="utf-8")
     statements = split_statements(sql)
     cursor = conn.cursor()
+    changed_rows = 0
     for stmt in statements:
         cursor.execute(stmt)
+        changed_rows += max(cursor.rowcount, 0)  # -1 = the statement has no row count
     conn.commit()
     cursor.close()
-    return len(statements)
+    return len(statements), changed_rows
 
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if not args:
-        print("Usage: python scripts/upload_to_db.py <file.sql>")
+        print("Usage: uv run --env-file .env python scripts/upload_to_db.py <file.sql>")
         return 1
 
     sql_path = Path(args[0])
@@ -100,13 +102,13 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     try:
-        count = execute_sql_file(conn, sql_path)
+        count, changed_rows = execute_sql_file(conn, sql_path)
     except Exception:
         conn.rollback()
         raise
     finally:
         conn.close()
-    print(f"✅ Executed {count} statement(s) from {sql_path}")
+    print(f"✅ Executed {count} statement(s) from {sql_path}, changed {changed_rows} row(s)")
     return 0
 
 

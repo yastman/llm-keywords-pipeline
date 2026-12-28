@@ -7,7 +7,7 @@ Fix: defer the import to the connect() function (lazy import).
 
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
 
@@ -111,10 +111,12 @@ class TestExecuteSqlFile:
         mock_cursor = MagicMock()
         mock_conn.cursor.return_value = mock_cursor
 
-        count = upload_to_db.execute_sql_file(mock_conn, sql_path)
+        mock_cursor.rowcount = 1
+
+        counts = upload_to_db.execute_sql_file(mock_conn, sql_path)
 
         assert [c.args[0] for c in mock_cursor.execute.call_args_list] == [first, second]
-        assert count == 2
+        assert counts == (2, 2)
 
     @pytest.mark.parametrize(
         ("sql", "expected"),
@@ -152,7 +154,7 @@ class TestExecuteSqlFile:
         assert statements[0] == "SET NAMES utf8mb4"
         assert "UPDATE `oc_category_description`" in statements[1]
 
-    def test_returns_statement_count(self, tmp_path):
+    def test_returns_statement_and_changed_row_counts(self, tmp_path):
         sql_path = tmp_path / "test.sql"
         sql_path.write_text(
             "INSERT INTO t VALUES (1);\nINSERT INTO t VALUES (2);", encoding="utf-8"
@@ -161,10 +163,11 @@ class TestExecuteSqlFile:
         mock_conn = MagicMock()
         mock_cursor = MagicMock()
         mock_conn.cursor.return_value = mock_cursor
+        type(mock_cursor).rowcount = PropertyMock(side_effect=[-1, 3])
 
-        count = upload_to_db.execute_sql_file(mock_conn, sql_path)
+        counts = upload_to_db.execute_sql_file(mock_conn, sql_path)
 
-        assert count == 2
+        assert counts == (2, 3)
         assert mock_cursor.execute.call_count == 2
         mock_conn.commit.assert_called_once()
 
@@ -188,17 +191,19 @@ class TestMain:
             result = upload_to_db.main([str(sql_path)])
         assert result == 1
 
-    def test_success_returns_0(self, tmp_path):
+    @pytest.mark.parametrize("rows", [0, 1])
+    def test_success_prints_changed_rows_and_returns_0(self, tmp_path, capsys, rows):
         sql_path = tmp_path / "test.sql"
-        sql_path.write_text("SELECT 1;", encoding="utf-8")
+        sql_path.write_text("UPDATE t SET a=1 WHERE id=1;", encoding="utf-8")
 
         mock_conn = MagicMock()
-        mock_conn.cursor.return_value = MagicMock()
+        mock_conn.cursor.return_value.rowcount = rows
 
         with patch.object(upload_to_db, "connect", return_value=mock_conn):
             result = upload_to_db.main([str(sql_path)])
 
         assert result == 0
+        assert f"changed {rows} row(s)" in capsys.readouterr().out
         mock_conn.close.assert_called_once()
         mock_conn.rollback.assert_not_called()
 
@@ -207,6 +212,7 @@ class TestMain:
         sql_path.write_text("SELECT 1; SELECT broken;", encoding="utf-8")
 
         mock_conn = MagicMock()
+        mock_conn.cursor.return_value.rowcount = 0
         mock_conn.cursor.return_value.execute.side_effect = [None, RuntimeError("syntax error")]
 
         with patch.object(upload_to_db, "connect", return_value=mock_conn):
