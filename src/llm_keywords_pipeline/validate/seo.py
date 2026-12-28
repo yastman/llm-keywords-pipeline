@@ -21,8 +21,8 @@ import sys
 from pathlib import Path
 
 from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS
-from llm_keywords_pipeline.core.keywords import MorphAnalyzer
-from llm_keywords_pipeline.core.text import _APOSTROPHES, extract_h2s
+from llm_keywords_pipeline.core.keywords import KeywordMatcher, keyword_matches_text
+from llm_keywords_pipeline.core.text import extract_h2s, strip_link_destinations
 
 
 def detect_language(file_path: str) -> str:
@@ -48,34 +48,14 @@ def normalize_keyword(keyword: str) -> str:
     return " ".join(keyword.lower().split())
 
 
-def get_token_lemmas(text: str, lang: str = "ru") -> list[str]:
-    """Токены текста по порядку: леммы кириллических слов длиннее 2 букв (UK м'який — одно слово) и латиница/цифры ([a-z0-9]+) как есть."""
-    morph = MorphAnalyzer("uk" if lang == "uk" else "ru")
-    tokens = []
-    for word in re.findall(
-        r"[а-яёїієґ]+(?:'[а-яёїієґ]+)*|[a-z0-9]+", text.lower().translate(_APOSTROPHES)
-    ):
-        if word.isascii():
-            tokens.append(word)
-        elif len(word) > 2:
-            tokens.append(morph.get_lemma(word))
-    return tokens
-
-
 def contains_keyword(text: str, keyword: str, lang: str = "ru") -> bool:
-    """True, если каждый токен keyword (лемма или латиница/цифры) есть в тексте; пустой keyword не найден."""
-    keyword_tokens = set(get_token_lemmas(keyword, lang))
-    return bool(keyword_tokens) and keyword_tokens <= set(get_token_lemmas(text, lang))
+    """True, если keyword есть в тексте по правилу KeywordMatcher; пустой keyword не найден."""
+    return keyword_matches_text(keyword, text, lang)
 
 
 def count_keyword_lemma_ngrams(text: str, keyword: str, lang: str = "ru") -> int:
-    """Вхождения подряд идущих токенов keyword в тексте (падежи допустимы, как в contains_keyword)."""
-    keyword_tokens = get_token_lemmas(keyword, lang)
-    text_tokens = get_token_lemmas(text, lang)
-    n = len(keyword_tokens)
-    if not n:
-        return 0
-    return sum(text_tokens[i : i + n] == keyword_tokens for i in range(len(text_tokens) - n + 1))
+    """Вхождения подряд идущих токенов keyword в тексте (падежи допустимы)."""
+    return KeywordMatcher(lang).count_in_row(keyword, text)
 
 
 def check_keyword_in_intro(text: str, keyword: str, limit: int = 150, lang: str = "ru") -> dict:
@@ -92,6 +72,7 @@ def check_keyword_in_intro(text: str, keyword: str, limit: int = 150, lang: str 
         Dict с результатами
     """
     # Убираем H1 заголовок, берём только текст после него
+    text = strip_link_destinations(text)  # before the limit: a cut link has no closing bracket
     lines = text.split("\n")
     intro_text = ""
     found_h1 = False
@@ -133,7 +114,7 @@ def check_keywords_in_h2(text: str, keyword: str, lang: str = "ru") -> dict:
     Проверка 2: Keywords в H2 заголовках
 
     Требование: минимум 2 из H2 должны содержать keyword.
-    H2 засчитывается, если в нём есть лемма каждого слова keyword (падежи допустимы, RU или UK).
+    H2 засчитывается, если keyword найден в нём по правилу KeywordMatcher (падежи допустимы, RU или UK).
 
     Args:
         text: Полный текст

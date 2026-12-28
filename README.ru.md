@@ -151,7 +151,7 @@ LLM может быстро написать черновик, но пайпла
 lemmatization и morphology-aware matching, а не только exact string match. Общий
 токенизатор (`core/text`), water audit для украинского и matching лемм в check-seo,
 density и coverage ключей (validate.content) оставляют слова с апострофом (`м'який`,
-с `'`, `’` или `ʼ`) одним токеном и приводят апостроф к `'`. NER и
+с `'`, `’` или `ʼ`; matching ключей понимает и `‘`) одним токеном и приводят апостроф к `'`. NER и
 морфология natasha работают только для русского; для украинского audit-brands
 пропускает NER, а water audit лемматизирует через pymorphy3.
 

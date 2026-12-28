@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS
-from llm_keywords_pipeline.core.keywords import MorphAnalyzer, keyword_matches_text
+from llm_keywords_pipeline.core.keywords import KeywordMatcher, keyword_matches_text
 from llm_keywords_pipeline.core.project import get_project
 from llm_keywords_pipeline.validate.seo import detect_language
 
@@ -385,21 +385,19 @@ def validate_h1(h1: str, primary_keyword: str, lang: str = "ru") -> dict[str, An
         result["message"] = "H1 or primary_keyword is empty"
         return result
 
-    h1_lower = h1.lower()
-    pk_lower = primary_keyword.lower()
+    matcher = KeywordMatcher(lang)
 
     # Check 1: Exact match (keyword in H1)
-    if pk_lower in h1_lower:
+    if matcher.match_exact(primary_keyword, h1):
         result["passed"] = True
         result["form"] = "exact"
         result["message"] = "OK (exact match)"
         return result
 
     # Check 2: Plural form match
-    morph = MorphAnalyzer(lang)
-    plural_form = morph.phrase_to_plural(primary_keyword)
+    plural_form = matcher.morph.phrase_to_plural(primary_keyword)
 
-    if plural_form.lower() in h1_lower:
+    if matcher.match_exact(plural_form, h1):
         result["passed"] = True
         result["form"] = "plural"
         result["message"] = "OK (plural form)"
