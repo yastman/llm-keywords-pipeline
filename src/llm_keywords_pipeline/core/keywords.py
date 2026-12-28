@@ -41,7 +41,6 @@ from llm_keywords_pipeline.core.text import (
 # or a Latin/digit run (5w30)
 _TOKEN_RE = re.compile(r"[а-яёїієґ]+(?:'[а-яёїієґ]+)*|[0-9]+[.,][0-9]+|[a-z0-9]+")
 _NUMBER_RE = re.compile(r"[0-9]+(?:\.[0-9]+)?")
-_TOKEN_APOSTROPHES = _APOSTROPHES | {ord("‘"): "'"}
 
 # Ignored by the matcher; every other short token (кг, шт, л, ач) is significant
 _FUNCTION_WORDS = frozenset(w for w in STOPWORDS_RU | STOPWORDS_UK if len(w) <= 2) | {
@@ -57,7 +56,7 @@ def keyword_tokens(text: str) -> list[str]:
     "Крем-мыло 1,5 л, 5W30" → ["крем", "мыло", "1.5", "л", "5w30"]
     """
     visible = strip_link_destinations(text)
-    tokens = _TOKEN_RE.findall(visible.lower().translate(_TOKEN_APOSTROPHES))
+    tokens = _TOKEN_RE.findall(visible.lower().translate(_APOSTROPHES))
     return [t.replace(",", ".") for t in tokens]
 
 

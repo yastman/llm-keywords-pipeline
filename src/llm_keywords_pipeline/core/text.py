@@ -283,6 +283,30 @@ def get_stopwords(lang: str = "ru") -> frozenset[str]:
 # =============================================================================
 
 
+# The first line must be a `key:`: a text may also open with a `---` rule
+_FRONT_MATTER_RE = re.compile(
+    r"\A\s*^---[ \t]*\r?\n(?=\w[\w -]*:).*?^---[ \t]*(?:\r?\n|\Z)", re.DOTALL | re.MULTILINE
+)
+
+# A line that opens with a bar
+_TABLE_ROW_RE = re.compile(r"^[ \t]*\|.*$", re.MULTILINE)
+# A table without outer bars: header, delimiter row, then the lines that hold a bar
+_BARE_TABLE_RE = re.compile(
+    r"^.*\|.*\n[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t\r]*(?:\n.*\|.*)*$",
+    re.MULTILINE,
+)
+
+
+def strip_front_matter(text: str) -> str:
+    """Text without the BOM and the YAML header; blank lines may precede the header."""
+    return _FRONT_MATTER_RE.sub("", text.removeprefix("\ufeff"))
+
+
+def _strip_tables(text: str) -> str:
+    """Drop whole table rows; a bar inside an ordinary line stays."""
+    return _TABLE_ROW_RE.sub(" ", _BARE_TABLE_RE.sub(" ", text))
+
+
 def strip_link_destinations(text: str) -> str:
     """Replace each markdown link with its visible label."""
     return re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
@@ -302,7 +326,7 @@ def clean_markdown(text: str) -> str:
     - Bold/italic
     - List markers
     - Code blocks
-    - Tables
+    - Tables (whole rows, cell text included)
 
     Args:
         text: Raw markdown text
@@ -311,10 +335,13 @@ def clean_markdown(text: str) -> str:
         Clean text without markdown formatting
     """
     # Remove YAML front matter
-    text = re.sub(r"^---\n.*?\n---\n", "", text, flags=re.DOTALL)
+    text = strip_front_matter(text)
 
     # Remove code blocks (triple backticks)
     text = re.sub(r"```.*?```", " ", text, flags=re.DOTALL)
+
+    # Remove tables
+    text = _strip_tables(text)
 
     # Remove inline code backticks but keep the code text
     text = re.sub(r"`([^`]+)`", r"\1", text)
@@ -331,9 +358,6 @@ def clean_markdown(text: str) -> str:
     # Remove list markers (unordered and ordered)
     text = re.sub(r"^[-*+]\s+", "", text, flags=re.MULTILINE)
     text = re.sub(r"^\s*\d+[.)]\s+", "", text, flags=re.MULTILINE)
-
-    # Remove tables
-    text = re.sub(r"\|.*?\|", " ", text)
 
     # Normalize whitespace
     text = re.sub(r"\s+", " ", text).strip()
@@ -381,8 +405,8 @@ def normalize_text(md: str) -> str:
     # 4. Headers (# Header → Header)
     text = re.sub(r"^#{1,6}\s+", "", text, flags=re.MULTILINE)
 
-    # 5. Tables (|...|)
-    text = re.sub(r"\|.*?\|", " ", text)
+    # 5. Tables (whole rows)
+    text = _strip_tables(text)
 
     # 6. Bold/italic (**bold** → bold)
     text = re.sub(r"[*_]{1,2}([^*_]+)[*_]{1,2}", r"\1", text)
@@ -429,34 +453,22 @@ def extract_h2s(text: str) -> list[str]:
     return re.findall(r"^##\s+(.+)$", text, re.MULTILINE)
 
 
-def extract_intro(text: str, max_lines: int = 5) -> str:
+def extract_intro(text: str) -> str:
     """
-    Extract intro paragraph (first text after H1).
+    Extract the opening: the text between H1 and the next heading of any level.
+
+    Without H1 the opening starts at the beginning of the text. Table rows are not part of it.
 
     Args:
-        text: Markdown text
-        max_lines: Maximum lines to include (default 5)
+        text: Markdown text without the YAML header (strip_front_matter)
 
     Returns:
-        Intro text as single string
+        Opening as a single string, line wraps joined
     """
-    lines = text.split("\n")
-    intro_lines = []
-    found_h1 = False
-
-    for line in lines:
-        if line.startswith("# "):
-            found_h1 = True
-            continue
-        if found_h1 and line.startswith("## "):
-            break
-        if found_h1:
-            if line.strip():
-                intro_lines.append(line.strip())
-            if len(intro_lines) >= max_lines:
-                break
-
-    return " ".join(intro_lines)
+    h1 = re.search(r"^#[ \t]+\S.*$", text, re.MULTILINE)
+    after_h1 = text[h1.end() :] if h1 else text
+    opening = re.split(r"^ {0,3}#{1,6}(?:\s|$)", after_h1, maxsplit=1, flags=re.MULTILINE)[0]
+    return " ".join(_strip_tables(opening).split())
 
 
 # =============================================================================
@@ -494,11 +506,11 @@ def count_chars_no_spaces(text: str) -> int:
 
 # Cyrillic/Latin letters and digits; an apostrophe between letters keeps the word whole (UK п'ять)
 _WORD_RE = re.compile(r"[а-яёїієґa-z0-9]+(?:'[а-яёїієґa-z0-9]+)*", re.IGNORECASE)
-_APOSTROPHES = str.maketrans({"’": "'", "ʼ": "'"})
+_APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "ʼ": "'"})
 
 
 def split_words(text: str) -> list[str]:
-    """Split text into words, case kept; ’ and ʼ normalised to '."""
+    """Split text into words, case kept; ’, ‘ and ʼ normalised to '."""
     return _WORD_RE.findall(text.translate(_APOSTROPHES))
 
 

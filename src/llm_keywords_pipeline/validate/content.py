@@ -57,6 +57,7 @@ from llm_keywords_pipeline.core.text import (
     extract_h1,
     extract_h2s,
     extract_intro,
+    strip_front_matter,
 )
 
 # MD-Linting (pymarkdownlnt)
@@ -345,8 +346,7 @@ def check_quality(text: str, lang: str = "ru") -> dict:
     }
 
     try:
-        clean_text = clean_markdown(text)
-        metrics = calculate_water_and_nausea(clean_text, lang=lang)
+        metrics = calculate_water_and_nausea(text, lang=lang)
         if metrics is None:
             results["error"] = "The text has no Cyrillic words: water and nausea are not measured"
             results["overall"] = "ERROR"
@@ -646,6 +646,7 @@ def check_markdown_lint(file_path: str) -> dict:
     Check Markdown structure using pymarkdownlnt.
 
     WARNING only (not blocker) - MD lint issues don't stop workflow.
+    The YAML header is not linted; line numbers are those of the file.
 
     Returns:
         Dict with violations list and overall status
@@ -658,9 +659,13 @@ def check_markdown_lint(file_path: str) -> dict:
         return results
 
     try:
-        # Create API instance and scan file
-        api = PyMarkdownApi()
-        scan_result = api.scan_path(file_path)
+        raw = Path(file_path).read_text(encoding="utf-8")
+        text = strip_front_matter(raw)
+        header_lines = raw.count("\n") - text.count("\n")
+
+        # MD013 (line length) is off: a paragraph is one line
+        api = PyMarkdownApi().disable_rule_by_identifier("md013")
+        scan_result = api.scan_string(text)
 
         # Check if scan was successful
         if not scan_result or not scan_result.scan_failures:
@@ -671,7 +676,7 @@ def check_markdown_lint(file_path: str) -> dict:
         for failure in scan_result.scan_failures[:10]:
             results["violations"].append(
                 {
-                    "line": failure.line_number,
+                    "line": failure.line_number + header_lines,
                     "column": failure.column_number,
                     "rule": failure.rule_id,
                     "description": failure.rule_description,
@@ -731,7 +736,7 @@ def validate_content(
         return {"error": f"File not found: {file_path}"}
 
     try:
-        text = path.read_text(encoding="utf-8")
+        text = strip_front_matter(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError) as e:
         return {"error": f"Cannot read {file_path} as UTF-8 text: {e}"}
 

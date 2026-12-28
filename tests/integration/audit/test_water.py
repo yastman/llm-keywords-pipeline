@@ -1,5 +1,7 @@
 """Tests for audit/water.py"""
 
+import pytest
+
 from llm_keywords_pipeline.audit.water import calculate_metrics_from_text
 
 
@@ -205,3 +207,15 @@ def test_cli_accepts_float_water_bounds(monkeypatch, tmp_path):
 
     assert water.main([str(md), "40", "62.5"]) == 0
     assert seen == {"lo": 40.0, "hi": 62.5}
+
+
+@pytest.mark.parametrize(
+    ("lang", "cells"), [("ru", ["это", "карамель", "и"]), ("uk", ["це", "карамель", "та"])]
+)
+def test_column_order_does_not_change_the_metrics(lang, cells):
+    def metrics(order):
+        rows = "\n".join(f"| {' | '.join(order)} |" for _ in range(6))
+        return calculate_metrics_from_text(f"Карамель на вес для магазина\n\n{rows}\n", lang)
+
+    assert metrics(cells) == metrics(cells[::-1]) == metrics([cells[1], cells[0], cells[2]])
+    assert metrics(cells)["total_words"] == 5

@@ -16,14 +16,18 @@ Exit codes:
     2 - FAIL (стоп)
 """
 
-import re
 import sys
 from pathlib import Path
 
 from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS
 from llm_keywords_pipeline.core.keywords import KeywordMatcher, keyword_matches_text
 from llm_keywords_pipeline.core.project import exit_on_broken_project
-from llm_keywords_pipeline.core.text import extract_h2s, strip_link_destinations
+from llm_keywords_pipeline.core.text import (
+    extract_h2s,
+    extract_intro,
+    strip_front_matter,
+    strip_link_destinations,
+)
 
 
 def detect_language(file_path: str) -> str:
@@ -61,7 +65,7 @@ def count_keyword_lemma_ngrams(text: str, keyword: str, lang: str = "ru") -> int
 
 def check_keyword_in_intro(text: str, keyword: str, limit: int = 150, lang: str = "ru") -> dict:
     """
-    Проверка 1: Main keyword в первых N символах (INTRO)
+    Проверка 1: Main keyword в первых N символах вступления (extract_intro)
 
     Args:
         text: Полный текст
@@ -72,26 +76,8 @@ def check_keyword_in_intro(text: str, keyword: str, limit: int = 150, lang: str 
     Returns:
         Dict с результатами
     """
-    # Убираем H1 заголовок, берём только текст после него
-    text = strip_link_destinations(text)  # before the limit: a cut link has no closing bracket
-    lines = text.split("\n")
-    intro_text = ""
-    found_h1 = False
-
-    for line in lines:
-        if line.startswith("# "):
-            found_h1 = True
-            continue
-        if found_h1 and line.strip():
-            intro_text = line.strip()[:limit]
-            break
-
-    # Если не нашли структуру с H1, берём первые N символов
-    if not intro_text:
-        # Убираем markdown разметку
-        clean_text = re.sub(r"^#+\s+.*$", "", text, flags=re.MULTILINE)
-        clean_text = re.sub(r"\*\*(.+?)\*\*", r"\1", clean_text)
-        intro_text = clean_text.strip()[:limit]
+    # Links go before the limit: a cut link has no closing bracket
+    intro_text = strip_link_destinations(extract_intro(text))[:limit]
 
     # Проверяем наличие keyword (с учётом падежей)
     found = contains_keyword(intro_text, keyword, lang)
@@ -217,7 +203,7 @@ def check_seo_structure(file_path: str, keyword: str) -> tuple[str, dict]:
 
     # Читаем файл
     with open(file_path, encoding="utf-8") as f:
-        text = f.read()
+        text = strip_front_matter(f.read())
 
     # Запускаем проверки
     intro_check = check_keyword_in_intro(text, keyword, lang=lang)

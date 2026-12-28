@@ -39,3 +39,33 @@ def test_skipped_mdlint_appears_in_summary_warnings(
     assert result["checks"]["md_lint"]["overall"] == ("PASS" if available else "SKIPPED")
     assert ("md_lint: skipped" in result["summary"]["warnings"]) is expected
     assert "grammar" not in result["checks"]
+
+
+_LONG = {
+    "ru": "Шоколадные конфеты для магазина и подарка, в коробках и на вес. " * 5,
+    "uk": "Шоколадні цукерки для магазину та подарунка, у коробках і на вагу. " * 5,
+}
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+def test_paragraph_on_one_line_has_no_violations(tmp_path, lang) -> None:
+    md = tmp_path / "doc.md"
+    md.write_text("# H1\n\n" + f"{_LONG[lang].strip()}\n\n" * 7 + "Кінець.\n", encoding="utf-8")
+
+    result = content.check_markdown_lint(str(md))
+
+    assert (result["overall"], result["violations"]) == ("PASS", [])
+
+
+@pytest.mark.parametrize("prefix", ["", "\ufeff", "\n"])
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+@pytest.mark.parametrize("title", ["Купить конфеты", "Купити цукерки"])
+def test_front_matter_is_not_linted_and_lines_stay(tmp_path, prefix, newline, title) -> None:
+    text = f"{prefix}---\nslug: test\ntitle: {title}\n---\n\n# H1\n\nТекст   \n"
+    md = tmp_path / "doc.md"
+    md.write_bytes(text.replace("\n", newline).encode())
+
+    violations = content.check_markdown_lint(str(md))["violations"]
+
+    line = text.split("\n").index("Текст   ") + 1
+    assert [(v["rule"], v["line"]) for v in violations] == [("MD009", line)]

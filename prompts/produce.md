@@ -60,7 +60,7 @@ signals printed by `analyze.category` are information only.
 
 1. **H1:** the category name; it contains `main_keyword`.
 2. **Opening paragraph:** its first sentence holds `main_keyword` and says what the
-   section sells. `validate.content` fails an opening (text before the first H2) under
+   section sells. `validate.content` fails an opening (text before the next heading) under
    30 words: a structure check, not a length goal.
 3. **H2 assortment:** the types and brands this category sells, each with real
    attributes from `brief.md` or the catalog (weight, packing: piece, box, display).
