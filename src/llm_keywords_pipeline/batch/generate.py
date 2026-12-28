@@ -9,8 +9,8 @@ Features:
 - Progress logging (batch_log.json)
 - Fix prompt on validation errors (written to a file; the LLM run is manual)
 - Resume: rerun every category whose last status is FAIL
-- Exit code 1 when any processed category failed; a category still without a text is
-  reported as pending, not as failed
+- Exit code 1 when any processed category failed or the structure CSV gives no category;
+  a category still without a text is reported as pending, not as failed
 
 Workflow per category:
 1. llm_keywords_pipeline.analyze.category → context for LLM
@@ -522,6 +522,13 @@ def process_all(only_pending: bool = False, analyze_only: bool = False) -> int:
     """Process all categories; returns the exit code."""
     log = load_batch_log()
     categories = get_all_categories()
+    if not categories:
+        print(
+            f"{SEMANTICS_CSV}: no categories found; a category is an 'L3: <name>' row followed by"
+            " keyword rows with a whole-number volume in the third column",
+            file=sys.stderr,
+        )
+        return 1
 
     print(f"\nFound {len(categories)} categories in CSV")
     print("=" * 60)
