@@ -31,7 +31,7 @@ from llm_keywords_pipeline.core.config import (
     STRICT_BLACKLIST_PHRASES,
 )
 from llm_keywords_pipeline.core.keywords import MorphAnalyzer
-from llm_keywords_pipeline.core.project import get_project
+from llm_keywords_pipeline.core.project import exit_on_broken_project, get_project
 from llm_keywords_pipeline.core.text import clean_markdown, strip_front_matter
 from llm_keywords_pipeline.validate.seo import detect_language
 
@@ -573,6 +573,8 @@ def main(argv: list[str] | None = None) -> int:
     if len(argv) < 1 or argv[0] in ("-h", "--help"):
         print(__doc__)
         return 0
+
+    exit_on_broken_project()
 
     filepath = argv[0]
     output_json = "--json" in argv

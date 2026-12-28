@@ -34,9 +34,16 @@ else:
 CATEGORIES_DIR = PROJECT_ROOT / "categories"
 DATA_DIR = PROJECT_ROOT / "data"
 TASKS_DIR = DATA_DIR / "tasks"
-_SEMANTICS_CSV_KEY = load_project(PROJECT_ROOT).semantics_csv
 # Structure CSV from [paths] semantics_csv of project.toml; None = not set.
-SEMANTICS_CSV: Path | None = PROJECT_ROOT / _SEMANTICS_CSV_KEY if _SEMANTICS_CSV_KEY else None
+SEMANTICS_CSV: Path | None
+
+
+def __getattr__(name: str) -> Path | None:
+    """SEMANTICS_CSV on first use: a broken project.toml must not fail the import of this module."""
+    if name != "SEMANTICS_CSV":
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    key = load_project(PROJECT_ROOT).semantics_csv
+    return PROJECT_ROOT / key if key else None
 
 
 def require_semantics_csv(path: Path | None) -> Path:

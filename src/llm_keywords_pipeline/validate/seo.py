@@ -21,6 +21,7 @@ from pathlib import Path
 
 from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS
 from llm_keywords_pipeline.core.keywords import KeywordMatcher, keyword_matches_text
+from llm_keywords_pipeline.core.project import exit_on_broken_project
 from llm_keywords_pipeline.core.text import (
     extract_h2s,
     extract_intro,
@@ -237,6 +238,8 @@ def main(argv: list[str] | None = None) -> int:
         print('Usage: uv run llm-keywords-check-seo <file.md> "<main_keyword>"')
         print('Example: uv run llm-keywords-check-seo content.md "активная пена"')
         return 0 if help_requested else 2
+
+    exit_on_broken_project()
 
     file_path = argv[0]
     keyword = argv[1]

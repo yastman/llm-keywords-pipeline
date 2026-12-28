@@ -266,6 +266,68 @@ def test_cli_ru_export_keeps_the_uk_export(tmp_path, args):
     assert uk_export.read_text(encoding="utf-8") == "previous uk export"
 
 
+def _add_text(root, lang, slug, text="# H1\n\nText"):
+    base = root / "uk" if lang == "uk" else root
+    content = base / "categories" / slug / "content"
+    content.mkdir(parents=True)
+    (content / f"{slug}_{lang}.md").write_text(text, encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("lang", "other", "export"),
+    [("ru", "uk", "content_updates.sql"), ("uk", "ru", "content_updates_uk.sql")],
+)
+def test_cli_names_finished_categories_without_id_and_exports_the_rest(
+    tmp_path, lang, other, export
+):
+    slug_to_id = {"with-text": 7, "null-id": None, "empty-id": ""}
+    root = _data_root(tmp_path, json.dumps({"slug_to_id": slug_to_id}))
+    _add_uk(root)
+    complete = _run_cli(root, "--lang", lang)
+    assert complete.returncode == 0, complete.stderr
+    expected = (root / export).read_text(encoding="utf-8").splitlines()
+    (root / export).write_text("previous", encoding="utf-8")
+    for slug in ("not-listed", "null-id", "empty-id"):
+        _add_text(root, lang, slug)
+    _add_text(root, lang, "front-matter-only", "---\nslug: a\n---\n")
+    _add_text(root, other, "other-language")
+
+    result = _run_cli(root, "--lang", lang)
+
+    assert result.returncode == 1
+    listed = [line.strip() for line in result.stderr.splitlines() if line.startswith("  ")]
+    assert listed == ["empty-id", "not-listed", "null-id"]
+    sql = (root / export).read_text(encoding="utf-8").splitlines()
+    # Line 2 is the generation time
+    assert sql[:1] + sql[2:] == expected[:1] + expected[2:]
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+def test_cli_names_finished_categories_when_nothing_is_exported(tmp_path, lang):
+    root = _data_root(tmp_path, '{"slug_to_id": {"no-text": 8}}')
+    _add_uk(root)
+
+    result = _run_cli(root, "--lang", lang)
+
+    assert result.returncode == 1
+    assert "is not written" in result.stderr
+    assert "\n  with-text\n" in result.stderr
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+def test_cli_without_any_content_lists_no_category(tmp_path, lang):
+    root = _data_root(tmp_path, '{"slug_to_id": {"no-text": 8}}')
+    _add_uk(root)
+    for path in root.rglob("with-text_*.md"):
+        path.unlink()
+
+    result = _run_cli(root, "--lang", lang)
+
+    assert result.returncode == 1
+    assert "is not written" in result.stderr
+    assert "Not exported" not in result.stderr
+
+
 @pytest.mark.parametrize(
     ("language_ids", "slug", "message"),
     [

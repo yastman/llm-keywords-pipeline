@@ -144,7 +144,9 @@ validate.meta skips the primary-keyword check ("No keywords to check"); without
 `--with-keywords` density (RU) reports single words and stems, never a keyword phrase.
 
 Exit codes: 0 PASS, 1 WARNING, 2 FAIL, except audit-brands (1 for any hit, WARNING or
-FAIL) and audit-water (0 PASS or WARNING, 1 BLOCKER). `validate.meta --all` scans
+FAIL) and audit-water (0 PASS or WARNING, 1 BLOCKER). A broken `project.toml` is exit 2 in
+all six, with one line naming the file and the key, or the parse error when the file is not
+valid UTF-8 TOML. `validate.meta --all` scans
 `./categories` and `./uk/categories` of the current directory, so run it from the data
 root (`uv run --project <repo> ...`).
 
@@ -177,6 +179,7 @@ never from a prompt or this file. No validator checks grammar or spelling: proof
    `$LLM_KEYWORDS_PROJECT_ROOT/content_updates.sql`.
    With `--lang uk` it exports the UK ones to `$LLM_KEYWORDS_PROJECT_ROOT/content_updates_uk.sql`.
    Both cover only the slugs of `data/opencart_mapping.json`: take the ids from the shop database.
+   Exit 1 with "SQL сохранён" means the file is written without the listed slugs: add their ids and rerun.
    Upload each export with
    `uv run --env-file <file> python scripts/upload_to_db.py "$LLM_KEYWORDS_PROJECT_ROOT/<export file>"`.
    The env file holds the `DB_HOST`, `DB_PORT` and `MYSQL_*` names of `.env.example`;
