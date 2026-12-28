@@ -47,7 +47,7 @@ def test_existing_meta_regenerated_with_force(tree):
     generated, _, _ = all_meta.process_categories(lang="ru", force=True)
     assert generated == 1
     meta = json.loads(tree.read_text(encoding="utf-8"))
-    assert meta["meta"]["title"] == "Тест ключ — купить, цены"
+    assert meta["meta"]["title"] == "Тест ключ — купить, цены и наличие"
     assert "производител" not in meta["meta"]["description"]
     assert "Опт" not in meta["meta"]["description"]
 
@@ -96,7 +96,7 @@ def test_short_description_gets_neutral_filler(tree, lang):
         "description"
     ]
 
-    assert description.startswith("Тест. ")
+    assert description.startswith("Тест ключ. ")
     assert 100 <= len(description) <= 160
 
 
@@ -105,7 +105,7 @@ def test_long_description_gets_no_filler(tree):
 
     description = all_meta.build_description("ru", "Тест ключ", "Тест", types)
 
-    assert description == f"Тест. {types[0].capitalize()}, {types[1]}."
+    assert description == f"Тест ключ. {types[0].capitalize()}, {types[1]}."
 
 
 @pytest.mark.parametrize("lang", ["ru", "uk"])
