@@ -189,3 +189,118 @@ def test_batch_without_arguments_prints_the_docstring(root):
     assert result.returncode == 0, result.stderr
     assert "batch.generate --resume" in result.stdout
     assert _files(root) == before
+
+
+GOOD, BAD, EMPTY, BROKEN = "horoshaya", "plohaya", "pustaya", "slomannaya"
+
+
+@pytest.fixture
+def batch_root(tmp_path):
+    """One category per outcome: valid text, text with blockers, no text, broken JSON."""
+    names = {GOOD: "Хорошая", BAD: "Плохая", EMPTY: "Пустая", BROKEN: "Сломанная"}
+    slugs = "\n".join(f'"{name}" = "{slug}"' for slug, name in names.items())
+    (tmp_path / "project.toml").write_text(
+        f'[paths]\nsemantics_csv = "structure.csv"\n\n[slugs.ru]\n{slugs}\n', encoding="utf-8"
+    )
+    (tmp_path / "structure.csv").write_text(
+        "".join(f"L3: {name},,\nактивная пена,,100\n" for name in names.values()),
+        encoding="utf-8",
+    )
+    keywords = {
+        "primary": [{"keyword": "активная пена", "volume": 100}],
+        "secondary": [{"keyword": "полироль кузова", "volume": 50}],
+    }
+    for slug in names:
+        data = tmp_path / "categories" / slug / "data" / f"{slug}_clean.json"
+        data.parent.mkdir(parents=True)
+        text = "{" if slug == BROKEN else json.dumps({"keywords": keywords}, ensure_ascii=False)
+        data.write_text(text, encoding="utf-8")
+    intro = "Активная пена нужна для мойки автомобиля. " + "Она снимает грязь с кузова. " * 8
+    texts = {
+        GOOD: f"# Активная пена\n\n{intro}\n\n## Как выбрать пену\n\nСмотрите на состав.\n",
+        BAD: "# Шампунь\n\nКороткий текст.\n",
+    }
+    for slug, text in texts.items():
+        category = tmp_path / "categories" / slug
+        (category / "content").mkdir()
+        (category / "content" / f"{slug}_ru.md").write_text(text, encoding="utf-8")
+        (category / "meta").mkdir()
+        (category / "meta" / f"{slug}_meta.json").write_text("{}", encoding="utf-8")
+    return tmp_path
+
+
+def _log(root):
+    return json.loads((root / "data" / "tasks" / "batch_log.json").read_text(encoding="utf-8"))
+
+
+def _totals(root):
+    log = _log(root)
+    return [log.get(f"total_{name}") for name in ("processed", "success", "failed", "pending")]
+
+
+def test_batch_all_reports_what_happened(batch_root):
+    result = _run(batch_root, BATCH, "--all")
+
+    assert result.returncode == 1, result.stderr
+    assert _totals(batch_root) == [4, 1, 2, 1]
+    assert "Success: 1\nFailed: 2\nPending (no text): 1\n" in result.stdout
+    categories = _log(batch_root)["categories"]
+    coverage = categories[GOOD]["runs"][-1]["details"]["data"]["checks"]["coverage"]
+    assert coverage["core"]["total"] == 2
+    error = categories[BROKEN]["runs"][-1]["details"]["error"]
+    assert "JSONDecodeError" in error
+    prompt = batch_root / "categories" / BAD / "content" / f"{BAD}_fix_prompt.md"
+    text = prompt.read_text(encoding="utf-8")
+    for line in ("primary keyword в H1", "подзаголовок H2", "Удлинить вступление"):
+        assert line in text
+
+
+def test_batch_failed_category_stays_in_the_queue(batch_root):
+    _run(batch_root, BATCH, "--all")
+
+    analyze = _run(batch_root, BATCH, "--analyze-all")
+    assert analyze.returncode == 1
+    assert _totals(batch_root) == [4, 3, 1, 0]
+    assert _log(batch_root)["categories"][BAD]["last_status"] == "FAIL"
+
+    pending = _run(batch_root, BATCH, "--pending")
+    assert pending.returncode == 1
+    assert f"Skipping {GOOD} " in pending.stdout
+    assert f"Processing: {BAD}\n" in pending.stdout
+    assert _totals(batch_root) == [3, 0, 2, 1]
+
+    resume = _run(batch_root, BATCH, "--resume")
+    assert resume.returncode == 1
+    assert _totals(batch_root) == [2, 0, 2, 0]
+
+
+@pytest.mark.parametrize(
+    ("slug", "code", "totals"),
+    [(GOOD, 0, [1, 1, 0, 0]), (BAD, 1, [1, 0, 1, 0]), (EMPTY, 0, [1, 0, 0, 1])],
+)
+def test_batch_single_slug_totals_and_exit_code(batch_root, slug, code, totals):
+    result = _run(batch_root, BATCH, slug)
+
+    assert result.returncode == code, result.stderr
+    assert _totals(batch_root) == totals
+
+
+def test_batch_unknown_slug_logs_the_analysis_error(batch_root):
+    result = _run(batch_root, BATCH, "net-takoy")
+
+    assert result.returncode == 1
+    error = _log(batch_root)["categories"]["net-takoy"]["runs"][-1]["details"]["error"]
+    assert "No keywords found for slug: net-takoy" in error
+    assert "RuntimeWarning" not in error
+
+
+def test_batch_list_names_the_keyword_source(batch_root):
+    data = batch_root / "categories" / GOOD / "data"
+    (data / f"{GOOD}_clean.json").rename(data / f"{GOOD}.json")
+    (batch_root / "categories" / EMPTY / "data" / f"{EMPTY}_clean.json").unlink()
+
+    result = _run(batch_root, BATCH, "--list")
+
+    assert result.returncode == 0, result.stderr
+    rows = {line.split()[0]: line.split()[-1] for line in result.stdout.splitlines() if line}
+    assert [rows[slug] for slug in (BAD, GOOD, EMPTY)] == ["clean", "raw", "csv"]

@@ -9,6 +9,8 @@ Features:
 - Progress logging (batch_log.json)
 - Fix prompt on validation errors (written to a file; the LLM run is manual)
 - Resume: rerun every category whose last status is FAIL
+- Exit code 1 when any processed category failed; a category still without a text is
+  reported as pending, not as failed
 
 Workflow per category:
 1. llm_keywords_pipeline.analyze.category → context for LLM
@@ -58,6 +60,7 @@ def load_batch_log() -> dict:
         "total_processed": 0,
         "total_success": 0,
         "total_failed": 0,
+        "total_pending": 0,
         "categories": {},
     }
 
@@ -85,6 +88,14 @@ def update_category_status(
     }
 
     log["categories"][slug]["runs"].append(run)
+
+    if stage == "analyze" and status == "PASS":
+        # A passed analysis says nothing about the text: keep the last result it had
+        for previous in reversed(log["categories"][slug]["runs"]):
+            if previous["stage"] != "analyze":
+                stage, status = previous["stage"], previous["status"]
+                break
+
     log["categories"][slug]["last_status"] = status
     log["categories"][slug]["last_stage"] = stage
 
@@ -178,8 +189,13 @@ def get_category_status(slug: str, log: dict) -> dict:
     has_content = (category_dir / "content" / f"{slug}_ru.md").exists()
     has_meta = (category_dir / "meta" / f"{slug}_meta.json").exists()
 
+    validated = cat_log.get("last_stage") == "validate" and cat_log.get("last_status") in (
+        "PASS",
+        "WARNING",
+    )
+
     # Determine stage
-    if has_content and has_meta:
+    if has_content and has_meta and validated:
         stage = "completed"
     elif has_content:
         stage = "content_generated"
@@ -222,8 +238,8 @@ def run_analyze(slug: str) -> tuple[bool, dict]:
             except json.JSONDecodeError:
                 return True, {"output": result.stdout}
         else:
-            # analyze.category prints its errors to stdout
-            return False, {"error": result.stderr or result.stdout}
+            # analyze.category prints its errors to stdout; stderr always has a runpy warning
+            return False, {"error": result.stdout or result.stderr}
 
     except subprocess.TimeoutExpired:
         return False, {"error": "Timeout"}
@@ -251,6 +267,8 @@ def run_validate(slug: str, primary_keyword: str) -> tuple[bool, dict]:
                 "llm_keywords_pipeline.validate.content",
                 str(content_file),
                 primary_keyword,
+                "--with-analysis",
+                slug,
                 "--json",
             ],
             capture_output=True,
@@ -264,14 +282,7 @@ def run_validate(slug: str, primary_keyword: str) -> tuple[bool, dict]:
             status = data.get("summary", {}).get("overall", "UNKNOWN")
             return status != "FAIL", {"status": status, "data": data}
         except json.JSONDecodeError:
-            # Fallback: поиск строки если JSON не распарсился
-            output = result.stdout + result.stderr
-            if "PASS" in output:
-                return True, {"status": "PASS", "output": output}
-            elif "WARNING" in output:
-                return True, {"status": "WARNING", "output": output}
-            else:
-                return False, {"status": "FAIL", "output": output}
+            return False, {"status": "FAIL", "error": result.stdout or result.stderr}
 
     except subprocess.TimeoutExpired:
         return False, {"error": "Timeout"}
@@ -288,7 +299,6 @@ def extract_issues_from_validation(validation: dict) -> list[str]:
     """Extract fixable issues from validation output."""
     issues = []
     data = validation.get("data")
-    output = validation.get("output", "")
 
     if data:
         checks = data.get("checks", {})
@@ -312,33 +322,23 @@ def extract_issues_from_validation(validation: dict) -> list[str]:
             issues.append("coverage_low")
 
         structure = checks.get("structure", {})
-        if not structure.get("h1", {}).get("passed", True):
+        h1_present = structure.get("h1", {}).get("passed", True)
+        if not h1_present:
             issues.append("h1_missing")
+        if not structure.get("intro", {}).get("passed", True):
+            issues.append("intro_short")
+        if not structure.get("h2_count", {}).get("passed", True):
+            issues.append("h2_missing")
 
         primary_kw = checks.get("primary_keyword", {})
+        if h1_present and not primary_kw.get("in_h1", {}).get("passed", True):
+            issues.append("h1_keyword_missing")
         if not primary_kw.get("in_intro", {}).get("passed", True):
             issues.append("intro_keyword_missing")
 
         blacklist = checks.get("blacklist", {})
         if blacklist.get("overall") == "FAIL":
             issues.append("blacklist_violation")
-
-        if issues:
-            return issues
-
-    # Common issues patterns
-    if "Water" in output and (">" in output or "высоко" in output.lower()):
-        issues.append("water_high")
-    if "Nausea" in output and (">" in output or "высоко" in output.lower()):
-        issues.append("nausea_high")
-    if "coverage" in output.lower() and ("<" in output or "низ" in output.lower()):
-        issues.append("coverage_low")
-    if "H1" in output and "не найден" in output.lower():
-        issues.append("h1_missing")
-    if "intro" in output.lower() and "не найден" in output.lower():
-        issues.append("intro_keyword_missing")
-    if "blacklist" in output.lower() or "запрещ" in output.lower():
-        issues.append("blacklist_violation")
 
     return issues
 
@@ -362,6 +362,15 @@ def generate_fix_prompt(slug: str, issues: list[str], content: str) -> str:
 
     if "h1_missing" in issues:
         fix_instructions.append("- Добавить H1 с primary keyword в начало")
+
+    if "h1_keyword_missing" in issues:
+        fix_instructions.append("- Добавить primary keyword в H1")
+
+    if "h2_missing" in issues:
+        fix_instructions.append("- Добавить хотя бы один подзаголовок H2")
+
+    if "intro_short" in issues:
+        fix_instructions.append("- Удлинить вступление: не меньше 30 слов")
 
     if "intro_keyword_missing" in issues:
         fix_instructions.append("- Добавить primary keyword в первые 100 слов (intro)")
@@ -397,7 +406,7 @@ def write_fix_prompt(slug: str, validation: dict) -> str:
     """
     issues = extract_issues_from_validation(validation)
     if not issues:
-        return "No fixable issues detected"
+        return validation.get("error") or "No fixable issues detected"
 
     print("\n   [FIX PROMPT]")
     print(f"   Issues detected: {', '.join(issues)}")
@@ -425,8 +434,8 @@ def write_fix_prompt(slug: str, validation: dict) -> str:
 # =============================================================================
 
 
-def process_category(slug: str, log: dict, analyze_only: bool = False) -> bool:
-    """Process a single category through the pipeline."""
+def process_category(slug: str, log: dict, analyze_only: bool = False) -> str:
+    """Process a single category; returns PASS, WARNING, FAIL or PENDING (no text yet)."""
     print(f"\n{'=' * 60}")
     print(f"Processing: {slug}")
     print(f"{'=' * 60}")
@@ -438,7 +447,7 @@ def process_category(slug: str, log: dict, analyze_only: bool = False) -> bool:
     if not success:
         print(f"   Analysis FAILED: {analysis.get('error')}")
         update_category_status(log, slug, "analyze", "FAIL", analysis)
-        return False
+        return "FAIL"
 
     keywords = analysis.get("keywords", {})
     print(f"   Keywords: {keywords.get('count', 'N/A')}")
@@ -447,7 +456,7 @@ def process_category(slug: str, log: dict, analyze_only: bool = False) -> bool:
 
     if analyze_only:
         print("   (analyze-only mode, skipping generation)")
-        return True
+        return "PASS"
 
     # Step 2: Check if content exists (generation is external)
     content_file = CATEGORIES_DIR / slug / "content" / f"{slug}_ru.md"
@@ -455,7 +464,7 @@ def process_category(slug: str, log: dict, analyze_only: bool = False) -> bool:
         print("\n[2/3] Content not found. Generate with LLM:")
         print(f"   Use: 'контент для {slug}' command")
         update_category_status(log, slug, "generate", "PENDING")
-        return False
+        return "PENDING"
 
     print(f"\n[2/3] Content exists: {content_file.name}")
 
@@ -471,60 +480,64 @@ def process_category(slug: str, log: dict, analyze_only: bool = False) -> bool:
     if status == "PASS":
         print("   Validation: PASS")
         update_category_status(log, slug, "validate", "PASS", validation)
-        log["total_success"] = log.get("total_success", 0) + 1
-        return True
+        return "PASS"
     elif status == "WARNING":
         print("   Validation: WARNING (acceptable)")
         update_category_status(log, slug, "validate", "WARNING", validation)
-        return True
+        return "WARNING"
     else:
         print("   Validation: FAIL")
         update_category_status(log, slug, "validate", "FAIL", validation)
         print(f"   Fix prompt: {write_fix_prompt(slug, validation)}")
-
-        log["total_failed"] = log.get("total_failed", 0) + 1
-        return False
+        return "FAIL"
 
 
-def process_all(only_pending: bool = False, analyze_only: bool = False):
-    """Process all categories."""
+def run_batch(slugs: list[str], log: dict, analyze_only: bool = False) -> int:
+    """Process the slugs, save this run's totals and return the exit code."""
+    results = [process_category(slug, log, analyze_only) for slug in slugs]
+    failed = results.count("FAIL")
+    pending = results.count("PENDING")
+    success = len(results) - failed - pending
+
+    log["total_processed"] = len(results)
+    log["total_success"] = success
+    log["total_failed"] = failed
+    log["total_pending"] = pending
+    save_batch_log(log)
+
+    # Final report
+    print("\n" + "=" * 60)
+    print("BATCH PROCESSING COMPLETE")
+    print("=" * 60)
+    print(f"Total processed: {len(results)}")
+    print(f"Success: {success}")
+    print(f"Failed: {failed}")
+    print(f"Pending (no text): {pending}")
+    print(f"\nLog saved to: {BATCH_LOG}")
+
+    return 1 if failed else 0
+
+
+def process_all(only_pending: bool = False, analyze_only: bool = False) -> int:
+    """Process all categories; returns the exit code."""
     log = load_batch_log()
     categories = get_all_categories()
 
     print(f"\nFound {len(categories)} categories in CSV")
     print("=" * 60)
 
-    processed = 0
-    success = 0
-    failed = 0
-
+    slugs = []
     for cat in categories:
         slug = cat["slug"]
-        status = get_category_status(slug, log)
 
         # Skip completed if only_pending
-        if only_pending and status["stage"] == "completed":
+        if only_pending and get_category_status(slug, log)["stage"] == "completed":
             print(f"Skipping {slug} (already completed)")
             continue
 
-        processed += 1
-        if process_category(slug, log, analyze_only):
-            success += 1
-        else:
-            failed += 1
+        slugs.append(slug)
 
-        log["total_processed"] = processed
-
-    # Final report
-    print("\n" + "=" * 60)
-    print("BATCH PROCESSING COMPLETE")
-    print("=" * 60)
-    print(f"Total processed: {processed}")
-    print(f"Success: {success}")
-    print(f"Failed/Pending: {failed}")
-    print(f"\nLog saved to: {BATCH_LOG}")
-
-    save_batch_log(log)
+    return run_batch(slugs, log, analyze_only)
 
 
 def list_all_categories():
@@ -535,17 +548,17 @@ def list_all_categories():
     print("\n" + "=" * 80)
     print("ALL CATEGORIES STATUS")
     print("=" * 80)
-    print(f"{'Slug':<25} {'Keywords':>8} {'Stage':<18} {'Last Status':<12} {'Clean'}")
+    print(f"{'Slug':<25} {'Keywords':>8} {'Stage':<18} {'Last Status':<12} {'Source'}")
     print("-" * 80)
 
     for cat in sorted(categories, key=lambda x: -x["keywords_count"]):
         slug = cat["slug"]
         status = get_category_status(slug, log)
 
-        clean_mark = "" if status["has_clean_json"] else "" if status["has_raw_json"] else ""
+        source = "clean" if status["has_clean_json"] else "raw" if status["has_raw_json"] else "csv"
 
         print(
-            f"{slug:<25} {cat['keywords_count']:>8} {status['stage']:<18} {status['last_status']:<12} {clean_mark}"
+            f"{slug:<25} {cat['keywords_count']:>8} {status['stage']:<18} {status['last_status']:<12} {source}"
         )
 
     print("-" * 80)
@@ -569,7 +582,7 @@ def list_all_categories():
 # =============================================================================
 
 
-def main(argv: list[str] | None = None):
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m llm_keywords_pipeline.batch.generate",
         description="Analyze and validate RU category texts in batch.",
@@ -580,7 +593,9 @@ def main(argv: list[str] | None = None):
     mode.add_argument("--list", action="store_true", help="list all categories with status")
     mode.add_argument("--analyze-all", action="store_true", help="only analyze every category")
     mode.add_argument("--all", action="store_true", help="process every category")
-    mode.add_argument("--pending", action="store_true", help="process categories not completed")
+    mode.add_argument(
+        "--pending", action="store_true", help="process categories without meta or a validated text"
+    )
     mode.add_argument("--resume", action="store_true", help="rerun categories whose status is FAIL")
     args = parser.parse_args(argv)
 
@@ -588,13 +603,13 @@ def main(argv: list[str] | None = None):
         list_all_categories()
 
     elif args.analyze_all:
-        process_all(only_pending=False, analyze_only=True)
+        return process_all(only_pending=False, analyze_only=True)
 
     elif args.all:
-        process_all(only_pending=False)
+        return process_all(only_pending=False)
 
     elif args.pending:
-        process_all(only_pending=True)
+        return process_all(only_pending=True)
 
     elif args.resume:
         log = load_batch_log()
@@ -605,17 +620,18 @@ def main(argv: list[str] | None = None):
         ]
         if not failed:
             print("No failed categories to resume")
-        for slug in failed:
-            print(f"Resuming failed category: {slug}")
-            process_category(slug, log)
+            return 0
+        print(f"Resuming failed categories: {', '.join(failed)}")
+        return run_batch(failed, log)
 
     elif args.slug is not None:
-        log = load_batch_log()
-        process_category(args.slug, log)
+        return run_batch([args.slug], load_batch_log())
 
     else:
         print(__doc__)
 
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
