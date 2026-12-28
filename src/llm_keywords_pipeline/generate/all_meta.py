@@ -3,7 +3,7 @@
 Batch generate meta tags for all categories.
 Formula: {ВЧ Ключ} — купить, цены | {brand}; brand from <data root>/project.toml
 [project] brand, none = no suffix. Description: [meta] description_template.<lang>
-of project.toml ({keyword}, {name}, {types}, {brand}), else "{name}. {types}." plus a
+of project.toml ({keyword}, {name}, {types}, {brand}), else "{keyword}. {types}." plus a
 neutral filler up to 100 chars. Types skip [meta] type_skip_brands of project.toml.
 
 Usage:
@@ -17,6 +17,7 @@ Options:
 
 import argparse
 import json
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -25,8 +26,16 @@ from llm_keywords_pipeline.core.clean_json import main_keyword
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, QUALITY_THRESHOLDS
 from llm_keywords_pipeline.core.project import load_project
 
+TITLE_MIN_LENGTH = int(QUALITY_THRESHOLDS["title_min"])
+TITLE_MAX_LENGTH = int(QUALITY_THRESHOLDS["title_max"])
 DESC_MIN_LENGTH = int(QUALITY_THRESHOLDS["description_min"])
 DESC_MAX_LENGTH = int(QUALITY_THRESHOLDS["description_max"])
+
+# Title tails: the usual one, a longer one for a short title, a shorter one for a long title.
+TITLE_TAILS = {
+    "ru": ("купить, цены", "купить, цены и наличие", "купить"),
+    "uk": ("купити, ціни", "купити, ціни та наявність", "купити"),
+}
 
 # Neutral sentences added, in order, to a description shorter than DESC_MIN_LENGTH.
 DESCRIPTION_FILLER = {
@@ -92,16 +101,24 @@ def get_types_from_entities(data: dict) -> list[str]:
     return types[:3]
 
 
-def build_title(primary_kw: str, buy: str, buy_short: str) -> str:
-    """{kw} — {buy} | {brand}, shortened to fit 60 chars; no brand = no suffix."""
+def get_name(slug: str, data: dict, primary_kw: str) -> str:
+    """The category name; sync.semantics writes the slug there, then the main keyword."""
+    name = data.get("name", slug)
+    return capitalize_first(primary_kw if name == slug else name)
+
+
+def build_title(lang: str, primary_kw: str) -> str:
+    """{kw} — {tail} | {brand} within the title limits.
+
+    A long title loses the tail, then the brand; the keyword is never cut.
+    """
     brand = load_project(PROJECT_ROOT).brand
     suffix = f" | {brand}" if brand else ""
-    title = f"{primary_kw} — {buy}{suffix}"
-    if len(title) > 60:
-        title = f"{primary_kw} — {buy_short}{suffix}"
-    if len(title) > 60:
-        title = f"{primary_kw[:40]}...{suffix}"
-    return title
+    usual, longer, shorter = (f"{primary_kw} — {tail}{suffix}" for tail in TITLE_TAILS[lang])
+    for title in (usual, longer, shorter, f"{primary_kw}{suffix}"):
+        if TITLE_MIN_LENGTH <= len(title) <= TITLE_MAX_LENGTH:
+            return title
+    return longer if len(longer) < TITLE_MIN_LENGTH else primary_kw
 
 
 def capitalize_first(text: str) -> str:
@@ -110,7 +127,7 @@ def capitalize_first(text: str) -> str:
 
 
 def build_description(lang: str, primary_kw: str, name: str, types: list[str]) -> str:
-    """[meta] description_template of project.toml, else name, types and a neutral filler."""
+    """[meta] description_template of project.toml, else keyword, types and a neutral filler."""
     project = load_project(PROJECT_ROOT)
     types_str = capitalize_first(", ".join(types))
     template = project.description_template.get(lang)
@@ -118,8 +135,10 @@ def build_description(lang: str, primary_kw: str, name: str, types: list[str]) -
         description = template.format(
             keyword=primary_kw, name=name, types=types_str, brand=project.brand
         ).strip()
+        # An empty placeholder: "Genesis. ." and "Genesis: ." -> "Genesis."
+        description = re.sub(r"[\s.,:;—–-]*\s\.", ".", description)
     else:
-        description = f"{name}. {types_str}." if types_str else f"{name}."
+        description = f"{primary_kw}. {types_str}." if types_str else f"{primary_kw}."
         for sentence in DESCRIPTION_FILLER[lang]:
             if len(description) >= DESC_MIN_LENGTH:
                 break
@@ -132,10 +151,10 @@ def build_description(lang: str, primary_kw: str, name: str, types: list[str]) -
 def generate_meta_ru(slug: str, data: dict) -> dict:
     """Generate Russian meta tags following Front-Loading principle."""
     primary_kw = capitalize_first(get_primary_keyword(data))
-    name = capitalize_first(data.get("name", slug))
+    name = get_name(slug, data, primary_kw)
     types = get_types_from_entities(data)
 
-    title = build_title(primary_kw, "купить, цены", "купить")
+    title = build_title("ru", primary_kw)
 
     # H1: Primary keyword
     h1 = primary_kw
@@ -155,10 +174,10 @@ def generate_meta_ru(slug: str, data: dict) -> dict:
 def generate_meta_uk(slug: str, data: dict) -> dict:
     """Generate Ukrainian meta tags following Front-Loading principle."""
     primary_kw = capitalize_first(get_primary_keyword(data))
-    name = capitalize_first(data.get("name", slug))
+    name = get_name(slug, data, primary_kw)
     types = get_types_from_entities(data)
 
-    title = build_title(primary_kw, "купити, ціни", "купити")
+    title = build_title("uk", primary_kw)
 
     h1 = primary_kw
 
