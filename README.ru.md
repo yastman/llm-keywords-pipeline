@@ -101,9 +101,8 @@ entities, micro-intents и product insights использовались для 
 этапа: факты о продукте, структура конкурентов, intent пользователя, content gaps,
 обязательные блоки, идеи для FAQ и риски, которые нужно учесть при написании SEO-текста.
 
-Public package сохраняет этот stage как prompt/checklist/reference material и pipeline
-artifact, который проверяется task generation. Внешние research runners и generated
-research outputs намеренно вынесены за пределы репозитория.
+Public package сохраняет этот stage как prompt и reference material. Внешние research
+runners и generated research outputs намеренно вынесены за пределы репозитория.
 
 ### 4. Написание SEO-текста
 
@@ -175,7 +174,7 @@ density и coverage ключей (validate.content) оставляют слов�
 | Content validation | Проверяет H1, intro, headings, keyword coverage, meta sync и языковые правила. |
 | Density and spam | Считает ключи по n-граммам лемм (exact) и отдельным леммам (partial), плюс stem-группы и category substrings, против warning/spam thresholds. |
 | Water and nausea | Считает воду (доля стоп-слов, калиброванная), классическую тошноту (√ частоты топ-леммы), академическую тошноту (доля топ-леммы среди повторяющихся значимых лемм) и повтор лемм. |
-| Generation | Генерирует meta artifacts, SQL exports, semantic review files, catalog JSON и checklists. |
+| Generation | Генерирует meta artifacts, SQL exports и semantic review files. |
 | Sync | Переносит master CSV в `_clean.json`, обновляет volumes, merge master keyword data (одна строка на категорию, тип и фразу; побеждает больший volume). |
 
 ---
@@ -187,11 +186,10 @@ src/llm_keywords_pipeline/
   analyze/      анализ категории и metadata для LLM briefs
   audit/        water, nausea, coverage, blacklist, H1 и quality audits
   core/         keyword matching, morphology, SEO rules, text utilities
-  generate/     meta, checklist, semantic review, catalog и export tools
+  generate/     meta, semantic review и SQL export tools
   validate/     content, meta, heading, density, language и data validators
   sync/         CSV/master-data synchronization в _clean.json
   compare/      keyword distribution и dataset comparison helpers
-  automation/   orchestrator prepare→produce→validate→deliver, batch runner, LLM client (библиотека, без CLI)
 tests/          pytest suite и public fixtures
 prompts/        prepare/produce/deliver LLM workflow templates
 docs/           architecture, testing и public-version notes
