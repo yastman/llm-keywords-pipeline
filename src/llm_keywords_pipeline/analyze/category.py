@@ -36,7 +36,12 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from llm_keywords_pipeline.core.clean_json import FLAT_GROUP, keyword_groups, main_keyword
+from llm_keywords_pipeline.core.clean_json import (
+    FLAT_GROUP,
+    keyword_groups,
+    main_keyword,
+    read_json,
+)
 from llm_keywords_pipeline.core.config import (
     PROJECT_ROOT,
     SEMANTICS_CSV,
@@ -53,7 +58,6 @@ from llm_keywords_pipeline.core.seo import (
 # Configuration
 # =============================================================================
 
-CATEGORIES_DIR = PROJECT_ROOT / "categories"
 DEFAULT_EDITORIAL_TONE = "эксперт-консультант магазина"
 
 
@@ -87,7 +91,7 @@ def load_keywords_for_slug(slug: str, lang: str = "ru") -> tuple[list[dict], str
         Tuple[List[Dict], str, Optional[Dict]]:
             - keywords list (normalized to {keyword, volume}; JSON entries also carry "group")
             - source: "clean_json", "raw_json", "csv", or "none" (uk, no JSON)
-            - extra_data: seo_titles, entity_dictionary, content_rules (from clean.json)
+            - extra_data: entity_dictionary, content_rules, stats (from clean.json)
     """
     categories_dir = get_categories_dir(lang)
     category_dir = categories_dir / slug / "data"
@@ -95,8 +99,7 @@ def load_keywords_for_slug(slug: str, lang: str = "ru") -> tuple[list[dict], str
     # 1. Try _clean.json first (preferred)
     clean_json = category_dir / f"{slug}_clean.json"
     if clean_json.exists():
-        with open(clean_json, encoding="utf-8") as f:
-            data = json.load(f)
+        data = read_json(clean_json)
 
         # Extract keywords from clean format (clustered).
         # Clean JSON in this project includes 12 keywords total:
@@ -111,7 +114,7 @@ def load_keywords_for_slug(slug: str, lang: str = "ru") -> tuple[list[dict], str
                 keywords.append(
                     {
                         "keyword": kw["keyword"],
-                        "volume": kw.get("volume", 0),
+                        "volume": kw.get("volume") or 0,
                         "cluster": kw.get("cluster", "unknown"),
                         "target": target,
                         "group": category,
@@ -120,7 +123,6 @@ def load_keywords_for_slug(slug: str, lang: str = "ru") -> tuple[list[dict], str
                 )
 
         extra_data = {
-            "seo_titles": data.get("seo_titles"),
             "entity_dictionary": data.get("entity_dictionary"),
             "content_rules": data.get("content_rules"),
             "stats": data.get("stats"),
@@ -131,18 +133,17 @@ def load_keywords_for_slug(slug: str, lang: str = "ru") -> tuple[list[dict], str
     # 2. Try raw .json
     raw_json = category_dir / f"{slug}.json"
     if raw_json.exists():
-        with open(raw_json, encoding="utf-8") as f:
-            data = json.load(f)
+        data = read_json(raw_json)
 
         # Extract keywords from raw format
         keywords = []
         groups = keyword_groups(data)
-        for category in [FLAT_GROUP, "primary", "secondary", "supporting"]:
+        for category in [FLAT_GROUP, "primary", "secondary", "supporting", "commercial"]:
             for kw in groups.get(category, []):
                 keywords.append(
                     {
                         "keyword": kw["keyword"],
-                        "volume": kw.get("volume", 0),
+                        "volume": kw.get("volume") or 0,
                         "group": category,
                         "use_in": kw.get("use_in"),
                     }
@@ -160,11 +161,6 @@ def load_keywords_for_slug(slug: str, lang: str = "ru") -> tuple[list[dict], str
     return keywords, "csv", None
 
 
-# Backwards-compatible exports for tests/legacy imports.
-COMMERCIAL_MODIFIERS = get_commercial_modifiers("ru")
-COMMERCIAL_MODIFIERS_UK = get_commercial_modifiers("uk")
-
-
 # =============================================================================
 # CSV Parser
 # =============================================================================
@@ -177,7 +173,7 @@ def read_semantics_csv(csv_path: str) -> dict[str, list[dict]]:
     categories: dict[str, list[dict]] = {}
     current_l3: str | None = None
 
-    with open(csv_path, encoding="utf-8") as f:
+    with open(csv_path, encoding="utf-8-sig") as f:
         reader = csv.reader(f)
         for row in reader:
             if not row or all((not cell) or (not cell.strip()) for cell in row):
@@ -349,6 +345,7 @@ def analyze_keywords(keywords: list[dict], lang: str = "ru") -> dict:
         "recommended_words": recommended_words,
         "need_clustering": need_clustering,
         "all_keywords": sorted_kws,
+        "groups": groups,
         # v8.4: Split by intent
         "core_keywords": core_keywords,
         "commercial_keywords": commercial_keywords,
@@ -454,8 +451,8 @@ def analyze_category(slug: str, lang: str = "ru") -> dict:
     # Load keywords using D+E Fallback
     keywords_raw, source, extra_data = load_keywords_for_slug(slug, lang)
 
+    data_dir = get_categories_dir(lang) / slug / "data"
     if not keywords_raw and lang == "uk":
-        data_dir = get_categories_dir(lang) / slug / "data"
         return {
             "error": f"No uk keywords for slug: {slug}. Missing {data_dir / f'{slug}_clean.json'} "
             f"(or {data_dir / f'{slug}.json'})."
@@ -463,7 +460,9 @@ def analyze_category(slug: str, lang: str = "ru") -> dict:
 
     if not keywords_raw:
         return {
-            "error": f"No keywords found for slug: {slug} (lang={lang}). Run seo-clean or parse CSV first."
+            "error": f"No keywords found for slug: {slug} (lang={lang}) in "
+            f"{data_dir / f'{slug}_clean.json'}, {data_dir / f'{slug}.json'} "
+            "or the structure CSV ([paths] semantics_csv of project.toml)."
         }
 
     # Analyze
@@ -493,6 +492,7 @@ def analyze_category(slug: str, lang: str = "ru") -> dict:
             "semantic_depth": keyword_analysis["semantic_depth"],
             "need_clustering": keyword_analysis["need_clustering"],
             "all_keywords": keyword_analysis["all_keywords"][:20],  # Top 20 for display
+            "groups": keyword_analysis["groups"],  # every keyword, in file order
             # v8.4: Split by intent for coverage calculation
             "core_keywords": [kw["keyword"] for kw in keyword_analysis["core_keywords"]],
             "commercial_keywords": [
@@ -518,7 +518,6 @@ def analyze_category(slug: str, lang: str = "ru") -> dict:
 
     # Add extra data from clean.json if available
     if extra_data:
-        result["seo_titles"] = extra_data.get("seo_titles")
         result["entity_dictionary"] = extra_data.get("entity_dictionary")
         result["content_rules"] = extra_data.get("content_rules")
         result["clustering_stats"] = extra_data.get("stats")
@@ -542,7 +541,7 @@ def list_all_categories(lang: str = "ru"):
         # No structure CSV (uk never has one): list categories from <categories>/*/data JSON
         _, slug_to_name = get_mappings_for_lang(lang)
         entries = []
-        categories_dir = get_categories_dir(lang)
+        source = categories_dir = get_categories_dir(lang)
         slug_dirs = sorted(categories_dir.iterdir()) if categories_dir.is_dir() else []
         for slug_dir in slug_dirs:
             keywords, _, _ = load_keywords_for_slug(slug_dir.name, lang)
@@ -551,10 +550,14 @@ def list_all_categories(lang: str = "ru"):
                     (slug_dir.name, slug_to_name.get(slug_dir.name, slug_dir.name), keywords)
                 )
     else:
+        source = SEMANTICS_CSV
         categories = read_semantics_csv(str(SEMANTICS_CSV))
         entries = [
             (slug_for(l3_name), l3_name, keywords) for l3_name, keywords in categories.items()
         ]
+
+    if not entries:
+        sys.exit(f"No {lang} categories with keywords in: {source}")
 
     # Analyze all
     results: list[dict] = []
@@ -650,7 +653,8 @@ def main(argv: list[str] | None = None):
             f"📂 SOURCE: {source_emoji.get(meta['source'], '?')} {source_label.get(meta['source'], meta['source'])}"
         )
         if meta.get("needs_clean"):
-            print(f"   ⚠️  Рекомендуется: clean {result['meta']['slug']}")
+            slug_clean = f"{result['meta']['slug']}_clean.json"
+            print(f"   ⚠️  Рекомендуется: сгруппировать ключи в {slug_clean} (AGENTS.md, шаг 2)")
         print()
 
         kw = result["keywords"]
@@ -668,25 +672,27 @@ def main(argv: list[str] | None = None):
         print(f"   Need Clustering: {'Yes' if kw['need_clustering'] else 'No'}")
         print()
 
-        # Show clustering stats if from clean.json
-        if result.get("clustering_stats"):
-            stats = result["clustering_stats"]
-            print("🔄 CLUSTERING STATS:")
-            print(f"   Before: {stats['before']} → After: {stats['after']} keywords")
-            if "reduction_percent" in stats:
-                print(f"   Reduction: {stats['reduction_percent']}%")
-            if "clusters_count" in stats:
-                print(f"   Clusters: {stats['clusters_count']}")
-            print()
+        print("🔑 KEYWORDS BY GROUP:")
+        for group, items in kw["groups"].items():
+            print(f"   {group or 'no group'} ({len(items)}):")
+            for item in items:
+                meta_only = ", meta only" if item.get("use_in") == "meta_only" else ""
+                print(f"      - {item['keyword']} (vol: {item['volume']}{meta_only})")
+        print()
 
-        # Show SEO titles if available
-        if result.get("seo_titles"):
-            titles = result["seo_titles"]
-            print("📌 SEO TITLES:")
-            print(f'   H1: "{titles["h1"]}" (vol: {titles["h1_volume"]})')
-            print(
-                f'   Main keyword: "{titles["main_keyword"]}" (vol: {titles["main_keyword_volume"]})'
-            )
+        # Show clustering stats if from clean.json; every key of stats is optional
+        stats = result.get("clustering_stats") or {}
+        stats_lines = []
+        if "before" in stats and "after" in stats:
+            stats_lines.append(f"Before: {stats['before']} → After: {stats['after']} keywords")
+        if "reduction_percent" in stats:
+            stats_lines.append(f"Reduction: {stats['reduction_percent']}%")
+        if "clusters_count" in stats:
+            stats_lines.append(f"Clusters: {stats['clusters_count']}")
+        if stats_lines:
+            print("🔄 CLUSTERING STATS:")
+            for line in stats_lines:
+                print(f"   {line}")
             print()
 
         content = result["content"]

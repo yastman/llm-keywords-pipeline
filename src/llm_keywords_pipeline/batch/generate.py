@@ -424,7 +424,7 @@ def write_fix_prompt(slug: str, validation: dict) -> str:
     prompt_file.write_text(fix_prompt, encoding="utf-8")
 
     print(f"   Fix prompt saved to: {prompt_file.name}")
-    print(f"   Run LLM manually or use: 'исправь {slug}'")
+    print("   Give it to the LLM manually")
 
     return "Fix prompt generated. Manual intervention required."
 
@@ -462,7 +462,7 @@ def process_category(slug: str, log: dict, analyze_only: bool = False) -> str:
     content_file = CATEGORIES_DIR / slug / "content" / f"{slug}_ru.md"
     if not content_file.exists():
         print("\n[2/3] Content not found. Generate with LLM:")
-        print(f"   Use: 'контент для {slug}' command")
+        print(f"   Write {content_file} by prompts/produce.md")
         update_category_status(log, slug, "generate", "PENDING")
         return "PENDING"
 
