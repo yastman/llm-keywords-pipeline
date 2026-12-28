@@ -320,7 +320,7 @@ class TestMain:
         data = {"id": slug, "keywords": {"primary": [{"keyword": keyword, "volume": volume}]}}
         path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
-    def write_excel(self, root, rows, volume_column="Показов в месяц"):
+    def write_excel(self, root, rows, volume_column="Точное вхождение"):
         import pandas as pd
 
         path = root / "volumes.xlsx"
@@ -388,7 +388,9 @@ class TestMain:
         assert self.volumes(root) == {"ключ а": "500", "ключ б": "1900"}
 
     def test_documented_export_columns(self, root, monkeypatch):
-        self.run(monkeypatch, root, self.write_excel(root, [("ключ а", 7), ("новый", 8)]))
+        rows = [("ключ а", 7), ("новый", 8)]
+        excel = self.write_excel(root, rows, volume_column="Показов в месяц")
+        self.run(monkeypatch, root, excel)
         assert self.volumes(root) == {"ключ а": "7", "ключ б": "1900", "новый": "8"}
 
     def test_exact_match_column_wins_over_impressions(self, root):
