@@ -2,6 +2,9 @@
 
 import json
 
+import pytest
+
+from llm_keywords_pipeline.sync import update_volume
 from llm_keywords_pipeline.sync.update_volume import update_category
 
 
@@ -17,14 +20,12 @@ class TestUpdateCategory:
         clean_file.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
         volumes = {"тест": 100, "проверка": 50}  # проверка unchanged
-        updated, total = update_category(clean_file, volumes)
+        data, changes, total = update_category(clean_file, volumes)
 
         assert total == 2
-        assert updated == 1  # only тест changed
+        assert len(changes) == 1  # only тест changed
 
-        # Verify file was updated
-        result = json.loads(clean_file.read_text(encoding="utf-8"))
-        assert result["keywords"][0]["volume"] == 100
+        assert data["keywords"][0]["volume"] == 100
 
     def test_updates_synonym_volumes(self, tmp_path):
         """Should also update synonym volumes."""
@@ -33,10 +34,10 @@ class TestUpdateCategory:
         clean_file.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
         volumes = {"синоним": 200}
-        updated, total = update_category(clean_file, volumes)
+        data, changes, total = update_category(clean_file, volumes)
 
         assert total == 1
-        assert updated == 1
+        assert len(changes) == 1
 
     def test_no_update_when_volume_unchanged(self, tmp_path):
         """Should not count as updated when volume is same."""
@@ -45,9 +46,9 @@ class TestUpdateCategory:
         clean_file.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
         volumes = {"тест": 100}  # Same value
-        updated, total = update_category(clean_file, volumes)
+        data, changes, total = update_category(clean_file, volumes)
 
-        assert updated == 0
+        assert len(changes) == 0
 
     def test_returns_zero_for_missing_keywords(self, tmp_path):
         """Should return 0 updated when keywords not in volumes dict."""
@@ -56,9 +57,9 @@ class TestUpdateCategory:
         clean_file.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
         volumes = {"другой ключ": 100}
-        updated, total = update_category(clean_file, volumes)
+        data, changes, total = update_category(clean_file, volumes)
 
-        assert updated == 0
+        assert len(changes) == 0
         assert total == 1
 
     def test_updates_dict_grouped_keywords_and_keeps_shape(self, tmp_path):
@@ -74,24 +75,98 @@ class TestUpdateCategory:
         }
         clean_file.write_text(json.dumps(data), encoding="utf-8")
 
-        updated, total = update_category(clean_file, {"a": 10, "b": 5, "c": 30})
+        result, changes, total = update_category(clean_file, {"a": 10, "b": 5, "c": 30})
 
-        assert (updated, total) == (2, 3)
-        result = json.loads(clean_file.read_text(encoding="utf-8"))
+        assert (len(changes), total) == (2, 3)
         assert result["keywords"]["primary"] == [{"keyword": "a", "volume": 10}]
         assert result["keywords"]["secondary"] == [{"keyword": "b", "volume": 5}]
         assert result["keywords"]["supporting"] == []
         assert result["keywords"]["commercial"] == [{"keyword": "c", "volume": 30}]
 
 
+@pytest.fixture
+def run(tmp_path, monkeypatch):
+    """Run the command on {slug: data} and {keyword: volume}; returns the files after it."""
+
+    def _run(files, volumes, encoding="utf-8"):
+        root = tmp_path / "categories"
+        root.mkdir()
+        for slug, data in files.items():
+            text = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)
+            (root / f"{slug}_clean.json").write_text(text, encoding=encoding)
+        lines = ["Ключевое слово,Показов в месяц", *(f"{k},{v}" for k, v in volumes.items())]
+        (tmp_path / "key_all.csv").write_text("\n".join(lines) + "\n", encoding=encoding)
+        monkeypatch.setattr(update_volume, "CATEGORIES_DIR", root)
+        monkeypatch.setattr(update_volume, "CSV_FILE", tmp_path / "key_all.csv")
+        update_volume.main()
+        return {
+            p.stem.removesuffix("_clean"): json.loads(p.read_text(encoding="utf-8-sig"))
+            for p in root.iterdir()
+        }
+
+    return _run
+
+
+class TestCommand:
+    @pytest.mark.parametrize("empty", [{"volume": None}, {}], ids=["null", "missing"])
+    def test_only_a_listed_key_replaces_an_empty_volume(self, run, empty):
+        """A listed 0 is stored; an unlisted key stays as it is and counts as 0 in stats."""
+        entries = [{"keyword": k, **empty} for k in ("zero", "unlisted", "real")]
+        data = {
+            "keywords": {"primary": [{"keyword": "a", "volume": 1}, *entries]},
+            "stats": {"total_volume": 1},
+        }
+        result = run({"cat": data}, {"a": 10, "zero": 0, "real": 5})["cat"]
+        assert result == {
+            "keywords": {
+                "primary": [
+                    {"keyword": "a", "volume": 10},
+                    {"keyword": "zero", "volume": 0},
+                    entries[1],
+                    {"keyword": "real", "volume": 5},
+                ]
+            },
+            "stats": {"total_volume": 15},
+        }
+
+    def test_prints_every_changed_key(self, run, capsys):
+        data = {
+            "keywords": {
+                "primary": [{"keyword": "a", "volume": 1}, {"keyword": "same", "volume": 3}],
+                "secondary": [{"keyword": "b", "volume": None}],
+            },
+            "synonyms": [{"keyword": "s", "volume": 7}],
+            "stats": {"total_volume": 4},
+        }
+        run({"cat": data}, {"a": 10, "b": 20, "s": 0, "same": 3})
+        out = capsys.readouterr().out
+        assert [line.strip() for line in out.splitlines() if line.startswith("    ~")] == [
+            "~ keyword 'a' [primary]: volume 1 → 10",
+            "~ keyword 'b' [secondary]: volume None → 20",
+            "~ synonym 's': volume 7 → 0",
+            "~ stats {'total_volume': 4} → {'total_volume': 33}",
+        ]
+
+    def test_bom_in_csv_and_json(self, run):
+        data = {"keywords": [{"keyword": "a", "volume": 1}]}
+        result = run({"cat": data}, {"a": 10}, encoding="utf-8-sig")
+        assert result["cat"]["keywords"] == [{"keyword": "a", "volume": 10}]
+
+    def test_broken_file_stops_before_any_write(self, run, tmp_path, capsys):
+        data = {"keywords": [{"keyword": "a", "volume": 1}]}
+        with pytest.raises(json.JSONDecodeError):
+            run({"cat": data, "zzz": "{"}, {"a": 10})
+        path = tmp_path / "categories" / "cat_clean.json"
+        assert json.loads(path.read_text(encoding="utf-8")) == data
+        assert "→" not in capsys.readouterr().out
+
+
 class TestStatsTotalVolume:
     """stats.total_volume follows updated keyword volumes (both keyword shapes)."""
 
-    def _run(self, tmp_path, data, volumes):
-        clean_file = tmp_path / "x_clean.json"
-        clean_file.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-        update_category(clean_file, volumes)
-        return json.loads(clean_file.read_text(encoding="utf-8"))
+    @pytest.fixture(autouse=True)
+    def _command(self, run):
+        self._run = lambda tmp_path, data, volumes: run({"x": data}, volumes)["x"]
 
     def test_flat_keywords_recompute_total_volume(self, tmp_path):
         data = {

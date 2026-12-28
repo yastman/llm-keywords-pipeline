@@ -11,9 +11,14 @@ from pathlib import Path
 import pytest
 
 from llm_keywords_pipeline.analyze import duplicates as analyze_duplicates
-from llm_keywords_pipeline.core.clean_json import keyword_entries, keyword_groups
+from llm_keywords_pipeline.core.clean_json import (
+    keyword_entries,
+    keyword_groups,
+    read_json,
+    write_json_atomic,
+)
 from llm_keywords_pipeline.generate.all_meta import get_primary_keyword
-from llm_keywords_pipeline.sync import merge_master, update_volume
+from llm_keywords_pipeline.sync import merge_master, semantics, update_volume
 from llm_keywords_pipeline.sync.semantics import group_by_category, load_master_csv, sync_category
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "sample_clean.json"
@@ -80,7 +85,8 @@ class TestMasterRoundTrip:
         csv_path = tmp_path / "master.csv"
         merge_master.save_master_csv(rows, csv_path)
         for category, cat_rows in group_by_category(load_master_csv(csv_path)).items():
-            sync_category(category, cat_rows, tmp_path / "categories", dry_run=False)
+            stats = sync_category(category, cat_rows, tmp_path / "categories")
+            write_json_atomic(stats["path"], stats["data"])
         return read(clean)
 
     def test_dict_in_same_dict_out(self, tmp_path):
@@ -92,10 +98,80 @@ class TestMasterRoundTrip:
         assert self._round_trip(tmp_path, copy.deepcopy(data)) == data
 
 
+class TestNullVolumeRebuild:
+    """A null volume through a volume import and the next master rebuild."""
+
+    @pytest.fixture
+    def root(self, tmp_path, monkeypatch):
+        null = {"volume": None}
+        data = {
+            "id": "cat",
+            "keywords": {
+                "primary": [{"keyword": "главный", "volume": 9}, {"keyword": "ключ", **null}]
+            },
+            "synonyms": [{"keyword": "син", **null}],
+        }
+        write_clean(tmp_path, data)
+        monkeypatch.setattr(update_volume, "CATEGORIES_DIR", tmp_path / "categories")
+        monkeypatch.setattr(update_volume, "CSV_FILE", tmp_path / "key_all.csv")
+        return tmp_path
+
+    def _run(self, monkeypatch, command, *args):
+        monkeypatch.setattr(sys, "argv", ["cmd", *map(str, args)])
+        command.main()
+
+    def _merge(self, monkeypatch, root, *args):
+        paths = ("--output", root / "master.csv", "--categories", root / "categories")
+        self._run(monkeypatch, merge_master, *paths, *args)
+
+    def _sync(self, monkeypatch, root):
+        paths = ("--csv", root / "master.csv", "--categories-dir", root / "categories")
+        self._run(monkeypatch, semantics, *paths, "--apply")
+
+    def _assert_volumes(self, root, stored, cell):
+        data = read(root / "categories" / "cat" / "data" / "cat_clean.json")
+        assert data["keywords"]["primary"][1] == {"keyword": "ключ", "volume": stored}
+        assert data["synonyms"] == [{"keyword": "син", "volume": stored}]
+        lines = (root / "master.csv").read_text(encoding="utf-8").splitlines()
+        assert f"ключ,{cell},cat,keyword," in lines
+        assert f"син,{cell},cat,synonym," in lines
+
+    def test_excel_zero_is_stored(self, root, monkeypatch, capsys):
+        import pandas as pd
+
+        excel = root / "volumes.xlsx"
+        rows = [("ключ", 0), ("син", 0)]
+        pd.DataFrame(rows, columns=["Ключевое слово", "Частота"]).to_excel(excel, index=False)
+        self._merge(monkeypatch, root, "--excel", excel)
+        self._sync(monkeypatch, root)
+        out = capsys.readouterr().out
+        self._merge(monkeypatch, root)
+        assert "~ keyword 'ключ' [primary]: volume None → 0" in out
+        assert "~ synonym 'син': volume None → 0" in out
+        self._assert_volumes(root, 0, "0")
+
+    def test_key_all_zero_is_stored(self, root, monkeypatch, capsys):
+        text = "Ключевое слово,Показов в месяц\nключ,0\nсин,0\n"
+        (root / "key_all.csv").write_text(text, encoding="utf-8")
+        update_volume.main()
+        out = capsys.readouterr().out
+        self._merge(monkeypatch, root)
+        assert "~ keyword 'ключ' [primary]: volume None → 0" in out
+        assert "~ synonym 'син': volume None → 0" in out
+        self._assert_volumes(root, 0, "0")
+
+    def test_empty_cell_keeps_null(self, root, monkeypatch):
+        self._merge(monkeypatch, root)
+        self._sync(monkeypatch, root)
+        self._merge(monkeypatch, root)
+        self._assert_volumes(root, None, "")
+
+
 class TestSemanticsSync:
     def _sync(self, tmp_path: Path, data: dict, rows: list[dict]) -> dict:
         clean = write_clean(tmp_path, data)
-        sync_category("cat", rows, tmp_path / "categories", dry_run=False)
+        stats = sync_category("cat", rows, tmp_path / "categories")
+        write_json_atomic(stats["path"], stats["data"])
         return read(clean)
 
     def test_csv_volume_and_membership_applied_in_groups(self, tmp_path):
@@ -132,7 +208,8 @@ class TestSemanticsSync:
     def test_new_file_is_dict_of_groups(self, tmp_path):
         (tmp_path / "categories").mkdir()
         rows = [{"keyword": "a", "volume": 1, "type": "keyword", "use_in": ""}]
-        sync_category("cat", rows, tmp_path / "categories", dry_run=False)
+        stats = sync_category("cat", rows, tmp_path / "categories")
+        write_json_atomic(stats["path"], stats["data"])
         result = read(tmp_path / "categories" / "cat" / "data" / "cat_clean.json")
         assert result["keywords"] == {"supporting": [{"keyword": "a", "volume": 1}]}
 
@@ -147,6 +224,20 @@ class TestSemanticsSync:
         assert result["keywords"]["commercial"] == [
             {"keyword": "a", "volume": 1, "use_in": expected}
         ]
+
+
+class TestFiles:
+    def test_bom_is_ignored(self, tmp_path):
+        path = tmp_path / "x.json"
+        path.write_text('{"keywords": []}', encoding="utf-8-sig")
+        assert read_json(path) == {"keywords": []}
+
+    def test_failed_write_leaves_old_file_whole(self, tmp_path):
+        path = write_clean(tmp_path, DICT_DATA)
+        # a lone surrogate cannot be encoded: the write itself fails
+        with pytest.raises(UnicodeEncodeError):
+            write_json_atomic(path, {"keywords": [{"keyword": "\ud800"}]})
+        assert read(path) == DICT_DATA
 
 
 class TestReadersAcceptDict:

@@ -6,6 +6,7 @@ import sys
 
 import pytest
 
+from llm_keywords_pipeline.core.clean_json import write_json_atomic
 from llm_keywords_pipeline.sync.semantics import (
     build_keywords_list,
     build_synonyms_list,
@@ -125,7 +126,8 @@ class TestSyncCategory:
             {"keyword": "new", "volume": 100, "type": "keyword", "use_in": ""},
         ]
 
-        sync_category("test-cat", rows, tmp_path / "categories", dry_run=False)
+        stats = sync_category("test-cat", rows, tmp_path / "categories")
+        write_json_atomic(stats["path"], stats["data"])
 
         result = json.loads(clean_file.read_text(encoding="utf-8"))
         assert result["name"] == "Test Category"
@@ -134,8 +136,8 @@ class TestSyncCategory:
         assert result["micro_intents"] == ["intent1"]
         assert result["keywords"][0]["keyword"] == "new"
 
-    def test_dry_run_no_changes(self, tmp_path):
-        """Should not modify file in dry-run mode."""
+    def test_planning_does_not_write(self, tmp_path):
+        """sync_category only prepares the change."""
         cat_dir = tmp_path / "categories" / "test-cat" / "data"
         cat_dir.mkdir(parents=True)
 
@@ -146,7 +148,7 @@ class TestSyncCategory:
 
         rows = [{"keyword": "new", "volume": 100, "type": "keyword", "use_in": ""}]
 
-        sync_category("test-cat", rows, tmp_path / "categories", dry_run=True)
+        sync_category("test-cat", rows, tmp_path / "categories")
 
         assert clean_file.read_text() == original_content
 
@@ -159,7 +161,8 @@ class TestSyncStatsTotals:
         cat_dir.mkdir(parents=True)
         clean_file = cat_dir / "test-cat_clean.json"
         clean_file.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-        sync_category("test-cat", rows, tmp_path / "categories", dry_run=False)
+        stats = sync_category("test-cat", rows, tmp_path / "categories")
+        write_json_atomic(stats["path"], stats["data"])
         return json.loads(clean_file.read_text(encoding="utf-8"))
 
     def test_grouped_keywords_recompute_total_volume(self, tmp_path):
@@ -211,17 +214,17 @@ class TestSyncStatsTotals:
 class TestLoadMasterCsv:
     """Test loading master CSV."""
 
-    def test_empty_volume_reads_as_zero(self, tmp_path):
-        """An empty volume cell should be read as 0, no crash."""
+    def test_empty_volume_is_not_zero(self, tmp_path):
+        """An empty volume cell is unknown (None), a 0 is a volume."""
         csv_path = tmp_path / "master.csv"
         csv_path.write_text(
-            "keyword,volume,category,type,use_in\na,,cat1,keyword,\nb,7,cat1,keyword,\n",
+            "keyword,volume,category,type,use_in\na,,cat1,keyword,\nb,0,cat1,keyword,\n",
             encoding="utf-8",
         )
 
         rows = load_master_csv(csv_path)
 
-        assert [r["volume"] for r in rows] == [0, 7]
+        assert [r["volume"] for r in rows] == [None, 0]
 
 
 class TestCommand:
@@ -454,3 +457,66 @@ class TestCommand:
         with pytest.raises(SystemExit, match="--categories: "):
             run({"cat": data}, ["a,1,cat,keyword,"], "--apply", "--categories", value)
         assert self.read_all(tmp_path) == {"cat": data}
+
+    @pytest.mark.parametrize("stored", [{"volume": None}, {}], ids=["null", "missing"])
+    @pytest.mark.parametrize("shape", ["groups", "flat"])
+    def test_empty_csv_volume_keeps_stored_null(self, run, stored, shape):
+        entries = [{"keyword": "a", "volume": 5}, {"keyword": "b", **stored}]
+        data = {"keywords": {"primary": entries} if shape == "groups" else entries}
+        out, files = run({"cat": data}, ["a,5,cat,keyword,", "b,,cat,keyword,"], "--apply")
+        assert "Updated: 0 categories" in out
+        assert files["cat"] == data
+
+    def test_real_csv_volume_replaces_null(self, run):
+        data = {"keywords": {"primary": [{"keyword": "b", "volume": None}]}}
+        out, files = run({"cat": data}, ["b,7,cat,keyword,"], "--apply")
+        assert "~ keyword 'b' [primary]: volume None → 7" in out
+        assert files["cat"]["keywords"]["primary"] == [{"keyword": "b", "volume": 7}]
+
+    @pytest.mark.parametrize(
+        ("cells", "expected"), [(["", ""], None), (["", "0"], 0), (["0", ""], 0), (["", "4"], 4)]
+    )
+    def test_repeated_rows_with_an_empty_volume(self, run, cells, expected):
+        data = {"keywords": {"primary": [{"keyword": "b", "volume": None}]}}
+        _, files = run({"cat": data}, [f"b,{cell},cat,keyword," for cell in cells], "--apply")
+        assert files["cat"]["keywords"]["primary"] == [{"keyword": "b", "volume": expected}]
+
+    def test_empty_csv_volume_is_zero_for_a_new_key_and_a_stored_number(self, run):
+        data = {"keywords": {"supporting": [{"keyword": "a", "volume": 5}]}}
+        rows = ["a,,cat,keyword,", "new,,cat,keyword,"]
+        _, files = run({"cat": data}, rows, "--apply")
+        assert files["cat"]["keywords"]["supporting"] == [
+            {"keyword": "a", "volume": 0},
+            {"keyword": "new", "volume": 0},
+        ]
+
+    def test_null_volume_of_a_kept_spelling_sorts_last_in_flat_list(self, run):
+        entries = [
+            {"keyword": "щётка", "volume": None},
+            {"keyword": "щетка", "volume": 5},
+        ]
+        _, files = run({"cat": {"keywords": entries}}, ["щетка,5,cat,keyword,"], "--apply")
+        assert files["cat"]["keywords"] == entries[::-1]
+
+    def test_bom_in_csv_and_json_reads_the_same(self, run, tmp_path, monkeypatch, capsys):
+        data = {"keywords": {"primary": [{"keyword": "a", "volume": 1, "intent": "info"}]}}
+        run({"cat": data}, ["a,2,cat,keyword,"])
+        for path in (tmp_path / "master.csv", *tmp_path.rglob("cat_clean.json")):
+            path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+        monkeypatch.setattr(sys, "argv", [*sys.argv, "--apply"])
+        main()
+        assert "volume 1 → 2" in capsys.readouterr().out
+        assert self.read_all(tmp_path)["cat"]["keywords"]["primary"] == [
+            {"keyword": "a", "volume": 2, "intent": "info"}
+        ]
+
+    def test_broken_file_stops_before_any_write(self, run, tmp_path):
+        data = {"keywords": {"primary": [{"keyword": "a", "volume": 1}]}}
+        broken = tmp_path / "categories" / "zzz" / "data" / "zzz_clean.json"
+        broken.parent.mkdir(parents=True)
+        broken.write_text("{", encoding="utf-8")
+        with pytest.raises(json.JSONDecodeError) as exc:
+            run({"cat": data}, ["a,2,cat,keyword,", "b,1,zzz,keyword,"], "--apply")
+        assert exc.value.__notes__ == [f"File: {broken}"]
+        path = tmp_path / "categories" / "cat" / "data" / "cat_clean.json"
+        assert json.loads(path.read_text(encoding="utf-8")) == data
