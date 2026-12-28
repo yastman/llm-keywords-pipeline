@@ -2,11 +2,10 @@
 
 > Public reference template. This file documents the content-production stage of an
 > external LLM workflow. It is not directly executable from a fresh clone because it
-> requires category keyword JSON, optional research inputs, and an LLM orchestrator.
+> requires category keyword JSON and an LLM orchestrator.
 
 **Purpose:** generate Russian SEO content and meta tags for one category or the home page.
-**Inputs:** category keyword JSON, `slug`, `main_keyword`, `h1`, `brief.md`, and optional
-research.
+**Inputs:** category keyword JSON, `slug`, `main_keyword`, `brief.md`.
 **Outputs:** Markdown content and meta JSON.
 **Required infrastructure:** compatible category data layout, web research capability,
 and external orchestration.
@@ -22,9 +21,10 @@ and external orchestration.
 ### Phase 1: Context & Research
 
 1. **Read Keywords:**
-    * Look for `categories/{slug}/data/{slug}_clean.json`.
-    * If missing, fall back to `categories/{slug}/data/{slug}.json`.
-    * Identify: `main_keyword`, `h1`, `core_keywords`, `entity_dictionary` (technical terms).
+    * Look for `$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/data/{slug}_clean.json`.
+    * If missing, run `prompts/prepare.md` first.
+    * Identify: `main_keyword` (the first entry of `primary`), the `secondary` and
+      `supporting` keys, `entity_dictionary` (technical terms) if present.
 2. **Live Web Research (MANDATORY):**
     * **User Intent:** Search for "{main_keyword} отзывы" or "{main_keyword} форум" to
       find real user problems/questions.
@@ -32,13 +32,12 @@ and external orchestration.
       TOP-3 competitors.
     * **Freshness:** Check for new products or packing formats of the current year.
     * *Action:* Use this data for the differences section and the FAQ.
-3. **Analyze Competitors (Optional):** If `categories/{slug}/research/` exists, read the
-   top competitor analysis.
 
 ### Phase 2: Draft Content (Markdown)
 
-Create `categories/{slug}/content/{slug}_ru.md`. The site shows it under the product
-grid: the buyer sees the products first, and the text serves whoever scrolls past them.
+Create `$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md`. The site
+shows it under the product grid: the buyer sees the products first, and the text serves
+whoever scrolls past them.
 
 **Why the text exists.** Each sentence does at least one of these jobs:
 
@@ -59,7 +58,7 @@ pages.
 **Structure (category):** this list governs. The structure, length, FAQ count and trust
 signals printed by `analyze.category` are information only.
 
-1. **H1:** Must match `h1` from JSON exactly.
+1. **H1:** the category name; it contains `main_keyword`.
 2. **Opening paragraph:** its first sentence holds `main_keyword` and says what the
    section sells. `validate.content` fails an opening (text before the first H2) under
    30 words: a structure check, not a length goal.
@@ -103,7 +102,8 @@ inside, never a reason to add words.
 
 ### Phase 3: Meta Tags (JSON)
 
-Create `categories/{slug}/meta/{slug}_meta.json` in the shape `validate.meta` reads:
+Create `$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/meta/{slug}_meta.json` in the shape
+`validate.meta` reads:
 
 ```json
 {"h1": "...", "meta": {"title": "...", "description": "..."}}
@@ -117,7 +117,13 @@ Create `categories/{slug}/meta/{slug}_meta.json` in the shape `validate.meta` re
 * Client phrases: only those `[meta] required_phrases` of `project.toml` lists for the
   language; none listed, none required.
 
-Then run `validate.meta` on the file with `--keywords` pointing at the `_clean.json`.
+Then validate it:
+
+```bash
+uv run python -m llm_keywords_pipeline.validate.meta \
+  "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/meta/{slug}_meta.json" \
+  --keywords "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/data/{slug}_clean.json"
+```
 
 ### Phase 4: Self-Correction
 
@@ -125,10 +131,14 @@ Then run `validate.meta` on the file with `--keywords` pointing at the `_clean.j
 
 1. **Run Validation:**
 
+    ```bash
+    uv run python -m llm_keywords_pipeline.validate.content \
+      "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md" \
+      "{main_keyword}" --with-analysis {slug}
     ```
-    Use llm_keywords_pipeline.validate.content module to validate the generated MD file
-    against the main keyword.
-    ```
+
+    Without `--with-analysis` coverage passes on zero keywords. The other validators run
+    in `prompts/deliver.md`.
 
 2. **Analyze Output:**
     * If `overall: FAIL`: Fix the blockers (usually H1 or opening-paragraph keyword).
@@ -137,16 +147,16 @@ Then run `validate.meta` on the file with `--keywords` pointing at the `_clean.j
     * *Structure?* Fix missing sections.
     * *Blacklist?* Remove spam phrases.
 3. **Re-run Validation:** Ensure status is PASS or acceptable WARNING.
-4. **Check Sync:** Ensure MD H1 matches JSON H1.
+4. **Check Sync:** Ensure the Markdown H1 matches `h1` of the meta JSON.
 
 ---
 
 ## Checklist for Final Output
 
-* [ ] File `categories/{slug}/content/{slug}_ru.md` created.
-* [ ] File `categories/{slug}/meta/{slug}_meta.json` created.
+* [ ] File `$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md` created.
+* [ ] File `$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/meta/{slug}_meta.json` created.
 * [ ] H1 matches in both files.
-* [ ] Content validation passes (refer to `llm_keywords_pipeline.validate` modules).
+* [ ] `validate.content` and `validate.meta` pass, each run with its keyword source.
 * [ ] Text is helpful, structured, and free of "SEO spam".
 * [ ] Every structure item above is present, links included. Category: no terms line
       and no terms-page link. Home: one line of links to the terms pages.

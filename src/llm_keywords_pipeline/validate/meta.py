@@ -18,7 +18,6 @@ Usage:
     uv run python -m llm_keywords_pipeline.validate.meta <meta.json>
     uv run python -m llm_keywords_pipeline.validate.meta <meta.json> --keywords <keywords.json>
     uv run python -m llm_keywords_pipeline.validate.meta --all
-    uv run python -m llm_keywords_pipeline.validate.meta --all --fix
     uv run python -m llm_keywords_pipeline.validate.meta <meta.json> --json
 
 Exit codes:

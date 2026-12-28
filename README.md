@@ -38,7 +38,7 @@ hard part is turning keyword research into a repeatable workflow:
 
 - group raw keywords into usable clusters;
 - separate primary, secondary, supporting, and commercial keywords;
-- use TOP-10 SERP overlap and competitor research artifacts when they exist;
+- use competitor research when it exists;
 - write or generate content from the clustered brief;
 - check the finished text against the expected keyword set;
 - catch over-optimization before the page is shipped.
@@ -62,8 +62,9 @@ The project keeps several paths for that handoff:
 - clustered clean JSON, such as `categories/{slug}/data/{slug}_clean.json`;
 - master CSV sync into `_clean.json`.
 
-The D+E fallback pattern prefers `_clean.json` first, then raw parsed JSON, then CSV
-fallback. In practice, `_clean.json` is the main working artifact for the next stages.
+The D+E fallback pattern prefers `_clean.json` first, then raw parsed JSON, then (RU only)
+the structure CSV set in `[paths] semantics_csv` of `project.toml`. In practice,
+`_clean.json` is the main working artifact for the next stages.
 
 ### 2. Cluster semantics
 
@@ -76,15 +77,12 @@ Keywords are grouped into practical SEO roles:
 | `supporting` | Long-tail and contextual phrases for semantic depth. |
 | `commercial` | Buy/price/order modifiers, often used for meta or commercial signals. |
 
+The LLM agent assigns the groups; the CSV sync only puts a new keyword into `supporting`.
+
 Duplicate and synonym cleanup tools normalize close variants, keep the `primary` keyword
 or else the one with the highest volume, and remove the other duplicates.
 
 ### 3. Generate category research
-
-The original workflow also supports a separate SERP TOP-10 file: keywords can be checked
-by URL intersection in Google results. If two queries share enough TOP-10 URLs, they can
-belong to the same cluster or synonym group; if their TOP-10 results differ, the keyword
-is treated as a separate search intent.
 
 In the full workflow, after clustering, the primary keyword, semantic
 groups, entities, micro-intents, and product insights were used to generate a
@@ -103,7 +101,7 @@ runners and generated research outputs are intentionally outside this repository
 
 The `prompts/` directory documents a prepare/produce/deliver flow for LLM-assisted
 writing. It reads clustered keywords, primary terms, entity dictionaries, content rules,
-and optional research context before drafting or reviewing category content.
+and web research before drafting or reviewing category content.
 
 ### 5. Validate the written text
 
@@ -117,12 +115,14 @@ points:
 | `uv run llm-keywords-audit-brands <file.md>` | Blacklisted brands, city mentions, NER entities, AI fluff. Strict phrases give FAIL; any brand, city, AI-fluff or strict hit gives exit 1; NER entities are info only (no exit 1). Strict and AI-fluff lists follow the file's language (from the path). | From the path, as check-seo. |
 | `uv run llm-keywords-audit-water <file.md>` | Water, classic nausea, academic nausea. | `--lang ru\|uk`, default ru. |
 | `uv run python -m llm_keywords_pipeline.validate.content <file.md> "<primary_keyword>" --with-analysis <slug>` | H1/H2 structure, primary keyword in H1 and intro, core and commercial coverage (keywords from `--with-analysis`; without it coverage passes on zero keywords), water/nausea, blacklist, length, content standards, markdown lint, FAQ. | `--lang ru\|uk`, default ru; the blacklist check uses the same language. |
+| `uv run python -m llm_keywords_pipeline.validate.meta <meta.json> --keywords <_clean.json>` | Title and description length, primary keyword (from `--keywords`; without it the check is skipped), `[meta] required_phrases` (FAIL) and `recommended_phrases` (WARNING) of `project.toml`. | `--lang ru\|uk`, else the meta's `"language"` key, else the path, else ru. |
 
 Morphology-aware for both Russian and Ukrainian (pymorphy3 lemmas): check-seo keyword
 matching, density keyword counts (keywords are counted by lemma n-grams), and core
 coverage in validate.content. Not morphology-aware: commercial coverage (exact match),
-density category substrings (Russian substrings, ru only), and density stem groups for ru
-(Snowball stems; uk groups by lemma). Water and nausea use natasha lemmas for ru and
+density category substrings (ru and uk: `[density.category_substrings.<lang>]` of
+`project.toml`, picked by `--lang`), and density stem groups for ru (Snowball stems; uk
+groups by lemma). Water and nausea use natasha lemmas for ru and
 pymorphy3 for uk; the metrics are defined in [Capabilities](#capabilities).
 
 Markdown lint uses pymarkdownlnt and reports `SKIPPED` when it is not installed. No
@@ -159,9 +159,8 @@ lemmatizes with pymorphy3.
 
 | Area | What it does |
 | --- | --- |
-| Keyword JSON adaptation | Converts CSV/master/raw keyword data into category JSON and `_clean.json` artifacts used by the pipeline. |
-| Keyword clustering | Builds clean keyword groups from raw/CSV/category data and separates intent roles. |
-| SERP TOP-10 overlap | Uses search-result URL intersections to decide whether keywords belong in one cluster or represent different intents. |
+| Keyword JSON adaptation | Turns the master CSV into `_clean.json` files used by the pipeline; reads raw category JSON made elsewhere. |
+| Keyword clustering | Keeps the groups the LLM agent assigned in `_clean.json` and separates core and commercial intent. |
 | Synonym cleanup | Detects near-duplicates and normalizes competing keyword variants. |
 | Research prompt workflow | Turns clustered keywords/entities/product insights into a research prompt contract; public docs preserve `RESEARCH_PROMPT.md` → `RESEARCH_DATA.md` as the brief workflow. |
 | Content validation | Checks H1, intro, headings, keyword coverage, and language-specific rules. |
@@ -178,13 +177,19 @@ lemmatizes with pymorphy3.
 src/llm_keywords_pipeline/
   analyze/      category analysis for LLM briefs, duplicate keywords
   audit/        water, nausea, and blacklist audits
+  batch/        batch analysis and validation of RU categories
   core/         keyword matching, morphology, SEO rules, text utilities
+  extract/      export of UK category texts to CSV
   generate/     meta and SQL export tools
   validate/     content, meta, heading, density, and structure validators
   sync/         CSV/master-data synchronization into _clean.json
 tests/          pytest suite and public fixtures
-prompts/        prepare/produce/deliver LLM workflow templates
-docs/           architecture, testing, and public-version notes
+prompts/        intake/prepare/produce/deliver LLM workflow templates
+docs/           architecture, testing, research-workflow, and public-version notes
+hooks/          git hooks: pre-commit and pre-push
+scripts/        SQL upload to a database
+archive/        old one-off scripts, reference only
+.github/        Dependabot config
 ```
 
 ---
@@ -212,9 +217,10 @@ uv run poe check
 There is no remote CI: these hooks are the only gate.
 
 `uv sync` installs the default groups `nlp`, `dev` and `test`. The `nlp` group holds
-pymorphy3 with its Russian and Ukrainian dictionaries, natasha, snowballstemmer and
-pymarkdownlnt. If a language's pymorphy3 dictionary is missing, lemmatization emits a
-`RuntimeWarning` once and falls back to Russian stemming, so Ukrainian lemmas are wrong.
+pymorphy3 with its Russian and Ukrainian dictionaries, natasha, pymorphy2-dicts-ru,
+snowballstemmer and pymarkdownlnt. If a language's pymorphy3 dictionary is missing,
+lemmatization emits a `RuntimeWarning` once and falls back to Russian stemming, so
+Ukrainian lemmas are wrong.
 
 Run a public fixture through one of the packaged CLI tools:
 
@@ -256,7 +262,7 @@ production deployment recipe.
 ## Public Boundary
 
 This public repository keeps the engineering structure, tests, fixtures, and prompt
-workflow. Production datasets, generated reports, SERP TOP-10 exports, and external LLM
+workflow. Production datasets, generated reports, and external LLM
 orchestration are intentionally excluded; data-layout dependent modules remain as
 reference implementations for compatible SEO projects.
 

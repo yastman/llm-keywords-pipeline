@@ -8,8 +8,8 @@ NER Brand/City Checker using Natasha
 - PER (персоны) → имена: нежелательны в SEO текстах
 
 Usage:
-    uv run python -m llm_keywords_pipeline.audit.ner_brands <file.md>
-    uv run python -m llm_keywords_pipeline.audit.ner_brands <file.md> --json
+    uv run llm-keywords-audit-brands <file.md>
+    uv run llm-keywords-audit-brands <file.md> --json
 
 Exit codes:
     0 = PASS (no forbidden entities)

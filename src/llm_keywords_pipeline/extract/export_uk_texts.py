@@ -130,7 +130,10 @@ def write_csv_file(path: Path, rows: list[dict[str, str]]) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(
+        prog="uv run python -m llm_keywords_pipeline.extract.export_uk_texts",
+        description="Export UK category texts to one CSV.",
+    )
     ap.add_argument(
         "--output",
         default=str(ROOT / "uk" / "data" / "output" / "uk_category_texts.csv"),

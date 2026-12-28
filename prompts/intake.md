@@ -3,7 +3,8 @@
 Step 0 of the workflow in `AGENTS.md`. Collect the facts about the shop that decide which
 keywords stay and what a text may claim, before any keyword is grouped or dropped.
 
-**Output:** `<data root>/brief.md` and the `project.toml` keys listed in Output below.
+**Output:** `$LLM_KEYWORDS_PROJECT_ROOT/brief.md` and the `project.toml` keys listed in
+Output below.
 **Done when:** every question below has an answer with a source in `brief.md` or sits
 under `Open questions`, and every collected item below is filled or marked unavailable.
 
@@ -46,7 +47,7 @@ confirm it where it is ambiguous. Each answer decides keywords or text:
 
 ## 3. Output
 
-`<data root>/brief.md`, one fact per line with its source:
+`$LLM_KEYWORDS_PROJECT_ROOT/brief.md`, one fact per line with its source:
 
 ```markdown
 # Brief: <shop>
@@ -80,8 +81,9 @@ Site: <url>. Collected: <date>.
 
 ## 4. Excluding keywords
 
-Each keyword dropped because of the brief goes out of `data/ru_semantics_master.csv` (a key
-left there comes back into `supporting` on the next sync) and into a top-level `excluded`
+Each keyword dropped because of the brief goes out of
+`$LLM_KEYWORDS_PROJECT_ROOT/data/ru_semantics_master.csv` (a key left there
+comes back into `supporting` on the next sync) and into a top-level `excluded`
 list of the category's `_clean.json` with a reason that cites the brief (UK has no CSV:
 the UK file gets only the `excluded` entry):
 
@@ -92,6 +94,6 @@ the UK file gets only the `excluded` entry):
 ```
 
 Sync keeps top-level keys it does not own, and no command reads `excluded`, so the list
-stays as written. `sync.merge_master --excel f.xlsx` adds every Excel keyword missing from
-the `_clean.json` files back to the master CSV as an `uncategorized` row (sync skips such
+stays as written. `sync.merge_master --excel "$LLM_KEYWORDS_PROJECT_ROOT/f.xlsx"` adds
+every Excel keyword missing from the `_clean.json` files back to the master CSV as an `uncategorized` row (sync skips such
 rows): delete the rows of excluded keys, so none is given a category again.

@@ -1,26 +1,17 @@
-# DELIVER Prompt — Validation & Packaging
+# DELIVER Prompt — Validation & Hand-over
 
-> Public reference template. This file documents the validation/packaging stage of an
-> external LLM workflow. It is not directly executable from a fresh clone because it
-> expects generated category artifacts and an LLM orchestrator.
+> Public reference template. This file documents the validation stage of an external LLM
+> workflow. It is not directly executable from a fresh clone because it expects generated
+> category artifacts and an LLM orchestrator.
 
-**Purpose:** validate generated content and prepare delivery artifacts.
-**Inputs:** `slug`, `tier`, `main_keyword`, generated content Markdown, and meta JSON.
-**Outputs:** validation results and deliverable files.
+**Purpose:** validate generated content and hand it over.
+**Inputs:** `slug`, `main_keyword`, generated content Markdown, meta JSON, and `_clean.json`.
+**Outputs:** validated files under the data root and a report to the orchestrator.
 **Required infrastructure:** compatible category data layout, validation modules, and
 external orchestration.
 
 **Этап:** 3/3 (DELIVER)
-**Задача:** Валидировать контент и упаковать deliverables
-
-## ⚡ D+E Pattern
-
-Валидатор автоматически определяет JSON:
-
-```
-1. {slug}_clean.json (12 kw) ← preferred
-2. {slug}.json (52 kw)       ← fallback
-```
+**Задача:** Провалидировать контент и сдать его
 
 **Adaptive Thresholds:**
 
@@ -37,35 +28,58 @@ external orchestration.
 ## Input Parameters
 
 - `slug`: {slug}
-- `tier`: {tier} (A/B/C)
-- `main_keyword`: {keyword}
-- `content_ru`: categories/{slug}/content/{slug}_ru.md
-- `meta`: categories/{slug}/meta/{slug}_meta.json
+- `main_keyword`: {main_keyword}
+- `content_ru`: `$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md`
+- `meta`: `$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/meta/{slug}_meta.json`
+- `keywords`: `$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/data/{slug}_clean.json`
 
 ---
 
 ## Steps
 
-### Step 1: Run Quality Checks (5 проверок)
+### Step 1: Run Quality Checks (6 валидаторов + вычитка)
 
-Запустить полную валидацию. В текущей структуре пакета используйте модули из
-`llm_keywords_pipeline.validate`:
+Запустить все шесть валидаторов из корня репозитория и записать exit code каждого:
 
 ```bash
+uv run llm-keywords-check-seo \
+  "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md" "{main_keyword}"
+
+uv run llm-keywords-density \
+  "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md" \
+  --slug {slug} --with-keywords {slug}
+
+uv run llm-keywords-audit-brands \
+  "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md"
+
+uv run llm-keywords-audit-water \
+  "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md"
+
 uv run python -m llm_keywords_pipeline.validate.content \
-  categories/{slug}/content/{slug}_ru.md \
-  "{main_keyword}"
+  "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md" \
+  "{main_keyword}" --with-analysis {slug}
+
+uv run python -m llm_keywords_pipeline.validate.meta \
+  "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/meta/{slug}_meta.json" \
+  --keywords "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/data/{slug}_clean.json"
 ```
 
-**5 Checks:**
+`--with-analysis`, `--keywords` и `--with-keywords` обязательны: без источника ключей
+coverage и проверка главного ключа в meta проходят на нуле ключей, а `density` не считает
+плотность главного ключа. Если в выводе есть `Could not load analysis`,
+`Cannot load keywords file` или `Файл ключей не найден`, проверка не засчитана, даже при PASS.
+
+Значения exit codes: `AGENTS.md`, раздел Validators.
+
+**Что проверить:**
 
 Диапазоны ниже — ограничители валидаторов: готовый текст остаётся внутри них, но слова
 ради них не добавляются. Цели по длине или числу знаков нет.
 
-1. **Markdown Structure**
+1. **Структура** (`check-seo`, `validate.content` и чтение глазами)
    - Разделы по `prompts/produce.md`: ассортимент, различия и кому подходит, ссылки на
      соседние категории, FAQ из 3-4 вопросов о товаре (для главной — её правила там же)
-   - H1 = название категории (если есть, должен совпадать с главным keyword)
+   - H1 = название категории и содержит главный keyword
    - Категория: ни строки об условиях (доставка, оплата, регистрация, минимальный
      заказ), ни ссылки на их страницы; ссылки на них — только на главной
    - Нет маркеров вроде `[ПІДТВЕРДИТИ]`; каждый неподтверждённый факт есть в
@@ -78,33 +92,37 @@ uv run python -m llm_keywords_pipeline.validate.content \
    - Пунктуация
    - Synonym rotation (max 2 повтора/параграф): тоже вычиткой
 
-3. **Water/Nausea**
+3. **Water/Nausea** (`audit-water`)
    - Water: 40-65%
    - Classic Nausea: ≤3.5
    - Academic Nausea (доля топ-леммы среди повторяющихся значимых лемм): 7-9.5%
 
-4. **Keyword Density**
+4. **Keyword Density** (`density`)
    - Main keyword: 1.0-2.5% (warning >2.5%, spam >3.0%)
-   - Равномерное распределение (не кластеры)
+   - Смотреть строку `{main_keyword}` в таблице `Target Keywords Check`: это плотность всей
+     фразы, а stem-группа считает и слова вне её
+   - Exit code считается по отдельным словам и stem-группам, не по этой строке: сверить её
+     с диапазоном отдельно
+   - Равномерное распределение (не кластеры): вычиткой
 
-5. **NER & Blacklist**
+5. **NER & Blacklist** (`audit-brands`)
    - Нет запрещённых AI-fluff фраз
    - Нет брендов конкурентов (`[blacklist] brands` в `project.toml`)
-   - Нет брендов (если не в каталоге)
+   - Нет брендов, которых нет в каталоге: вычиткой
 
-**Exit Codes:**
+6. **Meta** (`validate.meta`)
+   - Длина title и description, главный keyword, фразы `[meta]` из `project.toml`
 
-- 0 = PASS ✅
-- 1 = WARNING ⚠️ (можно продолжать)
-- 2 = FAIL ❌ (требуется fix)
+### Step 2: Fix Issues
 
-### Step 2: Fix Issues (если FAIL)
-
-Если проверка вернула FAIL:
+Если валидатор вышел не с 0, вывел WARNING или главный ключ вне диапазона density:
 
 1. Определить проблемные секции по выводу валидатора
 2. Исправить контент
-3. Перезапустить Step 1
+3. Перезапустить Step 1 целиком
+
+WARNING и LOW главного ключа можно оставить, только назвав их и причину в отчёте. FAIL,
+BLOCKER и SPAM исправляются до сдачи.
 
 **Типичные ошибки:**
 
@@ -112,198 +130,66 @@ uv run python -m llm_keywords_pipeline.validate.content \
 |--------|-----|
 | Water >70% | Убрать вводные слова, сократить параграфы |
 | Nausea >4.0 | Synonym rotation, разнообразить предложения |
-| Density <1.0% | Заменить синоним главным keyword в H2 или тексте, не добавляя текст |
+| Density <1.0% у главного ключа (LOW) | Заменить синоним главным keyword в H2 или тексте, не добавляя текст |
 | Competitor found | Убрать бренд или заменить названием вида товара |
 
-### Step 3: Package Deliverables
+### Step 3: Hand Over
 
-Создать папку: `categories/{slug}/deliverables/`
-
-Скопировать файлы:
-
-- `{slug}_ru.md` (из content/)
-- `{slug}_meta.json` (из meta/)
-
-Создать дополнительно:
-
-**1. README.md**
-
-```markdown
-# {Name} — Deliverables
-
-**Tier:** {tier}
-**Status:** Validated ✅
-**Date:** {ISO8601}
-
-## Files
-
-| File | Description |
-|------|-------------|
-| {slug}_ru.md | Контент RU |
-| {slug}_meta.json | Meta tags RU |
-| QUALITY_REPORT.md | Отчёт валидации |
-
-## Metrics (RU)
-
-- Words: {words}
-- H2: {h2_count}
-- FAQ: {faq_count}
-- Water: {water}%
-- Nausea: {nausea}
-- Density: {density}%
-
-## Validation
-
-✅ All 5 checks passed
-- Markdown structure: OK
-- LLM proofreading: done
-- Water/Nausea: OK
-- Keyword density: OK
-- NER/Blacklist: OK
-
-## Next Steps
-
-1. Импорт в CMS
-2. Настройка URL: /category/{slug}
-3. Публикация
-```
-
-**2. QUALITY_REPORT.md**
-
-```markdown
-# Quality Report — {slug}
-
-**Date:** {ISO8601}
-**Tier:** {tier}
-**Validator:** pipeline validation suite
-
----
-
-## Summary
-
-| Check | Status | Details |
-|-------|--------|---------|
-| Markdown | ✅ PASS | H2={count}, FAQ={count} |
-| LLM proofreading | ✅ DONE | Spelling, agreement, punctuation |
-| Water/Nausea | ✅ PASS | Water={X}%, Nausea={X} |
-| Density | ✅ PASS | Main={X}%, Distribution OK |
-| NER | ✅ PASS | No competitors |
-
----
-
-## Metrics
-
-### Content (RU)
-
-- Words: {words}
-- H2: {h2_count}
-- FAQ: {faq_count}
-
-### SEO
-
-- Keyword Density: {density}% (target: 1.0-2.5%)
-- Water: {water}% (target: 40-65%)
-- Classic Nausea: {nausea} (target: ≤3.5)
-- Academic Nausea: {academic}% (target: 7-9.5%)
-
-### Owner questions
-
-- {unconfirmed fact left out of the text}
-
----
-
-## Logs
-
-Full logs: categories/{slug}/.logs/ (generated by validator run)
-```
-
-### Step 4: Update Task File
-
-Обновить `task_{slug}.json`:
-
-```json
-{
-  "status": "completed",
-  "current_stage": "deliver",
-  "stages": {
-    "prepare": "completed",
-    "produce": "completed",
-    "deliver": "completed"
-  },
-  "metrics": {
-    "words": 340,
-    "water": 56.9,
-    "nausea": 2.45,
-    "density": 1.5,
-    "h2": 4,
-    "faq": 4
-  },
-  "validation": {
-    "passed": true,
-    "checks": {
-      "markdown": "pass",
-      "proofreading": "done",
-      "water": "pass",
-      "density": "pass",
-      "ner": "pass"
-    }
-  },
-  "completed_at": "ISO8601"
-}
-```
+Файлы остаются на своих местах в data root; в git они не попадают.
 
 ---
 
 ## Output Report
 
-Вернуть Orchestrator:
+Вернуть Orchestrator. «All checks passed» — только если все шесть валидаторов вышли с 0 и
+`audit-water` не вывел WARNING (на WARNING он тоже выходит с 0), а главный ключ в диапазоне
+density; иначе перечислить каждый оставленный WARNING и LOW с причиной.
 
 ```
 ✅ DELIVER завершён для {slug}
 
-Validation:
-- All 5 checks: PASSED ✅
-- Exit code: 0
+Validation: All checks passed (6 of 6)
+- check-seo: {verdict}
+- density: {verdict}
+- audit-brands: {verdict}
+- audit-water: {verdict}
+- validate.content: {verdict}
+- validate.meta: {verdict}
+Proofreading: done
 
-Deliverables:
-- Path: categories/{slug}/deliverables/
-- Files: 4 (content RU, meta, README, QUALITY_REPORT)
+Files:
+- $LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md
+- $LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/meta/{slug}_meta.json
 
 Metrics:
-- Words: 340
-- Water: 56.9% / 40-65% ✓
-- Nausea: 2.45 / ≤3.5 ✓
-- Density: 1.5% / 1.0-2.5% ✓
+- Density: "{main_keyword}" {density}% (target: 1.0-2.5%)
+- Water: {water}% (target: 40-65%)
+- Classic Nausea: {nausea} (target: ≤3.5)
+- Academic Nausea: {academic}% (target: 7-9.5%)
 
+Warnings left: {validator, message, reason; or none}
 Owner questions: {list or none}
-
-Task Status: COMPLETED ✅
-
-Ready for:
-1. CMS Import
-2. URL: /category/{slug}
-3. Publication
 ```
 
 ---
 
 ## Error Handling
 
-### Если валидация провалена (exit code 2)
+### Если валидация провалена
+
+Провал — это FAIL, BLOCKER или SPAM. Названный WARNING сдаче не мешает.
 
 ```
 ❌ VALIDATION FAILED
 
 Failed checks:
-- Water/Nausea: Water 75% (max 65%)
-- Nausea: 4.2 (max 3.5)
+- audit-water: Classic Nausea 4.2 (target: ≤3.5, BLOCKER >4.0), exit 1
 
 Action Required:
-1. Reduce water by removing intro phrases
-2. Apply synonym rotation to reduce nausea
-3. Re-run PRODUCE step
+1. Apply synonym rotation to the most frequent word
+2. Re-run Step 1
 
-Do not proceed to packaging.
+Do not hand over.
 ```
 
 ### Если файлы не найдены
@@ -311,7 +197,7 @@ Do not proceed to packaging.
 ```
 ❌ ERROR: Content files not found
 Missing:
-- categories/{slug}/content/{slug}_ru.md
+- $LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md
 
 Action: Run PRODUCE first
 ```
@@ -320,15 +206,7 @@ Action: Run PRODUCE first
 
 ## Success Criteria
 
-- [ ] Validation returned PASS
-- [ ] Все 5 проверок пройдены
-- [ ] Deliverables созданы (4 файла)
-- [ ] README.md содержит метрики
-- [ ] QUALITY_REPORT.md содержит детали
-- [ ] Task file updated: status="completed"
-
----
-
-**Version:** 6.0 — public packaging update
-**D+E Pattern:** Auto-detects _clean.json with adaptive thresholds
-**Model:** sonnet (quality audit)
+- [ ] Все шесть валидаторов запущены с источником ключей, exit code каждого записан
+- [ ] Каждый вышел с 0 или его WARNING назван в отчёте с причиной
+- [ ] Вычитка сделана
+- [ ] Отчёт содержит вердикты, метрики и вопросы владельцу

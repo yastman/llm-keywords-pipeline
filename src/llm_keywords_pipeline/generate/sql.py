@@ -187,7 +187,7 @@ def _header_sql(category_count: int) -> str:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
-        prog="python -m llm_keywords_pipeline.generate.sql",
+        prog="uv run python -m llm_keywords_pipeline.generate.sql",
         description="Write OpenCart SQL updates for category content to "
         + " or ".join(f"{path.name} ({lang})" for lang, path in OUTPUT_FILES.items())
         + ".",

@@ -29,16 +29,17 @@ Unset, the root is the repo itself (`src/llm_keywords_pipeline/core/config.py`).
 under that root (`{slug}` is the category slug):
 
 ```text
-categories/{slug}/data/{slug}_clean.json     clustered keywords (RU)
-categories/{slug}/content/{slug}_ru.md       category text (RU)
-categories/{slug}/meta/{slug}_meta.json      meta (RU)
-uk/categories/{slug}/...                     same for UK; text is content/{slug}_uk.md
-data/ru_semantics_master.csv                 master CSV: keyword,volume,category,type,use_in
-data/opencart_mapping.json                   shop category ids: {"slug_to_id": {"<slug>": <category_id>}}
-key_all.csv                                  volume export: columns "Ключевое слово","Показов в месяц"
-project.toml                                 client rules, see New client below
-brief.md                                     client facts (prompts/intake.md); only the agent reads it
-<[paths] semantics_csv>                      structure CSV (L1:/L2:/L3: rows), see New client
+$LLM_KEYWORDS_PROJECT_ROOT/
+  categories/{slug}/data/{slug}_clean.json   clustered keywords (RU)
+  categories/{slug}/content/{slug}_ru.md     category text (RU)
+  categories/{slug}/meta/{slug}_meta.json    meta (RU)
+  uk/categories/{slug}/...                   same for UK; text is content/{slug}_uk.md
+  data/ru_semantics_master.csv               master CSV: keyword,volume,category,type,use_in
+  data/opencart_mapping.json                 shop category ids: {"slug_to_id": {"<slug>": <category_id>}}
+  key_all.csv                                volume export: columns "Ключевое слово","Показов в месяц"
+  project.toml                               client rules, see New client below
+  brief.md                                   client facts (prompts/intake.md); only the agent reads it
+  <[paths] semantics_csv>                    structure CSV (L1:/L2:/L3: rows), see New client
 ```
 
 `_clean.json` keeps `keywords` as a dict of groups `primary`, `secondary`, `supporting`,
@@ -52,12 +53,15 @@ given.
 
 ## Workflow
 
-Run commands from the repo root with `uv run`; data paths are absolute or under the data root.
+Run commands from the repo root with `uv run`.
+Pass every data file as an absolute path, `"$LLM_KEYWORDS_PROJECT_ROOT/..."`: a relative
+argument resolves against the current directory, not the data root.
 
 0. **Intake.** Before any keyword is grouped or dropped, write `brief.md` and fill
    `project.toml` by `prompts/intake.md`.
 1. **Keywords in.** Read the owner's keyword CSV. Assign each keyword a category slug and
-   a type (`keyword` or `synonym`); write `data/ru_semantics_master.csv`. Drop a keyword
+   a type (`keyword` or `synonym`); write
+   `$LLM_KEYWORDS_PROJECT_ROOT/data/ru_semantics_master.csv`. Drop a keyword
    only by a rule of `brief.md` (city keys only where a warehouse or pickup point is
    confirmed; «від виробника» only for a producer; brand keys only for brands the shop
    sells); once step 2 has made its `_clean.json`, list it there under `excluded` with
@@ -77,17 +81,23 @@ Run commands from the repo root with `uv run`; data paths are absolute or under 
 
    Then cluster: move each file's keywords into `primary` / `secondary` / `supporting` /
    `commercial` in the JSON.
-   Related commands, RU only (they scan `categories/`, never `uk/`):
-   `sync.merge_master [--excel f.xlsx ...]` rebuilds the master CSV from the RU
-   `_clean.json` files, so rows not yet synced into one are lost: sync them first;
-   `sync.update_volume` (no flags) rewrites their volumes from
-   `key_all.csv`, in place.
+   Related commands, RU only (they scan `categories/`, never `uk/`). The first rebuilds the
+   master CSV from the RU `_clean.json` files, so rows not yet synced into one are lost: sync
+   them first. The second rewrites the volumes of those files from `key_all.csv`, in place,
+   and takes no flags:
+
+   ```bash
+   uv run python -m llm_keywords_pipeline.sync.merge_master [--excel "$LLM_KEYWORDS_PROJECT_ROOT/f.xlsx" ...]
+   uv run python -m llm_keywords_pipeline.sync.update_volume
+   ```
+
    - Sync pending CSV edits before `sync.merge_master`: it overwrites the CSV.
    - After `sync.update_volume` run `sync.merge_master` before the next sync: the sync
      writes the CSV volumes back over the new ones.
 
    UK has no CSV and no sync: you make each UK file yourself by translating and adapting
-   the RU `_clean.json` into `uk/categories/{slug}/data/{slug}_clean.json` (same shape).
+   the RU `_clean.json` into
+   `$LLM_KEYWORDS_PROJECT_ROOT/uk/categories/{slug}/data/{slug}_clean.json` (same shape).
 3. **Brief.** `uv run python -m llm_keywords_pipeline.analyze.category <slug> [--lang uk] [--json]`
    prints the keyword groups and coverage target. Its length, structure (intro, buying
    advice, table, types section, FAQ count) and trust signals are information: the
@@ -100,7 +110,7 @@ Run commands from the repo root with `uv run`; data paths are absolute or under 
    `prompts/deliver.md`. The meta has the shape above; a client phrase is required only
    when `project.toml` in the data root lists it under `[meta] required_phrases` for the
    language (regexes, e.g.
-   `required_phrases = { uk = ["опт\\b"], ru = [] }`); `[meta] recommended_phrases`
+   `required_phrases = { uk = ["\\bопт(ом)?\\b"], ru = [] }`); `[meta] recommended_phrases`
    gives a WARNING when missing; `[project] brand` is the title suffix ` | {brand}` of
    the meta generators.
 5. **Validate and fix.** Run every validator below on the file; fix the text and rerun
@@ -112,15 +122,22 @@ Run commands from the repo root with `uv run`; data paths are absolute or under 
 | Command | Checks | Language |
 | --- | --- | --- |
 | `uv run llm-keywords-check-seo <file.md> "<main_keyword>"` | Main keyword in intro and H2, keyword frequency | from the path: a path starting with `uk/categories/` or containing `/uk/` → uk, else ru |
-| `uv run llm-keywords-density <file.md> [--slug SLUG]` | Keyword density, stem groups, spam | `--lang ru\|uk`, default ru |
+| `uv run llm-keywords-density <file.md> --slug <slug> --with-keywords <slug>` | Density of each category keyword (Target Keywords Check), of words and stem groups; spam | `--lang ru\|uk`, default ru; `--with-keywords` always reads the RU `_clean.json`, so leave it out for uk |
 | `uv run llm-keywords-audit-brands <file.md>` | Brands, cities, strict phrases, AI fluff | from the path |
 | `uv run llm-keywords-audit-water <file.md>` | Water, classic and academic nausea | `--lang ru\|uk`, default ru |
 | `uv run python -m llm_keywords_pipeline.validate.content <file.md> "<primary_keyword>" --with-analysis <slug>` | H1/H2 structure, keyword in H1 and intro, core and commercial coverage, water, blacklist, length, markdown lint, FAQ | `--lang ru\|uk`, default ru; also picks the RU or UK `_clean.json` for `<slug>` |
 | `uv run python -m llm_keywords_pipeline.validate.meta <meta.json> --keywords <_clean.json>` | Title and description length, primary keyword, `[meta] required_phrases` (FAIL) and `recommended_phrases` (WARNING) of `project.toml` | `--lang ru\|uk` if given, else the meta's `"language"` key, else the path as check-seo, else ru (also under `--all`) |
 
+The placeholders stand for absolute paths (UK: `uk/categories/`, text `{slug}_uk.md`):
+
+- `<file.md>`: `"$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md"`
+- `<meta.json>`: `"$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/meta/{slug}_meta.json"`
+- `<_clean.json>`: `"$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/data/{slug}_clean.json"`
+
 Pass the keyword source every time: without `--with-analysis` validate.content has no
 category keywords and reports coverage PASS on zero keywords; without `--keywords`
-validate.meta skips the primary-keyword check ("No keywords to check").
+validate.meta skips the primary-keyword check ("No keywords to check"); without
+`--with-keywords` density (RU) reports single words and stems, never a keyword phrase.
 
 Exit codes: 0 PASS, 1 WARNING, 2 FAIL, except audit-brands (1 for any hit, WARNING or
 FAIL) and audit-water (0 PASS or WARNING, 1 BLOCKER). `validate.meta --all` scans
@@ -153,11 +170,11 @@ never from a prompt or this file. No validator checks grammar or spelling: proof
    `<root>/project.toml: <key> is not set; this command needs it`: `[paths] semantics_csv`
    for `batch.generate`, `[opencart]` for `generate.sql`.
    `uv run python -m llm_keywords_pipeline.generate.sql` exports the RU texts and meta to
-   `<data root>/content_updates.sql`.
-   With `--lang uk` it exports the UK ones to `<data root>/content_updates_uk.sql`.
+   `$LLM_KEYWORDS_PROJECT_ROOT/content_updates.sql`.
+   With `--lang uk` it exports the UK ones to `$LLM_KEYWORDS_PROJECT_ROOT/content_updates_uk.sql`.
    Both cover only the slugs of `data/opencart_mapping.json`: take the ids from the shop database.
    Upload each export with
-   `uv run --env-file <file> python scripts/upload_to_db.py <data root>/<export file>`.
+   `uv run --env-file <file> python scripts/upload_to_db.py "$LLM_KEYWORDS_PROJECT_ROOT/<export file>"`.
    The env file holds the `DB_HOST`, `DB_PORT` and `MYSQL_*` names of `.env.example`;
    the uploader does not load `.env` itself and falls back to the demo database.
    MySQL does not count a row that already holds the same values as changed, so a repeated
@@ -177,10 +194,12 @@ languages = ["uk", "ru"]      # read into the config; no command uses it yet
 semantics_csv = "data/structure.csv"
 
 [meta]
-required_phrases = { uk = ["опт\\b"], ru = [] }  # validate.meta: regexes, FAIL if missing
+required_phrases = { uk = ["\\bопт(ом)?\\b"], ru = [] }  # validate.meta: regexes, FAIL if missing
 recommended_phrases = { uk = ["роздріб"] }       # validate.meta: regexes, WARNING if missing
-# generate.all_meta description per language; placeholders {keyword} {name} {types} {brand}
-description_template = { uk = "{name} оптом від {brand}. {types}." }
+# generate.all_meta description per language; placeholders {keyword} {name} {types} {brand}.
+# Nothing is added to a template: its own text must reach the minimum length and hold the
+# phrases above. {types} is empty when the _clean.json lists no entities.
+description_template = { uk = "{keyword} оптом і вроздріб від {brand}. Ціни, фасування та наявність кожної позиції дивіться на сторінках товарів у каталозі." }
 type_skip_brands = ["roshen"]  # generate.all_meta: entities with one are not product types
 
 [slugs.ru]                    # category name -> slug; a name not listed = slugify(name)

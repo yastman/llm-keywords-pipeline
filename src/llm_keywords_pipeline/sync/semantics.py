@@ -257,7 +257,10 @@ def sync_category(
 def main():
     import argparse
 
-    parser = argparse.ArgumentParser(description="Sync master CSV to _clean.json files")
+    parser = argparse.ArgumentParser(
+        prog="uv run python -m llm_keywords_pipeline.sync.semantics",
+        description="Sync master CSV to _clean.json files",
+    )
     parser.add_argument("--csv", type=Path, default=DEFAULT_CSV, help="Master CSV path")
     parser.add_argument(
         "--categories-dir", type=Path, default=CATEGORIES_DIR, help="Categories dir"

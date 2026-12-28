@@ -464,10 +464,10 @@ def check_blacklist_phrases(text: str, lang: str = "ru") -> dict:
 
     BLOCKER:
     - Strict blacklist phrases
-    - Brand mentions
-    - City mentions
 
     WARNING:
+    - Brand mentions
+    - City mentions
     - AI-fluff phrases
     """
     results: dict[str, Any] = {
@@ -1129,12 +1129,15 @@ def print_results(results: dict):
     print()
 
 
+_COMMAND = "uv run python -m llm_keywords_pipeline.validate.content"
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
         print("\nUsage:")
-        print('  python3 validate_content.py <file.md> "<keyword>" [options]')
-        print("  python3 validate_content.py <file.md> --with-analysis <slug> [options]")
+        print(f'  {_COMMAND} <file.md> "<keyword>" [options]')
+        print(f"  {_COMMAND} <file.md> --with-analysis <slug> [options]")
         print("\nOptions:")
         print("  --no-semantic  Disable semantic matching (exact match only)")
         print("  --json         Output results as JSON")
@@ -1195,8 +1198,8 @@ def main():
         print(__doc__)
         print("\nError: missing primary keyword.")
         print("\nUsage:")
-        print('  python3 validate_content.py <file.md> "<keyword>" [options]')
-        print("  python3 validate_content.py <file.md> --with-analysis <slug> [options]")
+        print(f'  {_COMMAND} <file.md> "<keyword>" [options]')
+        print(f"  {_COMMAND} <file.md> --with-analysis <slug> [options]")
         sys.exit(1)
 
     results = validate_content(

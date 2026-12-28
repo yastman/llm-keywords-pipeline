@@ -264,7 +264,10 @@ def run_cleanup():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Synonym Analysis & Cleanup Tool")
+    parser = argparse.ArgumentParser(
+        prog="uv run python -m llm_keywords_pipeline.core.synonyms",
+        description="Synonym Analysis & Cleanup Tool",
+    )
     subparsers = parser.add_subparsers(dest="command", help="Command to execute")
 
     # Command: report
@@ -273,8 +276,8 @@ def main():
     # Command: cleanup
     subparsers.add_parser("cleanup", help="Apply cleanup to remove duplicates")
 
-    # Command: analyze
-    subparsers.add_parser("analyze", help="Same as report")
+    # Command: analyze (same as report)
+    subparsers.add_parser("analyze", help="Same as report: writes the report file")
 
     args = parser.parse_args()
 

@@ -18,7 +18,6 @@ The full workflow used these inputs:
 | --- | --- |
 | `categories/{slug}/data/{slug}_clean.json` | Clustered keywords, primary terms, entities, micro-intents, and category metadata. |
 | Product/catalog export | Product characteristics such as form, volume, base, effect, pH/type, dilution, and use cases. |
-| SERP TOP-10 export | Search-result URL overlap and competitor URL signals for intent and cluster decisions. |
 | Category mapping data | Connects a category slug to the relevant product/catalog section. |
 
 In the public package, the runnable code keeps the keyword JSON, validation,
@@ -66,9 +65,8 @@ content draft and meta generation
 coverage, density, water, nausea, structure, and meta validation
 ```
 
-The content prompt in `prompts/produce.md` treats research as context for drafting:
-keywords are read first, web research is performed by the external workflow, and any
-category research folder is used for competitor and content-structure context.
+The content prompt in `prompts/produce.md` does its own live web research after reading the
+keywords; it does not read the category research folder.
 
 ## Public Boundary
 
