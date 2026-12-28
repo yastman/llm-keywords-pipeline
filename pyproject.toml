@@ -27,13 +27,9 @@ classifiers = [
 ]
 dependencies = [
     "pyyaml>=6.0",
-    "tqdm>=4.67",
-    "requests>=2.32",
-    "toml>=0.10",
     "pandas>=2.2",
     "markdown>=3.8",
     "openpyxl>=3.1",
-    "pydantic>=2",
 ]
 
 [dependency-groups]
@@ -42,6 +38,7 @@ nlp = [
     "pymorphy3-dicts-ru>=2.4",
     "pymorphy3-dicts-uk>=2.4",
     "natasha>=1.6",
+    "pymorphy2-dicts-ru>=2.4",
     "snowballstemmer>=2.2",
     "pymarkdownlnt>=0.9",
 ]
