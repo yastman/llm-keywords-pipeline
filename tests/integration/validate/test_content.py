@@ -132,6 +132,15 @@ class TestCheckKeywordCoverage:
         assert result["coverage_percent"] == 100.0
         assert result["overall"] == "PASS"
 
+    def test_low_coverage_warns(self):
+        """One keyword of two is below the 70% target."""
+        from llm_keywords_pipeline.validate.content import check_keyword_coverage
+
+        result = check_keyword_coverage("Активная пена для авто.", ["активная пена", "автошампунь"])
+
+        assert (result["found"], result["coverage_percent"], result["target"]) == (1, 50.0, 70)
+        assert (result["passed"], result["overall"]) == (False, "WARNING")
+
     def test_no_keywords(self):
         """Empty keywords list should pass."""
         from llm_keywords_pipeline.validate.content import check_keyword_coverage
