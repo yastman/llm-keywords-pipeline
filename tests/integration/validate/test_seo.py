@@ -2,7 +2,7 @@
 
 import pytest
 
-from llm_keywords_pipeline.validate.seo import check_seo_structure
+from llm_keywords_pipeline.validate.seo import check_keyword_in_intro, check_seo_structure, main
 
 
 class TestCheckSeoStructure:
@@ -112,3 +112,48 @@ class TestOpening:
         text = _page(keyword, opening)
         header = f"{prefix}---\ntitle: {keyword}\n---\n"
         assert check(lang, header + text) == check(lang, text)
+
+    @pytest.mark.parametrize(
+        ("count", "status", "code"),
+        [(7, "OK", 0), (8, "HIGH", 1), (10, "HIGH", 1), (11, "SPAM", 2)],
+    )
+    def test_high_frequency_is_a_warning(self, check, tmp_path, lang, count, status, code):
+        keyword, opening = OPENING[lang]
+        text = _page(keyword, opening) + f"{keyword.capitalize()}.\n\n" * (count - 5)
+        frequency = check(lang, text)[1]["frequency"]
+        assert (frequency["count"], frequency["status"]) == (count, status)
+        assert frequency["passed"] is (code == 0)
+        assert main([str(tmp_path / lang / "page.md"), keyword]) == code
+
+
+@pytest.mark.parametrize(
+    ("lang", "keyword", "before", "tail", "found"),
+    [
+        ("ru", "сок", 147, "соковыжималка", False),
+        ("uk", "мед", 147, "медовик", False),
+        ("ru", "сок", 147, "сок и лёд", True),
+        ("uk", "мед", 147, "мед і лід", True),
+        ("ru", "крем 1", 144, "крем 1.5 л", False),
+        ("uk", "крем 1", 144, "крем 1,5 л", False),
+        ("ru", "крем 1", 144, "крем 1. Вес", True),
+        ("uk", "сім", 146, "сім'ї", False),
+    ],
+)
+def test_the_150_character_cut_keeps_words_whole(lang, keyword, before, tail, found):
+    text = f"# H1\n\n{'x' * (before - 1)} {tail}\n"
+    assert check_keyword_in_intro(text, keyword, lang=lang)["passed"] is found
+
+
+@pytest.mark.parametrize(
+    ("lang", "keyword", "opening", "in_first"),
+    [
+        ("ru", "масло 1.5 л", "Масло 1.5 л в бутылке. Вес.", True),
+        ("uk", "олія 1.5 л", "Олія 1.5 л у пляшці. Вага.", True),
+        ("ru", "масло", "Вес 5. Масло в бутылке.", False),
+        ("uk", "олія", "Вага 5. Олія у пляшці.", False),
+        ("ru", "масло", "Новинка.5 л масла.", False),
+    ],
+)
+def test_a_dot_inside_a_number_does_not_end_the_sentence(lang, keyword, opening, in_first):
+    result = check_keyword_in_intro(f"# H1\n\n{opening}\n", keyword, lang=lang)
+    assert (result["passed"], result["in_first_sentence"]) == (True, in_first)
