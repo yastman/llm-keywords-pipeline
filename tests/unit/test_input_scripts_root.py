@@ -73,6 +73,14 @@ def test_config_and_scripts_honour_env_root(tmp_path):
     assert roots == [str(env_root)] * (1 + len(ROOT_MODULES))
 
 
+def test_suite_ignores_callers_env_root(tmp_path):
+    code = "import sys, pytest; sys.exit(pytest.main(sys.argv[1:]))"
+    args = ["-q", "--no-cov", "--color=no", "tests/unit/test_text_cli_project_root.py"]
+    summary = _run(code, args, REPO_ROOT, str(tmp_path), check=False)[-1]
+    assert "passed" in summary
+    assert "failed" not in summary
+
+
 def test_match_cats_reads_dump_under_config_root(tmp_path, monkeypatch, capsys):
     from llm_keywords_pipeline.compare import match_cats
 
