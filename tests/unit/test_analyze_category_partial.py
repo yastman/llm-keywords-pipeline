@@ -130,6 +130,35 @@ def test_stats_print_only_what_they_hold(root, capsys, lang, stats, printed):
 
 
 @both_langs
+@pytest.mark.parametrize(
+    ("count", "depth", "coverage"),
+    [(5, "shallow", "70%"), (15, "medium", "60%"), (16, "deep", "50%")],
+)
+def test_brief_gives_coverage_but_no_structure_or_length(
+    root, capsys, lang, count, depth, coverage
+):
+    keywords = [{"keyword": f"{WORDS[lang][0]} {n}", "volume": 1} for n in range(count)]
+    write(root, lang, {"keywords": {"primary": keywords}})
+
+    out = brief(capsys, lang)
+    assert out.endswith(f"CONTENT RECOMMENDATIONS:\n   Coverage Target: {coverage}\n\n")
+    assert f"Semantic Depth: {depth}\n" in out
+
+    content = json.loads(brief(capsys, lang, "--json"))["content"]
+    assert set(content) == {"keyword_requirements", "quality"}
+    assert set(content["keyword_requirements"]) == {"coverage_target", "density", "note"}
+    assert content["keyword_requirements"]["coverage_target"] == coverage
+
+    with pytest.raises(SystemExit):
+        category.main(["--list", "--lang", lang])
+    listing = capsys.readouterr().out
+    header = next(line for line in listing.splitlines() if line.startswith("Slug"))
+    assert header.split() == ["Slug", "Name", "Keywords", "Volume", "Depth", "Cluster"]
+    assert f"{depth:<10} no\n" in listing
+    assert " words" not in listing
+
+
+@both_langs
 def test_old_seo_titles_are_ignored(root, capsys, lang):
     write(root, lang, {"keywords": grouped(lang), "seo_titles": {"h1": WORDS[lang][0]}})
 

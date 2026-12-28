@@ -374,3 +374,16 @@ def test_front_matter_changes_no_check(run, data_root, lang, prefix):
     assert run(f"{prefix}---\nslug: test\n{header}\n---\n{page(lang)}", *args) == plain
     assert json.loads(plain[1])["checks"]["coverage"]["core"]["missing_keywords"] == ["трюфель"]
     assert ner_brands.analyze_file(str(data_root / "page.md")) == 0
+
+
+@pytest.mark.parametrize(
+    ("lang", "text"),
+    [
+        ("ru", "Скидка действует до суммы заказа 1000 грн"),
+        ("uk", "Знижка діє до суми замовлення 1000 грн"),
+    ],
+)
+def test_exactly_the_minimum_water_is_ok(lang, text):
+    """One function word in six is exactly 40%; one in seven is below the minimum."""
+    assert content.check_quality(text, lang)["water"]["status"] == "OK"
+    assert content.check_quality(f"{text} разом", lang)["water"]["status"] == "WARNING"
