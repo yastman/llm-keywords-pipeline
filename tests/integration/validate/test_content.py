@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 
 class TestCheckStructure:
     """Tests for check_structure function."""
@@ -245,6 +247,22 @@ Intro текст.
         assert result["safety_block"]
         assert result["warnings_present"]
         assert result["evergreen_math"]
+
+    @pytest.mark.parametrize(
+        ("lang", "heading", "expected"),
+        [
+            ("ru", "Частые ошибки", True),
+            ("uk", "Часті помилки", True),
+            ("ru", "Частые вопросы", False),
+            ("uk", "Часті запитання", False),
+        ],
+    )
+    def test_frequent_mistakes_section_is_a_safety_block(self, lang, heading, expected):
+        from llm_keywords_pipeline.validate.content import check_content_standards
+
+        result = check_content_standards(f"# Заголовок\n\n## {heading}\n\nТекст.\n", lang=lang)
+
+        assert result["safety_block"] is expected
 
 
 class TestValidateContentUkBlacklist:

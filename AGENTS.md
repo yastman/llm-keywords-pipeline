@@ -149,6 +149,10 @@ valid UTF-8 TOML. `validate.meta --all` scans
 `./categories` and `./uk/categories` of the current directory, so run it from the data
 root (`uv run --project <repo> ...`).
 
+With `[structure.l2_forbidden]` set, also run `uv run python -m llm_keywords_pipeline.validate.structural`:
+it takes no arguments, reads the RU and UK trees of the data root and exits 2 only on an `L2 Forbidden` line.
+Other `[X]` rows (a cleared category, an unreadable JSON) leave exit 0: read them in the output.
+
 Niche rules come only from `project.toml` in the data root: category slugs (else
 slugify), synonyms, extra commercial words (they split only keywords without a group), the audit brand
 blacklist, brands all_meta skips as product types,
@@ -229,7 +233,7 @@ phrases_allow = ["широкий асортимент"]  # strict phrases not ch
 [density.category_substrings.ru]  # validate.density (ru): substrings per slug
 shokoladnye-konfety = { primary = ["конфет", "шоколад"], anti = ["печень"] }
 
-[structure.l2_forbidden]      # validate.structural: regexes an L2 text must not contain
+[structure.l2_forbidden]      # validate.structural: slug -> regexes its RU/UK text and keywords must not match
 konditerskie-izdeliya = ["шоколадн.*конфет"]
 
 [content_standards]           # validate.content quality mode; each false when not set

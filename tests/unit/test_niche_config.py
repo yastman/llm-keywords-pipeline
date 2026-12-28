@@ -281,7 +281,7 @@ def _l2_category(root, monkeypatch, slug, keyword):
     monkeypatch.setattr(structural, "CATEGORIES_DIR", root / "categories")
     data_dir = root / "categories" / slug / "data"
     data_dir.mkdir(parents=True)
-    data = {"type": "L2", "keywords": {"primary": [{"keyword": keyword}]}}
+    data = {"keywords": {"primary": [{"keyword": keyword}]}}
     (data_dir / f"{slug}_clean.json").write_text(json.dumps(data, ensure_ascii=False), "utf-8")
     return structural.check_category(slug)
 
