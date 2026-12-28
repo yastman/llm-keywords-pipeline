@@ -116,7 +116,7 @@ def calculate_metrics_from_text(text: str, lang: str = "ru") -> dict | None:
         lang: 'ru' or 'uk' - язык для стоп-слов и лемматизации
 
     Returns:
-        Dict с метриками или None если текст пустой
+        Dict с метриками или None, если в тексте нет кириллических слов
     """
     # Загрузить стоп-слова для нужного языка
     stopwords = set(get_stopwords(lang))
@@ -136,7 +136,6 @@ def calculate_metrics_from_text(text: str, lang: str = "ru") -> dict | None:
         # а natasha-морфология — только русская: для uk свой split_words + pymorphy3 uk
         words = [w for w in split_words(clean_text) if re.match(r"[а-яёіїєґ]+", w.lower())]
         if not words:
-            print("❌ Текст не содержит кириллических слов")
             return None
         uk_morph = MorphAnalyzer("uk")
         lemmas = [uk_morph.get_lemma(w) for w in words]
@@ -149,7 +148,6 @@ def calculate_metrics_from_text(text: str, lang: str = "ru") -> dict | None:
             doc.tag_morph(morph_tagger)
 
         if not doc.tokens:
-            print("❌ Текст не содержит токенов")
             return None
 
         # Извлечь только кириллические слова
@@ -160,7 +158,6 @@ def calculate_metrics_from_text(text: str, lang: str = "ru") -> dict | None:
         ]
 
         if not cyrillic_tokens:
-            print("❌ Текст не содержит кириллических слов")
             return None
 
         words = [token.text for token in cyrillic_tokens]
@@ -271,6 +268,7 @@ def check_water(
     metrics = calculate_metrics(file_path, lang)
 
     if not metrics:
+        print("❌ Текст не содержит кириллических слов")
         return 1
 
     # Вывод результатов
