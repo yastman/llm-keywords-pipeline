@@ -25,13 +25,6 @@ def find_ru_meta(slug: str) -> Path | None:
     return None
 
 
-def find_ru_clean(slug: str) -> Path | None:
-    """Find RU clean JSON recursively in categories."""
-    for p in PROJECT_ROOT.glob(f"categories/**/{slug}/data/{slug}_clean.json"):
-        return p
-    return None
-
-
 def find_uk_content(slug: str) -> Path | None:
     """Find UK content file in uk/categories, else the hand-written fixture."""
     path = PROJECT_ROOT / "uk" / "categories" / slug / "content" / f"{slug}_uk.md"
@@ -56,7 +49,7 @@ SAMPLE_CATEGORIES = [
 
 
 class TestValidateMetaSmoke:
-    """Smoke tests for validate_meta on real data."""
+    """Smoke tests for validate.meta on real data."""
 
     @pytest.mark.parametrize("slug", SAMPLE_CATEGORIES)
     def test_validate_meta_ru_real_file(self, slug):
@@ -160,7 +153,7 @@ class TestValidateContentSmoke:
 
 
 class TestValidateDensitySmoke:
-    """Smoke tests for validate_density (formerly check_keyword_density) on real data."""
+    """Smoke tests for validate.density on real data."""
 
     def test_analyze_text_ru_real_file(self):
         """analyze_text works on real RU content."""

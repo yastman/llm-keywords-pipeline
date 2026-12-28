@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-check_keyword_density.py — Keyword Density & Spam Checker
+validate/density.py — Keyword Density & Spam Checker
 
 Проверяет плотность ключевых слов и переспам в тексте.
 Работает с Markdown файлами (.md) и JSON файлами (_clean.json).
@@ -327,7 +327,7 @@ def load_keywords_from_json(slug: str, lang: str = "ru") -> list[str]:
     data = json.loads(json_file.read_text(encoding="utf-8"))
     keywords = []
 
-    # V3 format: keywords is list
+    # Legacy form: keywords is a flat list
     if isinstance(data.get("keywords"), list):
         for kw in data["keywords"]:
             if isinstance(kw, dict):
@@ -336,14 +336,14 @@ def load_keywords_from_json(slug: str, lang: str = "ru") -> list[str]:
             if isinstance(kw, dict):
                 keywords.append(kw.get("keyword", ""))
 
-    # V2 format: keywords is dict
+    # Canonical form: keywords is a dict of groups
     elif isinstance(data.get("keywords"), dict):
         for role in ["primary", "secondary", "supporting"]:
             for kw in data["keywords"].get(role, []):
                 if isinstance(kw, dict):
                     keywords.append(kw.get("keyword", ""))
 
-    # V1 format: keywords_detailed
+    # Oldest form: keywords_detailed
     elif "keywords_detailed" in data:
         for kw in data["keywords_detailed"]:
             if isinstance(kw, dict):

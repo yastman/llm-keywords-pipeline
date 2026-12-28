@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-validate_meta.py — Meta Tags Validation (v17.0)
+validate/meta.py — Meta Tags Validation (v17.0)
 
 Валідація Title + Description для категорій.
 
@@ -88,7 +88,7 @@ def get_primary_keywords(keywords_data: dict[str, Any]) -> list[str]:
 
 def keyword_matches(keyword: str, text: str, lang: str = "ru") -> bool:
     """
-    Backward-compatible wrapper using keyword_utils.
+    Backward-compatible wrapper using core.keywords.
 
     Check if keyword matches text, accounting for plural/singular forms.
     Uses morphological analysis for accurate matching.

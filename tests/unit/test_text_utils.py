@@ -1,5 +1,5 @@
 # tests/unit/test_text_utils.py
-"""Tests for text_utils.py — SSOT for text processing."""
+"""Tests for core.text — SSOT for text processing."""
 
 import pytest
 
@@ -7,7 +7,6 @@ from llm_keywords_pipeline.core.text import (
     clean_markdown,
     extract_intro,
     get_stopwords,
-    normalize_text,
     strip_front_matter,
     tokenize,
 )
@@ -166,7 +165,6 @@ TABLES = [
 ]
 
 
-@pytest.mark.parametrize("clean", [clean_markdown, normalize_text])
 @pytest.mark.parametrize("table", TABLES)
 @pytest.mark.parametrize(
     "cells",
@@ -176,14 +174,16 @@ TABLES = [
         ("цукерки", "пакунок", "вага"),
     ],
 )
-def test_whole_table_rows_are_dropped(clean, table, cells):
-    assert clean(f"Текст до\n\n{table.format(*cells)}\n\nтекст після") == "Текст до текст після"
+def test_whole_table_rows_are_dropped(table, cells):
+    assert (
+        clean_markdown(f"Текст до\n\n{table.format(*cells)}\n\nтекст після")
+        == "Текст до текст після"
+    )
 
 
-@pytest.mark.parametrize("clean", [clean_markdown, normalize_text])
 @pytest.mark.parametrize("line", ["Опт | розница | доставка", "Опт | роздріб | доставка"])
-def test_bars_of_an_ordinary_line_keep_the_text(clean, line):
-    assert clean(f"{line}\n\nТекст") == f"{line} Текст"
+def test_bars_of_an_ordinary_line_keep_the_text(line):
+    assert clean_markdown(f"{line}\n\nТекст") == f"{line} Текст"
 
 
 @pytest.mark.parametrize("prefix", ["", "\ufeff", "\n", "\ufeff\n\n"])

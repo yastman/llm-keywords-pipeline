@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-synonym_tools.py — Unified tool for synonym analysis and cleanup.
+core/synonyms.py — Unified tool for synonym analysis and cleanup.
 
 Usage:
     uv run python -m llm_keywords_pipeline.core.synonyms report   # write the duplicates report

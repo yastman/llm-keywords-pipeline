@@ -285,7 +285,7 @@ class TestLanguageSupport:
     """Test RU/UK language switching."""
 
     def test_meta_validation_respects_lang_parameter(self):
-        """validate_meta uses correct patterns for language."""
+        """validate.meta uses correct patterns for language."""
         uk_meta_path = find_uk_meta("aktivnaya-pena")
 
         if uk_meta_path is None:

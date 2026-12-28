@@ -13,7 +13,6 @@ from llm_keywords_pipeline.core.keywords import (
     keyword_matches_text,
 )
 from llm_keywords_pipeline.core.seo import (
-    count_keyword_occurrences,
     get_adaptive_requirements,
     parse_front_matter,
 )
@@ -41,7 +40,6 @@ __all__ = [
     "keyword_matches_text",
     # SEO
     "parse_front_matter",
-    "count_keyword_occurrences",
     "get_adaptive_requirements",
     # Text
     "get_stopwords",

@@ -153,7 +153,7 @@ class TestValidateTitlePluralSupport:
 
 
 class TestValidateMetaUK:
-    """Tests for UK language support in validate_meta."""
+    """Tests for UK language support in validate.meta."""
 
     def test_validate_meta_uk_language(self, tmp_path):
         """validate_meta_file works with lang='uk'."""

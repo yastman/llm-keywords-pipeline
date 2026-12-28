@@ -1,5 +1,5 @@
 # tests/smoke/test_text_utils_smoke.py
-"""Smoke tests for text_utils on real category data."""
+"""Smoke tests for core.text on real category data."""
 
 from pathlib import Path
 

@@ -1,8 +1,9 @@
 """Keyword groups of a ``_clean.json`` file, and the read and write of data files.
 
 The canonical ``keywords`` is a dict of groups (primary/secondary/supporting/commercial);
-old files keep a flat list. Readers go through these helpers so both forms read the same
-and every keyword entry comes back as stored (``intent`` and other fields kept).
+the flat list of old files is the legacy form. Readers go through these helpers so both
+forms read the same and every keyword entry comes back as stored (``intent`` and other
+fields kept).
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-# Group name of an old flat ``keywords`` list
+# Group name of a legacy flat ``keywords`` list
 FLAT_GROUP = ""
 
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-batch_generate.py — Batch Content Generation Orchestrator
+batch/generate.py — Batch Content Generation Orchestrator
 
 Масштабирование генерации контента на 50+ категорий.
 
@@ -470,7 +470,7 @@ def process_category(slug: str, log: dict, analyze_only: bool = False) -> str:
 
     # Step 3: Validate
     print("\n[3/3] Validating content...")
-    # FIX: Правильный путь к primary keyword в структуре analyze_category.py
+    # FIX: Правильный путь к primary keyword в структуре analyze/category.py
     keywords_data = analysis.get("keywords", {})
     primary_data = keywords_data.get("primary") or {}
     primary_kw = primary_data.get("keyword", "") or slug.replace("-", " ")

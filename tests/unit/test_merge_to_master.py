@@ -1,5 +1,5 @@
 # tests/unit/test_merge_to_master.py
-"""Tests for merge_to_master.py"""
+"""Tests for sync.merge_master"""
 
 import json
 import sys
@@ -38,7 +38,7 @@ class TestCollectFromCleanJson:
     """Test collecting keywords from _clean.json."""
 
     def test_collects_keywords_list_format(self, tmp_path):
-        """Should collect keywords from list format."""
+        """Should collect keywords from the flat list (legacy form)."""
         data = {
             "id": "test-cat",
             "keywords": [
@@ -73,7 +73,7 @@ class TestCollectFromCleanJson:
         }
 
     def test_collects_keywords_dict_format(self, tmp_path):
-        """Should collect keywords from dict format (legacy)."""
+        """Should collect keywords from the dict of groups (canonical form)."""
         data = {
             "id": "test-cat",
             "keywords": {

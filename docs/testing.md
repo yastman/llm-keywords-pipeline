@@ -52,7 +52,6 @@ uv run --frozen poe check
 | Unit | `tests/unit/` | Fast checks for isolated functions and deterministic behavior. |
 | Integration | `tests/integration/` | File and pipeline interactions using fixtures or temporary paths. |
 | Smoke | `tests/smoke/` | Broad sanity checks for important modules. |
-| E2E | `tests/e2e/` | End-to-end scenarios when available. |
 | Fixtures | `tests/fixtures/` | Synthetic public data used by tests. |
 
 ## Data-Required Tests

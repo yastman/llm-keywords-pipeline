@@ -31,10 +31,10 @@ repos:
         stages: [pre-commit]
       - id: detect-private-key
       - id: trailing-whitespace
-        exclude: ^(archive/|.*\.csv$|.*\.md$)
+        exclude: \.(csv|md)$
         stages: [pre-commit]
       - id: end-of-file-fixer
-        exclude: ^(archive/|.*\.csv$)
+        exclude: \.csv$
         stages: [pre-commit]
 
 default_language_version:

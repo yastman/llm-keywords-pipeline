@@ -310,18 +310,6 @@ class TestCoverageChecker:
         result = checker.check(["щётка", "губка"], "используйте щётку")
         assert "губка" in result["missing_keywords"]
 
-    def test_check_split(self):
-        """check_split separates core and commercial."""
-        checker = CoverageChecker("ru")
-        result = checker.check_split(
-            core_keywords=["щётка", "губка"],
-            commercial_keywords=["купить", "цена"],
-            text="используйте щётку для мытья",
-        )
-        assert result["core"]["found"] == 1
-        assert result["commercial"]["found"] == 0
-        assert result["overall_passed"] is False  # Below 70% for 2 keywords
-
 
 class TestBackwardCompatibleFunctions:
     """Test backward-compatible wrapper functions."""

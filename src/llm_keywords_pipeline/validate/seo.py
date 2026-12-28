@@ -62,11 +62,6 @@ def detect_language(file_path: str) -> str:
     return "ru"
 
 
-def normalize_keyword(keyword: str) -> str:
-    """Нормализация keyword для поиска (lowercase, убрать лишние пробелы)"""
-    return " ".join(keyword.lower().split())
-
-
 def contains_keyword(text: str, keyword: str, lang: str = "ru") -> bool:
     """True, если keyword есть в тексте по правилу KeywordMatcher; пустой keyword не найден."""
     return keyword_matches_text(keyword, text, lang)
@@ -125,7 +120,7 @@ def check_keywords_in_h2(text: str, keyword: str, lang: str = "ru") -> dict:
     Returns:
         Dict с результатами
     """
-    # Находим все H2 (используем text_utils SSOT)
+    # Находим все H2 (core.text)
     h2_matches = extract_h2s(text)
 
     h2_with_keyword = []

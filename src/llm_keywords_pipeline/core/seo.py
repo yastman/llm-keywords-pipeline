@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-seo_utils.py - Unified SEO utilities for validation and fixing
+core/seo.py - Unified SEO utilities for validation and fixing
 
 RULES 2025 v8.0 (Google December 2025 Update — Adaptive Approach):
 
@@ -15,16 +15,10 @@ RULES 2025 v8.0 (Google December 2025 Update — Adaptive Approach):
 
 Функции:
 - parse_front_matter() - парсинг YAML + body
-- normalize_text() - единая нормализация для подсчёта слов
-- count_chars_no_spaces() - символы без пробелов
-- count_keyword_occurrences() - exact + partial с fallback
 - get_adaptive_requirements() - NEW: адаптивные требования по keywords count
 """
 
-import json
 import re
-import sys
-from pathlib import Path
 from typing import Any
 
 import yaml
@@ -172,45 +166,6 @@ def slugify(text: str) -> str:
 
 
 # ============================================================================
-# JSON / File Utils
-# ============================================================================
-
-
-def load_json(path: Path | str) -> dict[str, Any]:
-    """
-    Safely load JSON file.
-
-    Args:
-        path: Path to JSON file
-
-    Returns:
-        Dictionary with data or empty dict on error
-
-    Raises:
-        FileNotFoundError: if strict=True (not implied here, but good to know)
-    """
-    try:
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
-    except Exception as e:
-        print(f"Error loading JSON {path}: {e}", file=sys.stderr)
-        return {}
-
-
-def save_json(data: dict[str, Any], path: Path | str, indent: int = 2) -> None:
-    """
-    Save dictionary to JSON file with utf-8 encoding.
-
-    Args:
-        data: Data to save
-        path: Path to output file
-        indent: Indentation level
-    """
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=indent)
-
-
-# ============================================================================
 # YAML Front Matter Parsing
 # ============================================================================
 
@@ -252,58 +207,6 @@ def parse_front_matter(content: str) -> tuple[dict[str, Any] | None, str, str]:
 
 
 # ============================================================================
-# Text Normalization & Counting
-# ============================================================================
-# clean_markdown, normalize_text, count_words, count_chars_no_spaces
-# are implemented in package modules and imported at the top of this file.
-
-
-# ============================================================================
-# Keyword Counting (with fallback)
-# ============================================================================
-
-
-def count_keyword_occurrences(
-    text: str, keyword: str, variations: dict[str, list[str]]
-) -> tuple[int, int]:
-    """
-    Подсчёт exact и partial вхождений keyword с fallback
-
-    ВАЖНО: Если variations пусты - используем сам keyword как fallback
-
-    Args:
-        text: нормализованный текст
-        keyword: базовая форма keyword
-        variations: {"exact": [...], "partial": [...]}
-
-    Returns:
-        (exact_count, partial_count)
-    """
-    text_lower = text.lower()
-
-    # Fallback: если variations пусты - используем keyword
-    exact_forms = variations.get("exact", [])
-    if not exact_forms:
-        exact_forms = [keyword] if keyword else []
-
-    partial_forms = variations.get("partial", [])
-
-    exact_count = 0
-    for form in exact_forms:
-        if form:  # Проверка на пустую строку
-            pattern = r"\b" + re.escape(form.lower()) + r"\b"
-            exact_count += len(re.findall(pattern, text_lower))
-
-    partial_count = 0
-    for form in partial_forms:
-        if form:
-            pattern = r"\b" + re.escape(form.lower()) + r"\b"
-            partial_count += len(re.findall(pattern, text_lower))
-
-    return exact_count, partial_count
-
-
-# ============================================================================
 # Adaptive Requirements (Google 2025 Approach)
 # ============================================================================
 
@@ -326,7 +229,7 @@ def get_adaptive_requirements(keywords_count: int = 10) -> dict[str, Any]:
     Returns:
         Dict с требованиями
     """
-    # Определяем semantic depth и длину (SSOT: tests + parse_semantics_to_json wrapper).
+    # Определяем semantic depth и длину по количеству ключей.
     #
     # Mapping used across the repo:
     # - <=5 keywords  → shallow → 150-250 words → 900-1500 chars (x6)
@@ -354,7 +257,6 @@ def get_adaptive_requirements(keywords_count: int = 10) -> dict[str, Any]:
         "semantic_depth": semantic_depth,
         "keywords_count": keywords_count,
         # Length (SOFT GUIDELINES, not blockers!)
-        # SSOT: CONTENT_GUIDE.md v6.1 (adaptive 300-700; tighter by keywords count)
         "words_recommended": recommended_words,
         "words_soft_min": QUALITY_THRESHOLDS["words_soft_min"],  # Warning if less (informational)
         "words_soft_max": QUALITY_THRESHOLDS["words_soft_max"],  # Warning if more (informational)

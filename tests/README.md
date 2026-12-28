@@ -26,7 +26,6 @@ Test layout:
 tests/
 ├── unit/          # isolated function tests
 ├── integration/   # file and pipeline interactions
-├── e2e/           # end-to-end scenarios when available
 ├── smoke/         # broad sanity checks
 ├── fixtures/      # public synthetic test data
 ├── helpers/       # test utilities
