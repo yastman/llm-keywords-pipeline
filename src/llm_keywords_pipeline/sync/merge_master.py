@@ -158,14 +158,45 @@ def merge_keywords(existing: list[dict], excel_volumes: dict[str, int | None]) -
     return list(by_key.values())
 
 
-def count_dropped_rows(old_csv: Path, merged: list[dict]) -> int:
-    """How many rows of the current master CSV the merged rows do not carry over."""
+def compare_with_old_csv(old_csv: Path, merged: list[dict]) -> tuple[list[str], list[str]]:
+    """Rows of the current master CSV that merged drops and changes, one output line each.
+
+    Values are compared as CSV text, so a blank volume differs from 0. Of repeated old rows
+    the one closest to the new row is carried over, the others are dropped.
+    """
     if not old_csv.exists():
-        return 0
+        return [], []
+    old: dict[tuple, list[dict]] = {}
     with open(old_csv, encoding="utf-8-sig", newline="") as f:
-        old = [(r["category"], r["type"], keyword_key(r["keyword"])) for r in csv.DictReader(f)]
-    new = {(r["category"], r["type"], keyword_key(r["keyword"])) for r in merged}
-    return len(old) - len(new.intersection(old))
+        for r in csv.DictReader(f):
+            key = (r["category"], r["type"], keyword_key(r["keyword"]))
+            old.setdefault(key, []).append({col: r.get(col) or "" for col in CSV_COLUMNS})
+    new = {}
+    for r in merged:
+        cells = {col: "" if r[col] is None else str(r[col]) for col in CSV_COLUMNS}
+        new[cells["category"], cells["type"], keyword_key(r["keyword"])] = cells
+
+    dropped, changed = [], []
+    for key, rows in old.items():
+        if key in new:
+            now = new[key]
+            was = max(rows, key=lambda r: [r[f] == now[f] for f in ("keyword", "volume", "use_in")])
+            rows.remove(was)
+            diff = []
+            if was["keyword"] != now["keyword"]:
+                diff.append(f"keyword {was['keyword']!r} → {now['keyword']!r}")
+            if was["volume"] != now["volume"]:
+                diff.append(f"volume {was['volume'] or None} → {now['volume'] or None}")
+            if was["use_in"] != now["use_in"]:
+                diff.append(f"use_in {was['use_in']!r} → {now['use_in']!r}")
+            if diff:
+                name = f"{was['type']} {was['keyword']!r} [{was['category']}]"
+                changed.append(f"~ {name}: {', '.join(diff)}")
+        dropped += [
+            f"- {r['type']} {r['keyword']!r} [{r['category']}] ({r['volume'] or None})"
+            for r in rows
+        ]
+    return dropped, changed
 
 
 def save_master_csv(rows: list[dict], output_path: Path):
@@ -240,9 +271,12 @@ def main():
         print(f"   Warning: {uncategorized} uncategorized keywords")
 
     # Save
-    print(f"   Rows of the old CSV that disappear: {count_dropped_rows(args.output, merged)}")
+    dropped, changed = compare_with_old_csv(args.output, merged)
+    print(f"   Rows of the old CSV that disappear: {len(dropped)}")
     save_master_csv(merged, args.output)
     print(f"\nSaved to {args.output}")
+    for line in dropped + changed:
+        print(f"    {line}")
 
 
 if __name__ == "__main__":
