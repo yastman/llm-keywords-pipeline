@@ -44,10 +44,13 @@ def brief(capsys, lang, *args):
 
 
 @both_langs
-def test_text_prints_keywords_by_group(root, capsys, lang):
-    write(root, lang, {"keywords": grouped(lang)})
+@pytest.mark.parametrize("name", [f"{SLUG}_clean.json", f"{SLUG}.json"])
+def test_keywords_keep_their_groups(root, capsys, lang, name):
+    write(root, lang, {"keywords": grouped(lang)}, name=name)
     first, second, commercial = WORDS[lang]
 
+    out = brief(capsys, lang)
+    assert "Total Volume: 960\n" in out
     assert (
         "KEYWORDS BY GROUP:\n"
         "   primary (1):\n"
@@ -56,7 +59,17 @@ def test_text_prints_keywords_by_group(root, capsys, lang):
         f"      - {second} (vol: 900)\n"
         "   commercial (1):\n"
         f"      - {commercial} (vol: 50, meta only)\n"
-    ) in brief(capsys, lang)
+    ) in out
+
+    keywords = json.loads(brief(capsys, lang, "--json"))["keywords"]
+    assert {g: [kw["keyword"] for kw in items] for g, items in keywords["groups"].items()} == {
+        "primary": [first],
+        "supporting": [second],
+        "commercial": [commercial],
+    }
+    assert (keywords["count"], keywords["total_volume"]) == (3, 960)
+    assert keywords["core_keywords"] == [first, second]
+    assert keywords["commercial_keywords"] == [commercial]
 
 
 @both_langs

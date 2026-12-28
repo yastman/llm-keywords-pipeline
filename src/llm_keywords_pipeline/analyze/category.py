@@ -138,7 +138,7 @@ def load_keywords_for_slug(slug: str, lang: str = "ru") -> tuple[list[dict], str
         # Extract keywords from raw format
         keywords = []
         groups = keyword_groups(data)
-        for category in [FLAT_GROUP, "primary", "secondary", "supporting"]:
+        for category in [FLAT_GROUP, "primary", "secondary", "supporting", "commercial"]:
             for kw in groups.get(category, []):
                 keywords.append(
                     {
