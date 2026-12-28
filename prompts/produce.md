@@ -55,8 +55,7 @@ Terms (delivery, payment, registration, minimum order) live only on their own in
 linked from the home text. A category text carries no terms line and no link to those
 pages.
 
-**Structure (category):** this list governs. The structure, length, FAQ count and trust
-signals printed by `analyze.category` are information only.
+**Structure (category):** this list alone defines the structure.
 
 1. **H1:** the category name; it contains `main_keyword`.
 2. **Opening paragraph:** its first sentence holds `main_keyword` and says what the
@@ -89,8 +88,8 @@ H2 and text. The `commercial` group (`use_in: meta_only`) goes into meta.
 The delivered text is free of placeholders and markers such as `[ПІДТВЕРДИТИ]`.
 
 **Length:** none is set. The text ends when the jobs above are done for this category.
-The length figure of `analyze.category` and the length WARNING of `validate.content` are
-information: name such a WARNING in the hand-over and leave the text as the jobs need it.
+The length WARNING of `validate.content` is information: name it in the hand-over and
+leave the text as the jobs need it.
 Density, water and nausea limits of the validators are guardrails a finished text stays
 inside, never a reason to add words.
 

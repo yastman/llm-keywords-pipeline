@@ -103,9 +103,8 @@ argument resolves against the current directory, not the data root.
    the RU `_clean.json` into
    `$LLM_KEYWORDS_PROJECT_ROOT/uk/categories/{slug}/data/{slug}_clean.json` (same shape).
 3. **Brief.** `uv run python -m llm_keywords_pipeline.analyze.category <slug> [--lang uk] [--json]`
-   prints the keyword groups and the coverage target for core keywords. Its length, structure (intro, buying
-   advice, table, types section, FAQ count) and trust signals are information: the
-   structure of `prompts/produce.md` governs the text.
+   - It gives the keyword groups and the coverage target for core keywords.
+   - `prompts/produce.md` alone defines the text structure.
 4. **Text and meta.** Write the category or home text by `prompts/produce.md` (RU): it
    sits under the product grid and does four jobs (relevance to the key cluster, help in
    choosing, internal links, unique to the page); terms stay on their own pages, linked
