@@ -238,8 +238,8 @@ def check_seo_structure(file_path: str, keyword: str) -> tuple[str, dict]:
     return status, results
 
 
-def main(argv: list[str] | None = None) -> int:
-    """CLI entry point (returns exit code)."""
+def main(argv: list[str] | None = None, footer: bool = True) -> int:
+    """CLI entry point (returns exit code); footer: print the overall verdict."""
     argv = sys.argv[1:] if argv is None else argv
 
     help_requested = bool(argv) and argv[0] in ("-h", "--help")
@@ -298,17 +298,13 @@ def main(argv: list[str] | None = None) -> int:
         icon = "⚠️"
     print(f"   {icon} {freq['message']}")
 
-    print(f"\n{'=' * 60}")
-    if status == "PASS":
-        print("✅ SEO STRUCTURE: PASS")
-        exit_code = 0
-    elif status == "WARN":
-        print("⚠️  SEO STRUCTURE: WARNING")
-        exit_code = 1
-    else:
-        print("❌ SEO STRUCTURE: FAIL")
-        exit_code = 2
-    print(f"{'=' * 60}\n")
+    exit_code, verdict = {
+        "PASS": (0, "✅ SEO STRUCTURE: PASS"),
+        "WARN": (1, "⚠️  SEO STRUCTURE: WARNING"),
+        "FAIL": (2, "❌ SEO STRUCTURE: FAIL"),
+    }[status]
+    if footer:
+        print(f"\n{'=' * 60}\n{verdict}\n{'=' * 60}\n")
 
     return exit_code
 

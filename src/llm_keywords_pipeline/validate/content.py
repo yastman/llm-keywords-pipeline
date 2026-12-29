@@ -33,10 +33,8 @@ from typing import Any, NoReturn
 
 # Fix Windows encoding issues for emojis/Cyrillic
 if sys.platform == "win32":
-    import io
-
-    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-    sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
 
 # Core imports from llm_keywords_pipeline
 from llm_keywords_pipeline.audit.ner_brands import check_blacklist
@@ -900,8 +898,8 @@ def validate_content(
 # =============================================================================
 
 
-def print_results(results: dict):
-    """Print human-readable results."""
+def print_results(results: dict, footer: bool = True):
+    """Print human-readable results; footer: the overall verdict."""
     print()
     print("=" * 60)
     print("CONTENT VALIDATION (Google 2025 Approach)")
@@ -1057,7 +1055,8 @@ def print_results(results: dict):
         print("   No issues found")
     print()
 
-    # Summary
+    if not footer:
+        return
     summary = results["summary"]
     print("=" * 60)
     if summary["overall"] == "PASS":

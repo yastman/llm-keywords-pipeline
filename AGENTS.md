@@ -74,13 +74,26 @@ directory, not the data root.
    `uv run python -m llm_keywords_pipeline.generate.all_meta --dry-run [--lang uk]`; without
    `--dry-run` it writes the missing files, with `--force` it overwrites existing ones. A
    category without a main keyword gets no file: group its keywords first.
-5. **Validate and fix** by `prompts/deliver.md`: run every validator below, fix the text and
-   rerun until each exits 0. A WARNING you leave in place is named, with the reason, in the
-   hand-over. The hand-over report also says when the keywords are translated.
+5. **Validate and fix** by `prompts/deliver.md`: run
+   `uv run llm-keywords check <slug> --lang ru|uk`, fix the text and rerun until it exits 0.
+   A WARNING you leave in place is named, with the reason, in the hand-over. The hand-over
+   report also says when the keywords are translated.
 6. **Hand over** the files under the data root. An OpenCart shop can also take them as SQL:
    `docs/opencart.md`.
 
 ## Validators
+
+`uv run llm-keywords check <slug> --lang ru|uk` runs every check of one page and gives one verdict:
+
+- It finds the text, meta and keywords by the slug and passes the keyword source and the language.
+- With `[structure.l2_forbidden]` set it runs `validate.structural` too.
+- Exit codes: 0 PASS, 1 WARNING, 2 FAIL or a missing file of the page.
+- An audit-water BLOCKER is FAIL, its WARNING is WARNING; any audit-brands hit is WARNING.
+- `validate.uniqueness` counts only the pairs that name the page.
+- `Numbers` shows the main keyword density with its status, water and nausea on PASS too.
+- A check that cannot run is never PASS.
+
+The separate commands, for one check or its full output:
 
 | Command | Checks | Language |
 | --- | --- | --- |
@@ -96,13 +109,13 @@ directory, not the data root.
 - `--lang` also picks the RU or UK `_clean.json`.
 - Always pass the keyword source (`--with-keywords`, `--with-analysis`, `--keywords`): without
   it coverage and the meta keyword check pass on zero keywords, and density counts no phrase.
-- Exit codes: 0 PASS, 1 WARNING, 2 FAIL. Exceptions: audit-brands exits 1 for any hit, and
-  audit-water exits 0 on a WARNING, 1 on a BLOCKER.
-- A broken `project.toml` is exit 2 in all eight, with one line naming the file and the key
-  or the parse error.
+- Exit codes of the separate commands: 0 PASS, 1 WARNING, 2 FAIL. Exceptions:
+  audit-brands exits 1 for any hit, and audit-water exits 0 on a WARNING, 1 on a BLOCKER.
+- A broken `project.toml` is exit 2 in `check` and in all eight, with one line naming
+  the file and the key or the parse error.
 - `validate.meta --all` scans `./categories` and `./uk/categories` of the current directory:
   run it from the data root with `uv run --project <repo> ...`.
-- With `[structure.l2_forbidden]` set, also run
+- With `[structure.l2_forbidden]` set there is a ninth command,
   `uv run python -m llm_keywords_pipeline.validate.structural`. It takes no arguments and exits
   2 only on an `L2 Forbidden` line; read its other `[X]` rows in the output.
 - Limits live in code: `QUALITY_THRESHOLDS` in `core/config.py`, density in

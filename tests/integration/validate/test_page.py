@@ -1,0 +1,372 @@
+"""llm-keywords check: one verdict from every check of a page."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+from llm_keywords_pipeline.analyze import category
+from llm_keywords_pipeline.audit import ner_brands, water
+from llm_keywords_pipeline.cli import main
+from llm_keywords_pipeline.core import config
+from llm_keywords_pipeline.validate import (
+    content,
+    density,
+    meta,
+    page,
+    seo,
+    sources,
+    structural,
+    uniqueness,
+)
+from tests.fixtures.real_data import FAIL_SLUG, SLUG, WARNING_SLUG, place_category
+
+VERDICTS = ["PASS", "WARNING", "FAIL"]
+# Verdict line of the page or of a separate command
+FOOTER = re.compile(
+    r"^.*(?:RESULT|OVERALL|SEO STRUCTURE): .*$|^\W*(?:PASS|WARNING|FAIL): (?:Найдено|Запрещ).*$",
+    re.M,
+)
+CHECKS = [
+    "check-seo",
+    "density",
+    "audit-brands",
+    "audit-water",
+    "validate.content",
+    "validate.meta",
+    "validate.uniqueness",
+    "validate.sources",
+]
+
+
+@pytest.fixture
+def root(data_root, monkeypatch):
+    monkeypatch.setattr(category, "PROJECT_ROOT", data_root)
+    monkeypatch.setattr(category, "SEMANTICS_CSV", None)
+    monkeypatch.setattr(config, "CATEGORIES_DIR", data_root / "categories")
+    monkeypatch.setattr(structural, "CATEGORIES_DIR", data_root / "categories")
+    (data_root / "brief.md").write_text("pH\n", encoding="utf-8")
+    return data_root
+
+
+@pytest.fixture
+def passing(root):
+    """Files of a UK page that every check passes."""
+    files = place_category(root, "uk", SLUG)
+    _replace(files["content"], "## Як наносити\n", "## Як наносити активну піну\n")
+    return files
+
+
+def _replace(path, old, new):
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+
+def _check(capsys, slug=SLUG, lang="uk"):
+    """Exit code, {check: verdict} of the table, whole output."""
+    code = main(["check", slug, "--lang", lang])
+    out = capsys.readouterr().out
+    table = dict(line.split(" -> ") for line in out.split("\n\n")[0].splitlines() if " -> " in line)
+    return code, {name.strip(): verdict for name, verdict in table.items()}, out
+
+
+def _own(monkeypatch, capsys, command, *args):
+    """Exit code and output of a separate command."""
+    monkeypatch.setattr("sys.argv", ["prog", *map(str, args)])
+    try:
+        code = command()
+    except SystemExit as exc:
+        code = exc.code
+    return code, capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("lang", "slug"), [("ru", SLUG), ("ru", WARNING_SLUG), ("ru", FAIL_SLUG), ("uk", SLUG)]
+)
+def test_verdicts_equal_the_separate_commands(root, monkeypatch, capsys, lang, slug):
+    files = place_category(root, lang, slug)
+    text, clean = files["content"], files["clean"]
+    keyword = json.loads(clean.read_text(encoding="utf-8"))["keywords"]["primary"][0]["keyword"]
+    commands = {
+        "check-seo": (seo.main, text, keyword),
+        "density": (
+            *(density.main, text, "--slug", slug, "--with-keywords", slug),
+            *("--lang", lang),
+        ),
+        "audit-brands": (ner_brands.main, text),
+        "validate.content": (content.main, text, keyword, "--with-analysis", slug, "--lang", lang),
+        "validate.meta": (meta.main, files["meta"], "--keywords", clean, "--lang", lang),
+        "validate.uniqueness": (uniqueness.main, "--lang", lang),
+        "validate.sources": (sources.main, text, "--meta", files["meta"]),
+    }
+    own = {
+        name: VERDICTS[_own(monkeypatch, capsys, *command)[0]] for name, command in commands.items()
+    }
+    code, out = _own(monkeypatch, capsys, water.main, text, "--lang", lang)
+    own["audit-water"] = "FAIL" if code else "WARNING" if "WARNING" in out else "PASS"
+
+    code, table, out = _check(capsys, slug, lang)
+
+    assert list(table) == CHECKS
+    assert table == own
+    assert VERDICTS[code] == max(own.values(), key=VERDICTS.index)
+    shown = [line[6:].split(":")[0] for line in out.splitlines() if line.startswith("##### ")]
+    assert shown == [name for name in CHECKS if own[name] != "PASS"]
+    assert FOOTER.findall(out) == [f"RESULT: {VERDICTS[code]} ({slug}, {lang})"]
+
+
+def test_page_without_findings_exits_0(passing, capsys):
+    code, table, out = _check(capsys)
+
+    assert (code, table) == (0, dict.fromkeys(CHECKS, "PASS"))
+    assert out.endswith(f"\nRESULT: PASS ({SLUG}, uk)\n")
+    assert "#####" not in out
+
+
+def test_strict_phrase_is_a_warning_of_audit_brands(passing, capsys):
+    phrase = config.STRICT_BLACKLIST_PHRASES["uk"][0]
+    with passing["content"].open("a", encoding="utf-8") as f:
+        f.write(f"\n{phrase} Foamex\n")
+
+    code, table, out = _check(capsys)
+
+    assert (table["audit-brands"], table["validate.content"], code) == ("WARNING", "FAIL", 2)
+    assert "STRICT-ФРАЗЫ (1)" in out
+    assert "WARNING text: word «Foamex» has no source" in out
+    assert FOOTER.findall(out) == [f"RESULT: FAIL ({SLUG}, uk)"]
+
+
+def test_numbers_of_the_report_are_shown_on_pass(root, capsys):
+    place_category(root, "uk", SLUG)
+
+    _, table, out = _check(capsys)
+
+    assert (table["density"], table["audit-water"]) == ("PASS", "PASS")
+    assert out.split("\n\n")[1].splitlines() == [
+        "Numbers:",
+        "main keyword «активна піна»: 1.56% OK",
+        "water: 62.8%",
+        "classic nausea: 2.45",
+        "academic nausea: 6.1%",
+    ]
+
+
+def test_low_main_keyword_is_named(passing, capsys):
+    body = passing["content"].read_text(encoding="utf-8")
+    passing["content"].write_text(body + "\nМийте кузов частіше." * 200, encoding="utf-8")
+
+    _, _, out = _check(capsys)
+
+    assert re.search(r"^main keyword «активна піна»: 0\.\d\d% LOW$", out, re.M)
+
+
+def test_text_without_cyrillic_words_has_no_water_numbers(passing, capsys):
+    passing["content"].write_text("# Foam\n\nFoam\n", encoding="utf-8")
+
+    code, table, out = _check(capsys)
+
+    assert (code, table["audit-water"]) == (2, "FAIL")
+    assert out.split("\n\n")[1] == "Numbers:\nmain keyword «активна піна»: 0.00% LOW"
+
+
+# The libraries come first: they must not take the win32 branches of their own
+WINDOWS = """
+import importlib, sys
+import natasha, pandas, pymarkdown.api, pymorphy3, snowballstemmer
+sys.platform = "win32"
+module, *sys.argv[1:] = sys.argv[1:]
+raise SystemExit(importlib.import_module("llm_keywords_pipeline." + module).main())
+"""
+
+
+def _windows(root, module, *args):
+    """Run a command with the win32 branches of the package on a console that is not UTF-8."""
+    return subprocess.run(
+        [sys.executable, "-c", WINDOWS, module, *map(str, args)],
+        env={**os.environ, "LLM_KEYWORDS_PROJECT_ROOT": str(root), "PYTHONIOENCODING": "ascii"},
+        capture_output=True,
+        encoding="utf-8",
+    )
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_windows_prints_the_same_report(passing, root, capsys, missing):
+    if missing:
+        passing["meta"].unlink()
+    code = main(["check", SLUG, "--lang", "uk"])
+    out = capsys.readouterr().out
+
+    result = _windows(root, "cli", "check", SLUG, "--lang", "uk")
+
+    assert (result.returncode, result.stdout) == (code, out), result.stderr
+
+
+def test_windows_names_a_broken_project_toml(root):
+    (root / "project.toml").write_text("[", encoding="utf-8")
+
+    result = _windows(root, "cli", "check", SLUG, "--lang", "uk")
+
+    assert (result.returncode, result.stdout[:1]) == (2, "❌"), result.stderr
+
+
+@pytest.mark.parametrize(
+    ("module", "args", "shown"),
+    [
+        ("validate.density", [], "Словоформы сгруппированы"),
+        ("validate.content", ["активна піна"], "Активна піна"),
+    ],
+)
+def test_windows_separate_command_prints_utf8(passing, root, module, args, shown):
+    result = _windows(root, module, passing["content"], *args, "--lang", "uk")
+
+    assert result.returncode == 0, result.stderr
+    assert shown in result.stdout
+
+
+@pytest.mark.parametrize("kind", ["content", "meta", "clean"])
+def test_missing_file_exits_2_with_its_path(passing, capsys, kind):
+    passing[kind].unlink()
+
+    assert main(["check", SLUG, "--lang", "uk"]) == 2
+    assert capsys.readouterr().out == f"❌ File not found: {passing[kind]}\n"
+
+
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [
+        ('{"keywords": {"primary": []}}', "no main keyword"),
+        ('{"keywords": {"primary": [{"keyword": ""}]}}', "no main keyword"),
+        ('{"keywords": ', "JSONDecodeError"),
+    ],
+)
+def test_no_main_keyword_exits_2_with_the_path(passing, capsys, body, reason):
+    passing["clean"].write_text(body, encoding="utf-8")
+
+    assert main(["check", SLUG, "--lang", "uk"]) == 2
+    out = capsys.readouterr().out
+    assert out.startswith(f"❌ {passing['clean']}: {reason}")
+    assert "PASS" not in out
+
+
+def test_uniqueness_counts_only_pairs_of_the_page(passing, root, capsys):
+    categories = root / "uk" / "categories"
+    shutil.copytree(categories / SLUG, categories / "aaa")
+    for path in sorted((categories / "aaa").glob(f"*/{SLUG}*")):
+        path.rename(path.with_name(path.name.replace(SLUG, "aaa")))
+    code, table, out = _check(capsys)
+    assert (code, table["validate.uniqueness"]) == (2, "FAIL")
+    assert f"FAIL [uk] {SLUG} / aaa: same main keyword" in out
+
+    # Two other pages with the same H1 do not concern this one
+    shutil.rmtree(categories / "aaa")
+    for slug in ("aaa", "bbb"):
+        path = categories / slug / "meta" / f"{slug}_meta.json"
+        path.parent.mkdir(parents=True)
+        path.write_text('{"h1": "Мармелад"}', encoding="utf-8")
+    assert uniqueness.main(["--lang", "uk"]) == 2
+    capsys.readouterr()
+    code, table, _ = _check(capsys)
+    assert (code, table["validate.uniqueness"]) == (0, "PASS")
+
+
+@pytest.mark.parametrize(
+    ("pattern", "verdict", "exit_code"), [("мармелад", "PASS", 0), ("піногенератор", "FAIL", 2)]
+)
+def test_structural_runs_with_l2_forbidden(passing, root, capsys, pattern, verdict, exit_code):
+    (root / "project.toml").write_text(
+        f'[structure.l2_forbidden]\n{SLUG} = ["{pattern}"]\n', encoding="utf-8"
+    )
+
+    code, table, out = _check(capsys)
+
+    assert list(table) == [*CHECKS, "validate.structural"]
+    assert (table["validate.structural"], code) == (verdict, exit_code)
+    assert ("L2 Forbidden in text" in out) == (verdict == "FAIL")
+
+
+def _raise(*args, **kwargs):
+    raise RuntimeError("no model")
+
+
+def test_check_that_raises_is_a_fail(passing, monkeypatch, capsys):
+    monkeypatch.setattr(ner_brands, "check_ner", _raise)
+
+    code, table, out = _check(capsys)
+
+    assert (code, table) == (2, {**dict.fromkeys(CHECKS, "PASS"), "audit-brands": "FAIL"})
+    assert "❌ RuntimeError: no model" in out
+
+
+def test_check_that_stops_is_a_fail(passing, root, capsys):
+    (root / "brief.md").unlink()
+
+    code, table, out = _check(capsys)
+
+    assert (code, table) == (2, {**dict.fromkeys(CHECKS, "PASS"), "validate.sources": "FAIL"})
+    assert str(root / "brief.md") in out
+
+
+def test_unreadable_text_names_the_reason(passing, capsys):
+    passing["content"].write_bytes("# Активна піна\n".encode("cp1251"))
+
+    code, table, out = _check(capsys)
+
+    assert (code, table["validate.content"]) == (2, "FAIL")
+    assert f"ValueError: Cannot read {passing['content']} as UTF-8 text" in out
+
+
+def test_broken_part_of_content_is_not_a_pass(passing, monkeypatch, capsys):
+    class BrokenLint:
+        def disable_rule_by_identifier(self, rule):
+            _raise()
+
+    monkeypatch.setattr(content, "PyMarkdownApi", BrokenLint)
+
+    code, table, out = _check(capsys)
+
+    assert (code, table) == (1, {**dict.fromkeys(CHECKS, "PASS"), "validate.content": "WARNING"})
+    assert "MD-Lint check error: no model" in out
+
+
+def test_missing_library_exits_2(passing, monkeypatch, capsys):
+    monkeypatch.setattr(page, "find_spec", lambda name: None if name == "natasha" else True)
+
+    assert main(["check", SLUG, "--lang", "uk"]) == 2
+    assert capsys.readouterr().out == "❌ Not installed: natasha; run `uv sync`\n"
+
+
+@pytest.mark.parametrize(
+    ("water_percent", "classic", "academic", "verdict"),
+    [
+        (50, 3, 8, "PASS"),
+        (50, 3, 1, "PASS"),
+        (80, 3, 8, "WARNING"),
+        (30, 3, 8, "WARNING"),
+        (50, 3.8, 8, "WARNING"),
+        (50, 3, 12, "WARNING"),
+        (50, 4.1, 8, "FAIL"),
+        (80, 4.1, 12, "FAIL"),
+    ],
+)
+def test_water_verdict(monkeypatch, water_percent, classic, academic, verdict):
+    metrics = {
+        **water.calculate_metrics_from_text("Пена и пена для мойки", "ru"),
+        "water_percent": water_percent,
+        "classic_nausea": classic,
+        "academic_nausea": academic,
+    }
+    monkeypatch.setattr(water, "calculate_metrics", lambda *args: metrics)
+
+    assert water.water_verdict("x.md") == verdict
+    assert water.check_water("x.md") == (1 if verdict == "FAIL" else 0)
+
+
+def test_text_without_cyrillic_words_is_a_water_fail(monkeypatch):
+    monkeypatch.setattr(water, "calculate_metrics", lambda *args: None)
+
+    assert water.water_verdict("x.md") == "FAIL"

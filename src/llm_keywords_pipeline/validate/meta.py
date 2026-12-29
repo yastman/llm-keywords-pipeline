@@ -532,8 +532,8 @@ def find_all_meta_files(base_path: str = ".") -> list[tuple[str, str]]:
 # =============================================================================
 
 
-def print_results(results: dict[str, Any]):
-    """Print human-readable validation results."""
+def print_results(results: dict[str, Any], footer: bool = True):
+    """Print human-readable validation results; footer: the overall verdict."""
     print()
     print("=" * 60)
     print("META VALIDATION (v17.0)")
@@ -578,7 +578,8 @@ def print_results(results: dict[str, Any]):
             print(f"   ✗ {results['h1']['validation']['message']}")
     print()
 
-    # Overall
+    if not footer:
+        return
     print("=" * 60)
     if results["overall"] == "PASS":
         print("✅ OVERALL: PASS")

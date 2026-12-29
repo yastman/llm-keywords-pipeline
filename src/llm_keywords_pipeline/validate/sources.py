@@ -156,7 +156,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, footer: bool = True) -> int:
     args = build_parser().parse_args(argv)
     exit_on_broken_project()
 
@@ -173,7 +173,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{level} {place}: {what}")
 
     result = "FAIL" if "FAIL" in levels else "WARNING" if levels else "PASS"
-    print(f"RESULT: {result} (FAIL {levels.count('FAIL')}, WARNING {levels.count('WARNING')})")
+    if footer:
+        print(f"RESULT: {result} (FAIL {levels.count('FAIL')}, WARNING {levels.count('WARNING')})")
     return {"PASS": 0, "WARNING": 1, "FAIL": 2}[result]
 
 

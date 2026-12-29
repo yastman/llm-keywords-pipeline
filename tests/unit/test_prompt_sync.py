@@ -139,6 +139,7 @@ def test_project_toml_example_passes_validate_meta(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     ("module", "command"),
     [
+        ("cli", "llm-keywords"),
         ("validate.seo", "llm-keywords-check-seo"),
         ("validate.density", "llm-keywords-density"),
         ("audit.water", "llm-keywords-audit-water"),

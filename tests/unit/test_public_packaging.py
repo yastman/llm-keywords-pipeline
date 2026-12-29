@@ -13,6 +13,7 @@ def test_console_scripts_expose_fixture_runnable_tools() -> None:
     scripts = pyproject["project"]["scripts"]
 
     assert scripts == {
+        "llm-keywords": "llm_keywords_pipeline.cli:main",
         "llm-keywords-check-seo": "llm_keywords_pipeline.validate.seo:main",
         "llm-keywords-density": "llm_keywords_pipeline.validate.density:main",
         "llm-keywords-audit-brands": "llm_keywords_pipeline.audit.ner_brands:main",

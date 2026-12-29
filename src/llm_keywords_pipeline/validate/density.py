@@ -57,10 +57,8 @@ except ImportError:
 
 # Fix Windows encoding
 if sys.platform == "win32":
-    import io
-
-    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-    sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 # =============================================================================
@@ -357,8 +355,10 @@ def load_keywords_from_json(slug: str, lang: str = "ru") -> list[str]:
 # =============================================================================
 
 
-def format_report(analysis: dict[str, Any], keywords_check: list[dict] | None = None) -> str:
-    """Format analysis as human-readable report."""
+def format_report(
+    analysis: dict[str, Any], keywords_check: list[dict] | None = None, footer: bool = True
+) -> str:
+    """Format analysis as human-readable report; footer: the overall verdict."""
     lines = []
 
     lines.append("\n" + "=" * 70)
@@ -442,15 +442,15 @@ def format_report(analysis: dict[str, Any], keywords_check: list[dict] | None = 
                 f"   {item['keyword']:<40} {item['exact_count']:>6} {item['exact_density']:>7.2f}% {status_icon} {item['status']:<10}"
             )
 
-    # Summary
-    lines.append("\n" + "=" * 70)
-    if analysis["spam_detected"]:
-        lines.append("❌ RESULT: SPAM DETECTED — плотность >3%, требуется оптимизация")
-    elif analysis["warning_detected"]:
-        lines.append("⚠️  RESULT: WARNING — плотность 2.5-3%, близко к порогу")
-    else:
-        lines.append("✅ RESULT: OK — плотность в норме")
-    lines.append("=" * 70)
+    if footer:
+        lines.append("\n" + "=" * 70)
+        if analysis["spam_detected"]:
+            lines.append("❌ RESULT: SPAM DETECTED — плотность >3%, требуется оптимизация")
+        elif analysis["warning_detected"]:
+            lines.append("⚠️  RESULT: WARNING — плотность 2.5-3%, близко к порогу")
+        else:
+            lines.append("✅ RESULT: OK — плотность в норме")
+        lines.append("=" * 70)
 
     # Recommendations
     if analysis["spam_detected"] or analysis["warning_detected"]:
@@ -490,7 +490,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, footer: bool = True) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     exit_on_broken_project()
@@ -539,7 +539,7 @@ def main(argv: list[str] | None = None) -> int:
         }
         print(json.dumps(output, ensure_ascii=False, indent=2))
     else:
-        print(format_report(analysis, keywords_check))
+        print(format_report(analysis, keywords_check, footer))
 
     # Exit code
     if analysis["spam_detected"]:
