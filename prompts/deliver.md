@@ -6,7 +6,7 @@
 
 ## 1. Run the checks
 
-From the repo root, all six; write down each exit code:
+From the repo root, all seven; write down each exit code:
 
 ```bash
 uv run llm-keywords-check-seo "{dir}/content/{slug}_{lang}.md" "{main_keyword}"
@@ -23,9 +23,11 @@ uv run python -m llm_keywords_pipeline.validate.content "{dir}/content/{slug}_{l
 
 uv run python -m llm_keywords_pipeline.validate.meta "{dir}/meta/{slug}_meta.json" \
   --keywords "{dir}/data/{slug}_clean.json" --lang {lang}
+
+uv run python -m llm_keywords_pipeline.validate.uniqueness --lang {lang}
 ```
 
-Exit codes, the flags that must not be left out and the seventh check, for shops with
+Exit codes, the flags that must not be left out and the eighth check, for shops with
 `[structure.l2_forbidden]`: `AGENTS.md`, section Validators.
 
 ## 2. Read the result
@@ -46,6 +48,8 @@ sake. The code is the source (`core/config.py`, `validate/density.py`).
   a short text may stay above it without spam: name it in the report
 - `audit-brands` reports AI clichés, banned brands and city names. A city stays only when
   `brief.md` confirms it.
+- `validate.uniqueness` compares all pages of the language, so a finding may concern two other
+  pages: fix the lines that name `{slug}`; the rest do not block this page, name them in the report.
 
 ## 3. Proofread
 
@@ -67,8 +71,10 @@ No check reads grammar or facts. Read the whole text and fix it yourself:
 | Nausea too high | Replace part of the repeats with synonyms |
 | Density <1.0% of the main keyword (LOW) | Put the main keyword in place of a synonym; do not add text |
 | Competitor brand found | Remove it or name the kind of product |
+| Same main keyword, H1, title or description as another page | Change it on the page it fits less |
+| Text similar to another page | Rewrite the shared passages with facts of this page |
 
-After a fix run all six again. FAIL, BLOCKER and SPAM are fixed before the hand-over. A WARNING
+After a fix run all seven again. FAIL, BLOCKER and SPAM are fixed before the hand-over. A WARNING
 or a LOW main keyword may stay only when the report names it with the reason.
 
 ## 5. Report
@@ -77,7 +83,7 @@ The files stay in the data folder; nothing goes into git. Report:
 
 ```text
 {slug} ({lang}): done | not done
-Checks: check-seo, density, audit-brands, audit-water, validate.content, validate.meta: verdict of each
+Checks: check-seo, density, audit-brands, audit-water, validate.content, validate.meta, validate.uniqueness: verdict of each
 Numbers: main keyword density, water, classic and academic nausea
 Warnings left: check, message, reason; or none
 Proofread: yes

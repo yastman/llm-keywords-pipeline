@@ -1,0 +1,135 @@
+"""Duplicates between the categories of the data root: keywords, meta and texts.
+
+RU and UK are checked apart and never compared with each other. Read-only.
+"""
+
+import argparse
+from collections.abc import Callable
+from itertools import combinations
+from pathlib import Path
+from typing import Any
+
+from llm_keywords_pipeline.core import config
+from llm_keywords_pipeline.core.clean_json import keyword_entries, main_keyword, read_json
+from llm_keywords_pipeline.core.coverage import keyword_key, normalize_text
+from llm_keywords_pipeline.core.keywords import MorphAnalyzer, keyword_tokens
+from llm_keywords_pipeline.core.project import exit_on_broken_project
+from llm_keywords_pipeline.core.text import strip_front_matter
+
+SHINGLE_WORDS = 3
+PARTS = ("keywords", "meta", "text")
+
+
+def _read(path: Path, parse: Callable[[Path], dict | set]) -> Any:
+    """parse(path), {} without the file; a file it cannot read is one line and exit 2."""
+    if not path.exists():
+        return {}
+    try:
+        return parse(path)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        print(f"❌ {path}: {type(exc).__name__}: {exc}")
+        raise SystemExit(2) from exc
+
+
+def load_category(category: Path, lang: str) -> dict[str, Any]:
+    """What the category has to compare; a missing file leaves its part empty."""
+    slug = category.name
+    morph = MorphAnalyzer(lang)
+
+    def phrase_key(keyword: str) -> tuple[str, ...]:
+        return tuple(sorted(morph.normalize_phrase(normalize_text(keyword))))
+
+    def keywords(path: Path) -> dict:
+        data = read_json(path)
+        main = main_keyword(data)
+        return {
+            "main": phrase_key(main["keyword"]) if main else None,
+            "all": {phrase_key(kw["keyword"]): kw["keyword"] for kw in keyword_entries(data)},
+        }
+
+    def meta(path: Path) -> dict:
+        data = read_json(path)
+        tags = data.get("meta", {})
+        fields = {
+            "h1": data.get("h1"),
+            "title": tags.get("title"),
+            "description": tags.get("description"),
+        }
+        return {name: value for name, value in fields.items() if value}
+
+    def shingles(path: Path) -> set:
+        words = keyword_tokens(strip_front_matter(path.read_text(encoding="utf-8")))
+        return set(zip(*(words[i:] for i in range(SHINGLE_WORDS)), strict=False))
+
+    return {
+        "slug": slug,
+        "keywords": _read(category / "data" / f"{slug}_clean.json", keywords),
+        "meta": _read(category / "meta" / f"{slug}_meta.json", meta),
+        "text": _read(category / "content" / f"{slug}_{lang}.md", shingles),
+    }
+
+
+def compare(a: dict[str, Any], b: dict[str, Any]) -> list[tuple[str, str]]:
+    """(FAIL or WARNING, what is the same) for two categories of one language."""
+    findings = []
+    if a["keywords"] and b["keywords"]:
+        keywords_a, keywords_b = a["keywords"]["all"], b["keywords"]["all"]
+        for key in keywords_a:
+            if key in keywords_b:
+                is_main = key == a["keywords"]["main"] == b["keywords"]["main"]
+                level, name = ("FAIL", "main keyword") if is_main else ("WARNING", "keyword")
+                findings.append((level, f"{name} «{keywords_a[key]}» = «{keywords_b[key]}»"))
+    for field, value in a["meta"].items():
+        if keyword_key(value) == keyword_key(b["meta"].get(field, "")):
+            findings.append(("FAIL", f"{field} «{value}»"))
+    if a["text"] and b["text"]:
+        shared = len(a["text"] & b["text"])
+        overlap = 100 * shared / min(len(a["text"]), len(b["text"]))
+        if overlap >= config.QUALITY_THRESHOLDS["text_overlap_max"]:
+            findings.append(("WARNING", f"text, {overlap:.0f}% overlap"))
+    return findings
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="uv run python -m llm_keywords_pipeline.validate.uniqueness",
+        description="Find the same keywords, meta and texts in different categories",
+    )
+    parser.add_argument("--lang", choices=["ru", "uk"], help="Language: ru or uk (default: both)")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    exit_on_broken_project()
+
+    dirs = {
+        "ru": config.PROJECT_ROOT / "categories",
+        "uk": config.PROJECT_ROOT / "uk" / "categories",
+    }
+    if args.lang:
+        dirs = {args.lang: dirs[args.lang]}
+    categories = {
+        lang: [load_category(path, lang) for path in sorted(root.glob("*/"))]
+        for lang, root in dirs.items()
+    }
+    if not any(categories.values()):
+        print(f"❌ No categories in {', '.join(map(str, dirs.values()))}")
+        return 2
+
+    levels = []
+    for lang, items in categories.items():
+        parts = ", ".join(f"{part} {sum(bool(c[part]) for c in items)}" for part in PARTS)
+        print(f"{lang}: {len(items)} categories compared ({parts})")
+        for a, b in combinations(items, 2):
+            for level, what in compare(a, b):
+                levels.append(level)
+                print(f"{level} [{lang}] {a['slug']} / {b['slug']}: same {what}")
+
+    result = "FAIL" if "FAIL" in levels else "WARNING" if levels else "PASS"
+    print(f"RESULT: {result} (FAIL {levels.count('FAIL')}, WARNING {levels.count('WARNING')})")
+    return {"PASS": 0, "WARNING": 1, "FAIL": 2}[result]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

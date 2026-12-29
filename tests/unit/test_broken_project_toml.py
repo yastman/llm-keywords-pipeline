@@ -24,6 +24,7 @@ VALIDATORS = {
     "audit.water": ("llm-keywords-audit-water", "ru", []),
     "validate.content": (None, "ru", ["шоколадные конфеты"]),
     "validate.meta": (None, "uk", []),
+    "validate.uniqueness": (None, "uk", []),
 }
 STARTS = [
     pytest.param(module, start, id=f"{module}-{start}")
@@ -50,8 +51,10 @@ def _run(root: Path, module: str, start: str, *extra: str) -> subprocess.Complet
         command = [str(Path(sys.executable).parent / str(script))]
     else:
         command = [sys.executable, "-m", f"{PACKAGE}.{module}"]
+    # validate.uniqueness reads the data root and takes no file
+    files = [] if module == "validate.uniqueness" else [str(path)]
     return subprocess.run(
-        [*command, str(path), *args, *extra],
+        [*command, *files, *args, *extra],
         env={**os.environ, "LLM_KEYWORDS_PROJECT_ROOT": str(root), "PYTHONIOENCODING": "utf-8"},
         capture_output=True,
         encoding="utf-8",

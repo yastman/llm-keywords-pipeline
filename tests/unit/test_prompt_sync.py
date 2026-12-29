@@ -152,6 +152,7 @@ def test_project_toml_example_passes_validate_meta(tmp_path, monkeypatch):
         ("sync.semantics", None),
         ("validate.content", None),
         ("validate.meta", None),
+        ("validate.uniqueness", None),
     ],
 )
 def test_usage_names_a_runnable_command(module, command, monkeypatch, capsys):
