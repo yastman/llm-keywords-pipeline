@@ -150,16 +150,16 @@ def test_failed_analysis_stops_with_json(run, data_root, lang, broken, with_keyw
 
 
 @LANGS
-def test_analysis_without_a_main_keyword_needs_the_argument(run, data_root, lang):
+@pytest.mark.parametrize("with_keyword", [True, False])
+def test_analysis_without_a_main_keyword_fails(run, data_root, lang, with_keyword):
     entry = {"keyword": KEYWORD[lang], "volume": 10}
     write_clean(data_root, lang, json.dumps({"keywords": {"secondary": [entry]}}))
-    args = ("--with-analysis", "konfety", "--lang", lang, "--mode", "seo", "--json")
+    keyword = [KEYWORD[lang]] if with_keyword else []
 
-    code, out = run(page(lang), *args)
+    code, out = run(page(lang), *keyword, "--with-analysis", "konfety", "--lang", lang, "--json")
 
     assert code == 2
-    assert "konfety: missing primary keyword" in json.loads(out)["error"]
-    assert run(page(lang), KEYWORD[lang], *args)[0] == 0
+    assert "konfety: missing primary keyword" in json.loads(out).get("error", "")
 
 
 @LANGS

@@ -91,7 +91,7 @@ def load_keywords_for_slug(slug: str, lang: str = "ru") -> tuple[list[dict], str
         Tuple[List[Dict], str, Optional[Dict]]:
             - keywords list (normalized to {keyword, volume}; JSON entries also carry "group")
             - source: "clean_json", "raw_json", "csv", or "none" (uk, no JSON)
-            - extra_data: entity_dictionary, content_rules, stats (from clean.json)
+            - extra_data: name, entity_dictionary, content_rules, stats (from clean.json)
     """
     categories_dir = get_categories_dir(lang)
     category_dir = categories_dir / slug / "data"
@@ -123,6 +123,7 @@ def load_keywords_for_slug(slug: str, lang: str = "ru") -> tuple[list[dict], str
                 )
 
         extra_data = {
+            "name": data.get("name"),
             "entity_dictionary": data.get("entity_dictionary"),
             "content_rules": data.get("content_rules"),
             "stats": data.get("stats"),
@@ -323,7 +324,7 @@ def analyze_keywords(keywords: list[dict], lang: str = "ru") -> dict:
         semantic_depth = "deep"
 
     # Need clustering?
-    need_clustering = count > 20
+    need_clustering = count > 20 or primary is None
 
     return {
         "count": count,
@@ -382,6 +383,12 @@ def generate_content_guidelines(analysis: dict) -> dict:
     }
 
 
+def category_name(slug: str, extra_data: dict | None, fallback: str) -> str:
+    """`name` of the _clean.json; sync.semantics writes the slug there, then the fallback."""
+    name = (extra_data or {}).get("name")
+    return name if name and name != slug else fallback
+
+
 def analyze_category(slug: str, lang: str = "ru") -> dict:
     """
     Полный анализ категории для LLM.
@@ -391,12 +398,12 @@ def analyze_category(slug: str, lang: str = "ru") -> dict:
         slug: Category slug
         lang: Language code ("ru" or "uk")
     """
-    # Get L3 name for display (use correct mapping for lang)
-    _, slug_to_l3 = get_mappings_for_lang(lang)
-    l3_name = slug_to_l3.get(slug, slug)
-
     # Load keywords using D+E Fallback
     keywords_raw, source, extra_data = load_keywords_for_slug(slug, lang)
+
+    # Get L3 name for display (use correct mapping for lang)
+    _, slug_to_l3 = get_mappings_for_lang(lang)
+    l3_name = category_name(slug, extra_data, slug_to_l3.get(slug, slug))
 
     data_dir = get_categories_dir(lang) / slug / "data"
     if not keywords_raw and lang == "uk":
@@ -416,8 +423,10 @@ def analyze_category(slug: str, lang: str = "ru") -> dict:
     keyword_analysis = analyze_keywords(keywords_raw, lang)
     content_guidelines = generate_content_guidelines(keyword_analysis)
 
-    # Determine if clustering is needed (only for raw sources)
-    needs_clean = source in ["raw_json", "csv"] and keyword_analysis["count"] > 15
+    # Determine if clustering is needed: no main keyword, or a long raw source
+    needs_clean = keyword_analysis["primary"] is None or (
+        source in ["raw_json", "csv"] and keyword_analysis["count"] > 15
+    )
 
     # Build result
     result = {
@@ -487,17 +496,20 @@ def list_all_categories(lang: str = "ru"):
         source = categories_dir = get_categories_dir(lang)
         slug_dirs = sorted(categories_dir.iterdir()) if categories_dir.is_dir() else []
         for slug_dir in slug_dirs:
-            keywords, _, _ = load_keywords_for_slug(slug_dir.name, lang)
+            slug = slug_dir.name
+            keywords, _, extra_data = load_keywords_for_slug(slug, lang)
             if keywords:
-                entries.append(
-                    (slug_dir.name, slug_to_name.get(slug_dir.name, slug_dir.name), keywords)
-                )
+                name = category_name(slug, extra_data, slug_to_name.get(slug, slug))
+                entries.append((slug, name, keywords))
     else:
         source = SEMANTICS_CSV
         categories = read_semantics_csv(str(SEMANTICS_CSV))
-        entries = [
-            (slug_for(l3_name), l3_name, keywords) for l3_name, keywords in categories.items()
-        ]
+        entries = []
+        for l3_name in categories:
+            slug = slug_for(l3_name)
+            keywords, _, extra_data = load_keywords_for_slug(slug, lang)
+            name = category_name(slug, extra_data, l3_name)
+            entries.append((slug, name, keywords))
 
     if not entries:
         sys.exit(f"No {lang} categories with keywords in: {source}")
@@ -584,7 +596,9 @@ def main(argv: list[str] | None = None):
         meta = result["meta"]
         source_emoji = {"clean_json": "✓", "raw_json": "○", "csv": "△"}
         source_label = {
-            "clean_json": "Clean JSON (clustered)",
+            "clean_json": "Clean JSON (clustered)"
+            if result["keywords"]["primary"]
+            else "Clean JSON (not grouped yet)",
             "raw_json": "Raw JSON",
             "csv": "CSV fallback",
         }

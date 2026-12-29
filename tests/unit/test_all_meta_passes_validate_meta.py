@@ -142,3 +142,42 @@ def test_empty_types_leave_no_stray_punctuation(root, lang, template, expected):
     write_config(root, lang, template)
 
     assert generate(lang, clean("мармелад"))["meta"]["description"] == expected
+
+
+@pytest.mark.parametrize(
+    ("lang", "key", "name", "h1"),
+    [
+        ("ru", "полировальная паста", "Полировальные пасты", "Полировальные пасты"),
+        ("uk", "полірувальна паста", "Полірувальні пасти", "Полірувальні пасти"),
+        # the name does not hold the main keyword
+        ("ru", "полировальная паста", "Автохимия", "Полировальная паста"),
+        ("uk", "полірувальна паста", "Автохімія", "Полірувальна паста"),
+        # no name of its own
+        ("ru", "мармелад", SLUG, "Мармелад"),
+        ("uk", "мармелад", "", "Мармелад"),
+    ],
+)
+def test_h1_is_the_category_name_that_holds_the_main_keyword(root, lang, key, name, h1):
+    data = clean(key, name=name)
+
+    meta = generate(lang, data)
+
+    assert meta["h1"] == h1
+    result = validate(root, meta, data)
+    assert result["overall"] == "PASS", result
+
+
+def test_example_meta_section_without_a_brand_gives_a_whole_sentence(root):
+    example = (Path(__file__).parents[2] / "project.toml.example").read_text(encoding="utf-8")
+    section = example[example.index("[meta]\n") : example.index("[slugs.ru]")]
+    (root / "project.toml").write_text(section, encoding="utf-8")
+    data = json.loads(FIXTURE["uk"].read_text(encoding="utf-8"))
+
+    meta = generate("uk", data)
+
+    assert meta["meta"]["description"] == (
+        "Активна піна оптом і вроздріб. Ціни, фасування та наявність кожної позиції "
+        "дивіться на сторінках товарів у каталозі."
+    )
+    result = validate(root, meta, data)
+    assert result["overall"] == "PASS", result
