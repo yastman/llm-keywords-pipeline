@@ -54,11 +54,11 @@ def test_existing_meta_regenerated_with_force(tree):
 
 @pytest.mark.parametrize(
     ("lang", "title"),
-    [("ru", "Тест ключ — купить, цены | Genesis"), ("uk", "Тест ключ — купити, ціни | Genesis")],
+    [("ru", "Тест ключ — купить, цены | SweetCo"), ("uk", "Тест ключ — купити, ціни | SweetCo")],
 )
 def test_brand_suffix_from_project_toml(tree, lang, title):
     root = tree.parents[3]
-    (root / "project.toml").write_text('[project]\nbrand = "Genesis"\n', encoding="utf-8")
+    (root / "project.toml").write_text('[project]\nbrand = "SweetCo"\n', encoding="utf-8")
     generator = all_meta.generate_meta_ru if lang == "ru" else all_meta.generate_meta_uk
 
     meta = generator(SLUG, {"name": "тест", "keywords": [{"keyword": "тест ключ"}]})
@@ -112,7 +112,7 @@ def test_long_description_gets_no_filler(tree):
 def test_description_template_from_project_toml(tree, lang):
     root = tree.parents[3]
     (root / "project.toml").write_text(
-        '[project]\nbrand = "Genesis"\n\n[meta]\n'
+        '[project]\nbrand = "SweetCo"\n\n[meta]\n'
         f'description_template = {{ {lang} = "{{keyword}} оптом від {{brand}}. {{types}}." }}\n',
         encoding="utf-8",
     )
@@ -121,4 +121,4 @@ def test_description_template_from_project_toml(tree, lang):
 
     meta = generator(SLUG, data)
 
-    assert meta["meta"]["description"] == "Тест ключ оптом від Genesis. Pad."
+    assert meta["meta"]["description"] == "Тест ключ оптом від SweetCo. Pad."

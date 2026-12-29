@@ -1,210 +1,89 @@
-# DELIVER Prompt — Validation & Hand-over
+# DELIVER: check and hand over one page
 
-> Public reference template. This file documents the validation stage of an external LLM
-> workflow. It is not directly executable from a fresh clone because it expects generated
-> category artifacts and an LLM orchestrator.
+**Input:** the text and meta from `prompts/produce.md`, `{dir}/data/{slug}_clean.json`,
+`{main_keyword}`.
+**Output:** checked files in the data folder and a report.
 
-**Purpose:** validate generated content and hand it over.
-**Inputs:** `slug`, `main_keyword`, generated content Markdown, meta JSON, and `_clean.json`.
-**Outputs:** validated files under the data root and a report to the orchestrator.
-**Required infrastructure:** compatible category data layout, validation modules, and
-external orchestration.
+## 1. Run the checks
 
-**Этап:** 3/3 (DELIVER)
-**Задача:** Провалидировать контент и сдать его
+From the repo root, all six; write down each exit code:
 
-**Adaptive Thresholds:**
+```bash
+uv run llm-keywords-check-seo "{dir}/content/{slug}_{lang}.md" "{main_keyword}"
 
-> **Note:** These are the thresholds enforced by `validate/density.py`
-> (`SPAM_THRESHOLD`, `WARNING_THRESHOLD`, `OPTIMAL_RANGE`), the same for any keyword count.
-> The values in the code are the ground truth for the validator.
+uv run llm-keywords-density "{dir}/content/{slug}_{lang}.md" \
+  --slug {slug} --with-keywords {slug} --lang {lang}
+
+uv run llm-keywords-audit-brands "{dir}/content/{slug}_{lang}.md"
+
+uv run llm-keywords-audit-water "{dir}/content/{slug}_{lang}.md" --lang {lang}
+
+uv run python -m llm_keywords_pipeline.validate.content "{dir}/content/{slug}_{lang}.md" \
+  "{main_keyword}" --with-analysis {slug} --lang {lang}
+
+uv run python -m llm_keywords_pipeline.validate.meta "{dir}/meta/{slug}_meta.json" \
+  --keywords "{dir}/data/{slug}_clean.json" --lang {lang}
+```
+
+Exit codes, the flags that must not be left out and the seventh check, for shops with
+`[structure.l2_forbidden]`: `AGENTS.md`, section Validators.
+
+## 2. Read the result
+
+The ranges are guardrails: a finished text stays inside them, and no word is added for their
+sake. The code is the source (`core/config.py`, `validate/density.py`).
 
 | Density Spam | Density Warning | Density Optimal |
 |--------------|-----------------|-----------------|
 | >3.0% | >2.5% | 1.0-2.5% |
 
----
+- Main keyword: 1.0-2.5% (warning >2.5%, spam >3.0%). Read its row in `Target Keywords Check`:
+  it counts the whole phrase. LOW in that row does not change the exit code.
+- The spam limit also holds for each single word and stem group, so a short text reaches it soon.
+- Water: 40-75%
+- Classic Nausea: ≤3.5 (BLOCKER >4.0)
+- Academic Nausea: 7-9.5% (share of the top lemma among repeated significant lemmas);
+  a short text may stay above it without spam: name it in the report
+- `audit-brands` reports AI clichés, banned brands and city names. A city stays only when
+  `brief.md` confirms it.
 
-## Input Parameters
+## 3. Proofread
 
-- `slug`: {slug}
-- `main_keyword`: {main_keyword}
-- `content_ru`: `$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md`
-- `meta`: `$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/meta/{slug}_meta.json`
-- `keywords`: `$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/data/{slug}_clean.json`
+No check reads grammar or facts. Read the whole text and fix it yourself:
 
----
+- spelling, agreement, punctuation;
+- the same word more than twice in a paragraph;
+- keywords spread over the text, not in one cluster;
+- every brand is sold by the shop, every fact has a source in `brief.md`;
+- structure, links and terms by `prompts/produce.md`.
 
-## Steps
+## 4. Fix and rerun
 
-### Step 1: Run Quality Checks (6 валидаторов + вычитка)
-
-Запустить все шесть валидаторов из корня репозитория и записать exit code каждого:
-
-```bash
-uv run llm-keywords-check-seo \
-  "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md" "{main_keyword}"
-
-uv run llm-keywords-density \
-  "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md" \
-  --slug {slug} --with-keywords {slug}
-
-uv run llm-keywords-audit-brands \
-  "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md"
-
-uv run llm-keywords-audit-water \
-  "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md"
-
-uv run python -m llm_keywords_pipeline.validate.content \
-  "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md" \
-  "{main_keyword}" --with-analysis {slug}
-
-uv run python -m llm_keywords_pipeline.validate.meta \
-  "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/meta/{slug}_meta.json" \
-  --keywords "$LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/data/{slug}_clean.json"
-```
-
-`--with-analysis`, `--keywords` и `--with-keywords` обязательны: без источника ключей
-coverage и проверка главного ключа в meta проходят на нуле ключей, а `density` не считает
-плотность главного ключа.
-
-Значения exit codes: `AGENTS.md`, раздел Validators.
-
-**Что проверить:**
-
-Диапазоны ниже — ограничители валидаторов: готовый текст остаётся внутри них, но слова
-ради них не добавляются. Цели по длине или числу знаков нет.
-
-1. **Структура** (`check-seo`, `validate.content` и чтение глазами)
-   - Разделы по `prompts/produce.md`: ассортимент, различия и кому подходит, ссылки на
-     соседние категории, FAQ из 3-4 вопросов о товаре (для главной — её правила там же)
-   - H1 = название категории и содержит главный keyword
-   - Категория: ни строки об условиях (доставка, оплата, регистрация, минимальный
-     заказ), ни ссылки на их страницы; ссылки на них — только на главной
-   - Нет маркеров вроде `[ПІДТВЕРДИТИ]`; каждый неподтверждённый факт есть в
-     `Open questions` в `brief.md` и в отчёте как вопрос владельцу
-
-2. **LLM Proofreading (вычитка; валидатор грамматику не проверяет)**
-   - Перечитай текст целиком и исправь сам:
-   - Орфография и опечатки
-   - Согласование (род, число, падеж)
-   - Пунктуация
-   - Synonym rotation (max 2 повтора/параграф): тоже вычиткой
-
-3. **Water/Nausea** (`audit-water`)
-   - Water: 40-75%
-   - Classic Nausea: ≤3.5
-   - Academic Nausea (доля топ-леммы среди повторяющихся значимых лемм): 7-9.5%
-
-4. **Keyword Density** (`density`)
-   - Main keyword: 1.0-2.5% (warning >2.5%, spam >3.0%)
-   - Смотреть строку `{main_keyword}` в таблице `Target Keywords Check`: это плотность всей
-     фразы, а stem-группа считает и слова вне её
-   - LOW этой строки не меняет exit code: нижнюю границу диапазона сверить отдельно
-   - Равномерное распределение (не кластеры): вычиткой
-
-5. **NER & Blacklist** (`audit-brands`)
-   - Нет запрещённых AI-fluff фраз
-   - Нет брендов конкурентов (`[blacklist] brands` в `project.toml`)
-   - Нет брендов, которых нет в каталоге: вычиткой
-
-6. **Meta** (`validate.meta`)
-   - Длина title и description, главный keyword, фразы `[meta]` из `project.toml`
-
-### Step 2: Fix Issues
-
-Если валидатор вышел не с 0, вывел WARNING или главный ключ вне диапазона density:
-
-1. Определить проблемные секции по выводу валидатора
-2. Исправить контент
-3. Перезапустить Step 1 целиком
-
-WARNING и LOW главного ключа можно оставить, только назвав их и причину в отчёте. FAIL,
-BLOCKER и SPAM исправляются до сдачи.
-
-**Типичные ошибки:**
-
-| Ошибка | Fix |
+| Problem | Fix |
 |--------|-----|
-| Water >75% | Убрать вводные слова, сократить параграфы |
-| Nausea >4.0 | Synonym rotation, разнообразить предложения |
-| Density <1.0% у главного ключа (LOW) | Заменить синоним главным keyword в H2 или тексте, не добавляя текст |
-| Competitor found | Убрать бренд или заменить названием вида товара |
+| Water >75% | Cut introductory words, shorten paragraphs |
+| Water <40% | Join clipped phrases into normal sentences |
+| Density >3.0% of a word or stem group (SPAM) | Replace some repeats of that word with a synonym or a pronoun |
+| Nausea too high | Replace part of the repeats with synonyms |
+| Density <1.0% of the main keyword (LOW) | Put the main keyword in place of a synonym; do not add text |
+| Competitor brand found | Remove it or name the kind of product |
 
-### Step 3: Hand Over
+After a fix run all six again. FAIL, BLOCKER and SPAM are fixed before the hand-over. A WARNING
+or a LOW main keyword may stay only when the report names it with the reason.
 
-Файлы остаются на своих местах в data root; в git они не попадают.
+## 5. Report
 
----
+The files stay in the data folder; nothing goes into git. Report:
 
-## Output Report
-
-Вернуть Orchestrator. «All checks passed» — только если все шесть валидаторов вышли с 0 и
-`audit-water` не вывел WARNING (на WARNING он тоже выходит с 0), а главный ключ в диапазоне
-density; иначе перечислить каждый оставленный WARNING и LOW с причиной.
-
-```
-✅ DELIVER завершён для {slug}
-
-Validation: All checks passed (6 of 6)
-- check-seo: {verdict}
-- density: {verdict}
-- audit-brands: {verdict}
-- audit-water: {verdict}
-- validate.content: {verdict}
-- validate.meta: {verdict}
-Proofreading: done
-
-Files:
-- $LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md
-- $LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/meta/{slug}_meta.json
-
-Metrics:
-- Density: "{main_keyword}" {density}% (target: 1.0-2.5%)
-- Water: {water}% (target: 40-75%)
-- Classic Nausea: {nausea} (target: ≤3.5)
-- Academic Nausea: {academic}% (target: 7-9.5%)
-
-Warnings left: {validator, message, reason; or none}
-Owner questions: {list or none}
+```text
+{slug} ({lang}): done | not done
+Checks: check-seo, density, audit-brands, audit-water, validate.content, validate.meta: verdict of each
+Numbers: main keyword density, water, classic and academic nausea
+Warnings left: check, message, reason; or none
+Proofread: yes
+Owner questions: list; or none
+Files: the text and the meta
 ```
 
----
-
-## Error Handling
-
-### Если валидация провалена
-
-Провал — это FAIL, BLOCKER или SPAM. Названный WARNING сдаче не мешает.
-
-```
-❌ VALIDATION FAILED
-
-Failed checks:
-- audit-water: Classic Nausea 4.2 (target: ≤3.5, BLOCKER >4.0), exit 1
-
-Action Required:
-1. Apply synonym rotation to the most frequent word
-2. Re-run Step 1
-
-Do not hand over.
-```
-
-### Если файлы не найдены
-
-```
-❌ ERROR: Content files not found
-Missing:
-- $LLM_KEYWORDS_PROJECT_ROOT/categories/{slug}/content/{slug}_ru.md
-
-Action: Run PRODUCE first
-```
-
----
-
-## Success Criteria
-
-- [ ] Все шесть валидаторов запущены с источником ключей, exit code каждого записан
-- [ ] Каждый вышел с 0 или его WARNING назван в отчёте с причиной
-- [ ] Вычитка сделана
-- [ ] Отчёт содержит вердикты, метрики и вопросы владельцу
+"Done" means: no FAIL, BLOCKER or SPAM is left, and every WARNING and LOW is named.
+`audit-water` exits 0 on a WARNING too, so read its output.
