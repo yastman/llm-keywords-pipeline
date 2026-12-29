@@ -12,7 +12,8 @@ The table `<prefix>category_description` must have a `meta_h1` column: the SQL w
 stock OpenCart 3 has none.
 
 Take the category ids from the shop database and write
-`$LLM_KEYWORDS_PROJECT_ROOT/data/opencart_mapping.json`:
+`$LLM_KEYWORDS_PROJECT_ROOT/data/opencart_mapping.json`. For the first upload list one category
+only: the export covers every slug listed here, and the upload runs the whole file.
 
 ```json
 {"slug_to_id": {"<slug>": 123}}
@@ -26,16 +27,21 @@ uv run python -m llm_keywords_pipeline.generate.sql --lang uk   # UK: content_up
 ```
 
 - The file appears in the data folder and covers only the slugs of the mapping.
-- Exit 1 with "SQL сохранён" means the file is written without the listed slugs: add their ids and rerun.
+- Exit 1 with "SQL сохранён" means the file is written without the listed slugs. In the one-category trial this is expected; after it, add their ids and rerun.
 - `home` is not a category and has no id: once it has a text, it is always listed. Publish its text by hand.
 
 ## Upload
 
-Back up the shop database first and start with one category in the mapping.
+1. Back up the shop database.
+2. Upload each exported file by its own name:
 
-```bash
-uv run --env-file <file> python scripts/upload_to_db.py "$LLM_KEYWORDS_PROJECT_ROOT/content_updates.sql"
-```
+   ```bash
+   uv run --env-file <file> python scripts/upload_to_db.py "$LLM_KEYWORDS_PROJECT_ROOT/content_updates.sql"      # RU
+   uv run --env-file <file> python scripts/upload_to_db.py "$LLM_KEYWORDS_PROJECT_ROOT/content_updates_uk.sql"   # UK
+   ```
+
+3. Check the trial category in the shop.
+4. Only then add the other ids to the mapping, rerun the export and upload again.
 
 - The env file holds the `DB_HOST`, `DB_PORT` and `MYSQL_*` names of `.env.example`. Keep it in
   the data folder, outside the clone.
