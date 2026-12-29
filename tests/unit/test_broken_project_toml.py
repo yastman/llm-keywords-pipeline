@@ -24,6 +24,7 @@ VALIDATORS = {
     "audit.water": ("llm-keywords-audit-water", "ru", []),
     "validate.content": (None, "ru", ["шоколадные конфеты"]),
     "validate.meta": (None, "uk", []),
+    "validate.sources": (None, "uk", []),
     "validate.uniqueness": (None, "uk", []),
 }
 STARTS = [

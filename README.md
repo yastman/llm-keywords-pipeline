@@ -60,7 +60,8 @@ phrases, banned brands, tone; see [project.toml.example](project.toml.example)).
 - water (share of function words) and nausea (repetition of one word);
 - competitor brands, cities, clichés and AI phrases;
 - length of title and description, required phrases, heading structure;
-- the same keywords, meta or text in different categories.
+- the same keywords, meta or text in different categories;
+- numbers, Latin words and internal links that `brief.md` does not confirm, leftover markers.
 
 Commands and exit codes: [AGENTS.md](AGENTS.md#validators).
 
@@ -68,7 +69,7 @@ Commands and exit codes: [AGENTS.md](AGENTS.md#validators).
 
 - Texts and checks work in Russian and Ukrainian. CSV sync, synonym cleanup and batch runs
   work on the Russian files only; the agent makes the Ukrainian keywords from the Russian ones.
-- No check covers grammar or facts. The agent proofreads, and you read the text.
+- No check covers grammar or the meaning of facts. The agent proofreads, and you read the text.
 - Density, water and nausea limits are editing hints, not search engine rules.
 
 ## Repository
