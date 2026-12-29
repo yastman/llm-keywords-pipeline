@@ -89,6 +89,7 @@ directory, not the data root.
 - Exit codes: 0 PASS, 1 WARNING, 2 FAIL or a missing file of the page.
 - An audit-water BLOCKER is FAIL, its WARNING is WARNING; any audit-brands hit is WARNING.
 - `validate.uniqueness` counts only the pairs that name the page.
+- `Numbers` shows the main keyword density with its status, water and nausea on PASS too.
 - A check that cannot run is never PASS.
 
 The separate commands, for one check or its full output:

@@ -1,7 +1,11 @@
 """llm-keywords check: one verdict from every check of a page."""
 
 import json
+import os
+import re
 import shutil
+import subprocess
+import sys
 
 import pytest
 
@@ -22,6 +26,11 @@ from llm_keywords_pipeline.validate import (
 from tests.fixtures.real_data import FAIL_SLUG, SLUG, WARNING_SLUG, place_category
 
 VERDICTS = ["PASS", "WARNING", "FAIL"]
+# Verdict line of the page or of a separate command
+FOOTER = re.compile(
+    r"^.*(?:RESULT|OVERALL|SEO STRUCTURE): .*$|^\W*(?:PASS|WARNING|FAIL): (?:Найдено|Запрещ).*$",
+    re.M,
+)
 CHECKS = [
     "check-seo",
     "density",
@@ -108,6 +117,7 @@ def test_verdicts_equal_the_separate_commands(root, monkeypatch, capsys, lang, s
     assert VERDICTS[code] == max(own.values(), key=VERDICTS.index)
     shown = [line[6:].split(":")[0] for line in out.splitlines() if line.startswith("##### ")]
     assert shown == [name for name in CHECKS if own[name] != "PASS"]
+    assert FOOTER.findall(out) == [f"RESULT: {VERDICTS[code]} ({slug}, {lang})"]
 
 
 def test_page_without_findings_exits_0(passing, capsys):
@@ -121,12 +131,101 @@ def test_page_without_findings_exits_0(passing, capsys):
 def test_strict_phrase_is_a_warning_of_audit_brands(passing, capsys):
     phrase = config.STRICT_BLACKLIST_PHRASES["uk"][0]
     with passing["content"].open("a", encoding="utf-8") as f:
-        f.write(f"\n{phrase}\n")
+        f.write(f"\n{phrase} Foamex\n")
 
     code, table, out = _check(capsys)
 
     assert (table["audit-brands"], table["validate.content"], code) == ("WARNING", "FAIL", 2)
     assert "STRICT-ФРАЗЫ (1)" in out
+    assert "WARNING text: word «Foamex» has no source" in out
+    assert FOOTER.findall(out) == [f"RESULT: FAIL ({SLUG}, uk)"]
+
+
+def test_numbers_of_the_report_are_shown_on_pass(root, capsys):
+    place_category(root, "uk", SLUG)
+
+    _, table, out = _check(capsys)
+
+    assert (table["density"], table["audit-water"]) == ("PASS", "PASS")
+    assert out.split("\n\n")[1].splitlines() == [
+        "Numbers:",
+        "main keyword «активна піна»: 1.56% OK",
+        "water: 62.8%",
+        "classic nausea: 2.45",
+        "academic nausea: 6.1%",
+    ]
+
+
+def test_low_main_keyword_is_named(passing, capsys):
+    body = passing["content"].read_text(encoding="utf-8")
+    passing["content"].write_text(body + "\nМийте кузов частіше." * 200, encoding="utf-8")
+
+    _, _, out = _check(capsys)
+
+    assert re.search(r"^main keyword «активна піна»: 0\.\d\d% LOW$", out, re.M)
+
+
+def test_text_without_cyrillic_words_has_no_water_numbers(passing, capsys):
+    passing["content"].write_text("# Foam\n\nFoam\n", encoding="utf-8")
+
+    code, table, out = _check(capsys)
+
+    assert (code, table["audit-water"]) == (2, "FAIL")
+    assert out.split("\n\n")[1] == "Numbers:\nmain keyword «активна піна»: 0.00% LOW"
+
+
+# The libraries come first: they must not take the win32 branches of their own
+WINDOWS = """
+import importlib, sys
+import natasha, pandas, pymarkdown.api, pymorphy3, snowballstemmer
+sys.platform = "win32"
+module, *sys.argv[1:] = sys.argv[1:]
+raise SystemExit(importlib.import_module("llm_keywords_pipeline." + module).main())
+"""
+
+
+def _windows(root, module, *args):
+    """Run a command with the win32 branches of the package on a console that is not UTF-8."""
+    return subprocess.run(
+        [sys.executable, "-c", WINDOWS, module, *map(str, args)],
+        env={**os.environ, "LLM_KEYWORDS_PROJECT_ROOT": str(root), "PYTHONIOENCODING": "ascii"},
+        capture_output=True,
+        encoding="utf-8",
+    )
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_windows_prints_the_same_report(passing, root, capsys, missing):
+    if missing:
+        passing["meta"].unlink()
+    code = main(["check", SLUG, "--lang", "uk"])
+    out = capsys.readouterr().out
+
+    result = _windows(root, "cli", "check", SLUG, "--lang", "uk")
+
+    assert (result.returncode, result.stdout) == (code, out), result.stderr
+
+
+def test_windows_names_a_broken_project_toml(root):
+    (root / "project.toml").write_text("[", encoding="utf-8")
+
+    result = _windows(root, "cli", "check", SLUG, "--lang", "uk")
+
+    assert (result.returncode, result.stdout[:1]) == (2, "❌"), result.stderr
+
+
+@pytest.mark.parametrize(
+    ("module", "args", "shown"),
+    [
+        ("validate.density", [], "Словоформы сгруппированы"),
+        ("validate.content", ["активна піна"], "Активна піна"),
+    ],
+)
+def test_windows_separate_command_prints_utf8(passing, root, module, args, shown):
+    result = _windows(root, module, passing["content"], *args, "--lang", "uk")
+
+    assert result.returncode == 0, result.stderr
+    assert shown in result.stdout
 
 
 @pytest.mark.parametrize("kind", ["content", "meta", "clean"])
@@ -156,11 +255,9 @@ def test_no_main_keyword_exits_2_with_the_path(passing, capsys, body, reason):
 
 def test_uniqueness_counts_only_pairs_of_the_page(passing, root, capsys):
     categories = root / "uk" / "categories"
-    for slug in ("aaa", "bbb"):
-        shutil.copytree(categories / SLUG, categories / slug)
-        for path in sorted((categories / slug).glob(f"*/{SLUG}*")):
-            path.rename(path.with_name(path.name.replace(SLUG, slug)))
-    shutil.rmtree(categories / "bbb")
+    shutil.copytree(categories / SLUG, categories / "aaa")
+    for path in sorted((categories / "aaa").glob(f"*/{SLUG}*")):
+        path.rename(path.with_name(path.name.replace(SLUG, "aaa")))
     code, table, out = _check(capsys)
     assert (code, table["validate.uniqueness"]) == (2, "FAIL")
     assert f"FAIL [uk] {SLUG} / aaa: same main keyword" in out

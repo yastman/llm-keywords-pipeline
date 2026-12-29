@@ -1,8 +1,14 @@
 """The single entry point: uv run llm-keywords <command>."""
 
 import argparse
+import sys
 
 from llm_keywords_pipeline.core.project import exit_on_broken_project
+
+# Fix Windows encoding
+if sys.platform == "win32":
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 def build_parser() -> argparse.ArgumentParser:

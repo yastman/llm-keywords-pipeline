@@ -11,6 +11,7 @@ from llm_keywords_pipeline.audit import ner_brands, water
 from llm_keywords_pipeline.core import config
 from llm_keywords_pipeline.core.clean_json import main_keyword, read_json
 from llm_keywords_pipeline.core.project import get_project
+from llm_keywords_pipeline.core.text import strip_front_matter
 from llm_keywords_pipeline.validate import (
     content,
     density,
@@ -40,7 +41,7 @@ def _content(text: Path, keyword: str, slug: str, lang: str) -> str:
     )
     if "error" in results:
         raise ValueError(results["error"])
-    content.print_results(results)
+    content.print_results(results, footer=False)
     overall = results["summary"]["overall"]
     # validate_content passes a page whose lint or quality part broke
     broken = any(
@@ -51,7 +52,7 @@ def _content(text: Path, keyword: str, slug: str, lang: str) -> str:
 
 def _meta(meta_file: Path, clean: Path, lang: str) -> str:
     results = meta.validate_meta_file(str(meta_file), str(clean), lang=lang)
-    meta.print_results(results)
+    meta.print_results(results, footer=False)
     return results["overall"]
 
 
@@ -74,6 +75,18 @@ def _structural(slug: str, lang: str) -> str:
     return "PASS" if result["status"] == "OK" else "FAIL"
 
 
+def _numbers(text: Path, keyword: str, lang: str) -> str:
+    """The values the hand-over report names whatever the verdicts are."""
+    body = strip_front_matter(text.read_text(encoding="utf-8"))
+    main = density.check_keyword_density(body, keyword, lang)
+    print(f"main keyword «{keyword}»: {main['exact_density']:.2f}% {main['status']}")
+    if metrics := water.calculate_metrics(text, lang):
+        print(f"water: {metrics['water_percent']:.1f}%")
+        print(f"classic nausea: {metrics['classic_nausea']:.2f}")
+        print(f"academic nausea: {metrics['academic_nausea']:.1f}%")
+    return "PASS"
+
+
 def _run(check: Callable[[], str]) -> tuple[str, str]:
     """Verdict and output of a check; one that stops or raises is a FAIL."""
     out = io.StringIO()
@@ -89,7 +102,7 @@ def _run(check: Callable[[], str]) -> tuple[str, str]:
 
 
 def check_page(slug: str, lang: str) -> int:
-    """Print the table of verdicts and the output of each check that is not PASS."""
+    """Print the verdicts, the numbers and the output of each check that is not PASS."""
     if missing := [name for name in _libraries(lang) if find_spec(name) is None]:
         print(f"❌ Not installed: {', '.join(missing)}; run `uv sync`")
         return 2
@@ -115,14 +128,16 @@ def check_page(slug: str, lang: str) -> int:
     file = str(text)
     density_args = [file, "--slug", slug, "--with-keywords", slug, "--lang", lang]
     checks: dict[str, Callable[[], str]] = {
-        "check-seo": lambda: VERDICTS[seo.main([file, keyword])],
-        "density": lambda: VERDICTS[density.main(density_args)],
-        "audit-brands": lambda: VERDICTS[ner_brands.main([file])],
+        "check-seo": lambda: VERDICTS[seo.main([file, keyword], footer=False)],
+        "density": lambda: VERDICTS[density.main(density_args, footer=False)],
+        "audit-brands": lambda: VERDICTS[ner_brands.analyze_file(file, footer=False)],
         "audit-water": lambda: water.water_verdict(file, lang=lang),
         "validate.content": lambda: _content(text, keyword, slug, lang),
         "validate.meta": lambda: _meta(meta_file, clean, lang),
         "validate.uniqueness": lambda: _uniqueness(page, lang),
-        "validate.sources": lambda: VERDICTS[sources.main([file, "--meta", str(meta_file)])],
+        "validate.sources": lambda: VERDICTS[
+            sources.main([file, "--meta", str(meta_file)], footer=False)
+        ],
     }
     if get_project().l2_forbidden:
         checks["validate.structural"] = lambda: _structural(slug, lang)
@@ -130,6 +145,8 @@ def check_page(slug: str, lang: str) -> int:
     results = {name: _run(check) for name, check in checks.items()}
     for name, (verdict, _) in results.items():
         print(f"{name:<20} -> {verdict}")
+    _, numbers = _run(lambda: _numbers(text, keyword, lang))
+    print(f"\nNumbers:\n{numbers.strip()}")
     for name, (verdict, output) in results.items():
         if verdict != "PASS":
             print(f"\n##### {name}: {verdict}\n{output.strip()}")

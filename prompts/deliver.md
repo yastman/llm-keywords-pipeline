@@ -14,8 +14,8 @@ uv run llm-keywords check {slug} --lang {lang}
 
 - It prints the verdict of each check, then the output of each one that is not PASS.
 - Exit codes: 0 PASS, 1 WARNING, 2 FAIL; a missing file of the page is 2 with its path.
-- The report needs numbers that a passing check does not print: take the main keyword density
-  from `llm-keywords-density`, water and nausea from `llm-keywords-audit-water`.
+- `Numbers` after the table holds the values for the report, on PASS too: main keyword density
+  with its status, water, classic and academic nausea.
 
 The separate commands, for one check or its full output:
 
@@ -53,8 +53,8 @@ sake. The code is the source (`core/config.py`, `validate/density.py`).
 |--------------|-----------------|-----------------|
 | >3.0% | >2.5% | 1.0-2.5% |
 
-- Main keyword: 1.0-2.5% (warning >2.5%, spam >3.0%). Read its row in `Target Keywords Check`:
-  it counts the whole phrase. LOW in that row does not change the exit code.
+- Main keyword: 1.0-2.5% (warning >2.5%, spam >3.0%). Read its line in `Numbers`:
+  it counts the whole phrase. LOW in that line does not change the exit code.
 - The spam limit also holds for each single word and stem group, so a short text reaches it soon.
 - Water: 40-75%
 - Classic Nausea: ≤3.5 (BLOCKER >4.0)
@@ -103,7 +103,7 @@ The files stay in the data folder; nothing goes into git. Report:
 {slug} ({lang}): done | not done
 Keywords: from the {lang} export | translated from the other language, volumes empty
 Checks: the table and the RESULT line of `check`
-Numbers: main keyword density, water, classic and academic nausea
+Numbers: the `Numbers` lines of `check`
 Warnings left: check, message, reason; or none
 Proofread: yes
 Owner questions: list; or none
