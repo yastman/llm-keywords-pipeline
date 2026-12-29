@@ -44,7 +44,7 @@ $LLM_KEYWORDS_PROJECT_ROOT/
 - `keywords` is a dict of groups `primary`, `secondary`, `supporting`, `commercial`.
 - `primary[0]` is the main keyword.
 - `commercial` entries carry `"use_in": "meta_only"` and go into meta, not the text.
-- A `keyword` has a meaning of its own and sits in a group; a `synonym` only rewords one, sits in the top-level `synonyms` list, and neither `analyze.category` nor a check reads it.
+- A `keyword` has a meaning of its own and sits in a group; a `synonym` only rewords one, sits in the top-level `synonyms` list, and neither `llm-keywords brief` nor a check reads it.
 
 Meta file: `{"h1": "...", "meta": {"title": "...", "description": "..."}}`, plus an optional
 `"language": "ru"` or `"uk"`.
@@ -67,11 +67,11 @@ directory, not the data root.
    files (`--lang uk` for Ukrainian), then move each file's keywords into the four groups. For a
    language with no export, make each `_clean.json` yourself by translating and adapting the other
    language's one. A translated keyword gets an empty volume, never the volume of its source.
-3. **Brief.** `uv run python -m llm_keywords_pipeline.analyze.category <slug> [--lang uk] [--json]`
+3. **Brief.** `uv run llm-keywords brief <slug> [--lang uk] [--json]`
    gives the keyword groups and the coverage target.
 4. **Text and meta** by `prompts/produce.md`, which alone defines the text structure. For
    meta drafts from a template, to rewrite by that prompt:
-   `uv run python -m llm_keywords_pipeline.generate.all_meta --dry-run [--lang uk]`; without
+   `uv run llm-keywords meta --dry-run [--lang uk]`; without
    `--dry-run` it writes the missing files, with `--force` it overwrites existing ones. A
    category without a main keyword gets no file: group its keywords first.
 5. **Check, review and report** by `prompts/deliver.md`: it alone says how to run the checks

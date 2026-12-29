@@ -14,7 +14,7 @@ LLM-агент (Claude Code, Codex або інший, який читає фай
 | Крок | Хто | Результат |
 | --- | --- | --- |
 | 1. Вступні дані: факти про магазин | агент питає, власник відповідає | `brief.md`, `project.toml` |
-| 2. Ключі: очистити, розкласти за категоріями, згрупувати | агент і `sync` | `{slug}_clean.json` на категорію |
+| 2. Ключі: очистити, розкласти за категоріями, згрупувати | агент і `uv run llm-keywords sync` | `{slug}_clean.json` на категорію |
 | 3. Текст і meta | агент | `{slug}_ru.md` або `{slug}_uk.md`, `{slug}_meta.json` |
 | 4. Перевірка | валідатори; агент виправляє й запускає знову | текст, який пройшов перевірки |
 
@@ -49,8 +49,10 @@ uv run llm-keywords-audit-brands tests/fixtures/valid_content.md   # пробн�
 3. Кожну сторінку агент перевіряє однією командою, її можна запустити й самому:
 
    ```bash
-   uv run llm-keywords check <slug> --lang ru|uk   # PASS, WARNING, FAIL
+   uv run llm-keywords check <slug> --lang uk   # PASS, WARNING, FAIL
    ```
+
+   Для російської сторінки вкажіть `--lang ru`. Решту кроків покаже `uv run llm-keywords --help`.
 
 4. Кожен текст перед здачею перевіряє агент за списком із
    [prompts/deliver.md](prompts/deliver.md#3-review); вас він питає лише про відкриті факти.

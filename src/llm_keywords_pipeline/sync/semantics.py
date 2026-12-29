@@ -264,11 +264,11 @@ def sync_category(category: str, rows: list[dict], categories_dir: Path) -> dict
     }
 
 
-def main():
+def main(argv: list[str] | None = None):
     import argparse
 
     parser = argparse.ArgumentParser(
-        prog="uv run python -m llm_keywords_pipeline.sync.semantics",
+        prog="uv run llm-keywords sync",
         description="Sync master CSV to _clean.json files",
     )
     parser.add_argument("--lang", choices=["ru", "uk"], default="ru", help="language (default ru)")
@@ -276,7 +276,7 @@ def main():
     parser.add_argument("--categories-dir", type=Path, help="Categories dir (default: of --lang)")
     parser.add_argument("--apply", action="store_true", help="Apply changes (default: dry-run)")
     parser.add_argument("--categories", type=str, help="Comma-separated list of categories to sync")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     uk = args.lang == "uk"
     csv_path = args.csv or (UK_CSV if uk else DEFAULT_CSV)
     categories_dir = args.categories_dir or (UK_CATEGORIES_DIR if uk else CATEGORIES_DIR)

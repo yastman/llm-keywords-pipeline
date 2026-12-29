@@ -80,7 +80,7 @@ def update_category(clean_file: Path, volumes: dict[str, int]) -> tuple[dict, li
 
 def main(argv: Sequence[str] = ()) -> None:
     parser = argparse.ArgumentParser(
-        prog="uv run python -m llm_keywords_pipeline.sync.update_volume",
+        prog="uv run llm-keywords volumes",
         description="Rewrite keyword volumes of the _clean.json files of --lang, in place, "
         "from key_all.csv (ru) or uk_key_all.csv (uk).",
         allow_abbrev=False,

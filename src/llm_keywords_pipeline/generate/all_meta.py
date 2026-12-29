@@ -7,7 +7,7 @@ of project.toml ({keyword}, {name}, {types}, {brand}), else "{keyword}. {types}.
 neutral filler up to 100 chars. Types skip [meta] type_skip_brands of project.toml.
 
 Usage:
-    uv run python -m llm_keywords_pipeline.generate.all_meta [--dry-run] [--force] [--lang ru|uk]
+    uv run llm-keywords meta [--dry-run] [--force] [--lang ru|uk]
 
 Options:
     --dry-run   Show what would be generated without writing files
@@ -266,7 +266,7 @@ def process_categories(
 
 def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(
-        prog="uv run python -m llm_keywords_pipeline.generate.all_meta",
+        prog="uv run llm-keywords meta",
         description="Generate meta tags for all categories of one language.",
         allow_abbrev=False,
     )

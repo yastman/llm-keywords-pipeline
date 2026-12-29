@@ -68,7 +68,7 @@ def analyze_category(json_path: Path) -> dict | None:
 
 def main(argv: Sequence[str] = ()) -> None:
     parser = argparse.ArgumentParser(
-        prog="uv run python -m llm_keywords_pipeline.analyze.duplicates",
+        prog="uv run llm-keywords duplicates",
         description="Print duplicate keywords of each category.",
     )
     parser.add_argument("--lang", choices=["ru", "uk"], default="ru", help="language (default ru)")

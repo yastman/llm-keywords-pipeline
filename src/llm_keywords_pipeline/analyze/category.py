@@ -20,10 +20,10 @@ Output:
 - JSON с метриками и рекомендациями для LLM
 
 Usage:
-    uv run python -m llm_keywords_pipeline.analyze.category <slug>
-    uv run python -m llm_keywords_pipeline.analyze.category <slug> --json
-    uv run python -m llm_keywords_pipeline.analyze.category <slug> --lang uk
-    uv run python -m llm_keywords_pipeline.analyze.category --list [--lang uk]
+    uv run llm-keywords brief <slug>
+    uv run llm-keywords brief <slug> --json
+    uv run llm-keywords brief <slug> --lang uk
+    uv run llm-keywords brief --list [--lang uk]
 
 For --lang uk only uk/categories JSON is read (no CSV fallback).
 """
@@ -586,7 +586,7 @@ def list_all_categories(lang: str = "ru"):
 
 def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(
-        prog="uv run python -m llm_keywords_pipeline.analyze.category",
+        prog="uv run llm-keywords brief",
         description="Category analysis for LLM content generation.",
     )
     parser.add_argument("slug", nargs="?", help="category slug")

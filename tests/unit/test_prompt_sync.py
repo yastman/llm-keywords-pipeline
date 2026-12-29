@@ -137,14 +137,14 @@ def test_project_toml_example_passes_validate_meta(tmp_path, monkeypatch):
         ("validate.density", "llm-keywords-density"),
         ("audit.water", "llm-keywords-audit-water"),
         ("audit.ner_brands", "llm-keywords-audit-brands"),
-        ("analyze.category", None),
+        ("analyze.category", "llm-keywords brief"),
         ("batch.generate", None),
-        ("core.synonyms", None),
+        ("core.synonyms", "llm-keywords synonyms"),
         ("extract.export_uk_texts", None),
-        ("generate.all_meta", None),
+        ("generate.all_meta", "llm-keywords meta"),
         ("generate.sql", None),
-        ("sync.merge_master", None),
-        ("sync.semantics", None),
+        ("sync.merge_master", "llm-keywords merge"),
+        ("sync.semantics", "llm-keywords sync"),
         ("validate.content", None),
         ("validate.meta", None),
         ("validate.sources", None),
@@ -192,7 +192,7 @@ def test_docs_name_the_keyword_files_of_both_languages():
 
 def test_prepare_commands_pass_the_language():
     """A command without --lang would change the Russian files of a Ukrainian page."""
-    commands = _lines("prepare.md", "uv run python -m")
+    commands = _lines("prepare.md", "uv run llm-keywords ")
     assert all(" --lang {lang}" in line for line in commands), commands
 
 
@@ -206,7 +206,7 @@ def test_only_deliver_tells_how_to_run_the_checks():
 
 
 def test_synonym_cleanup_is_never_confirmed_automatically():
-    commands = _lines("prepare.md", "core.synonyms cleanup --lang")
+    commands = _lines("prepare.md", "llm-keywords synonyms cleanup --lang")
     assert all(line.startswith("uv run ") for line in commands), commands
 
 

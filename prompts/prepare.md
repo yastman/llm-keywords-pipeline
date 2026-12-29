@@ -12,8 +12,8 @@ Excluding keywords.
 CSV (`AGENTS.md`, Workflow, step 1). Dry run first, then write:
 
 ```bash
-uv run python -m llm_keywords_pipeline.sync.semantics --lang {lang} --categories {slug}
-uv run python -m llm_keywords_pipeline.sync.semantics --lang {lang} --apply --categories {slug}
+uv run llm-keywords sync --lang {lang} --categories {slug}
+uv run llm-keywords sync --lang {lang} --apply --categories {slug}
 ```
 
 - The CSV decides which keywords a file holds: an entry the CSV lacks is dropped, a new one
@@ -23,7 +23,7 @@ uv run python -m llm_keywords_pipeline.sync.semantics --lang {lang} --apply --ca
 - An empty `use_in` cell keeps the file's value; to remove `use_in`, edit the JSON.
 - A new file gets the slug as `name`: replace it with the category name.
 - A category with no CSV rows is only reported; name it in `--categories` to clear it, before
-  you run `sync.merge_master`.
+  you run `llm-keywords merge`.
 
 **The language has no export** (the extra path): translate and adapt the other language's
 `_clean.json` into `{dir}/data/{slug}_clean.json`, same shape, with no sync.
@@ -50,20 +50,20 @@ Done when `primary` is not empty and `supporting` holds only what belongs there.
 They work on the files of `--lang` only (default `ru`) and change them in place.
 
 ```bash
-uv run python -m llm_keywords_pipeline.sync.merge_master --lang {lang} [--excel "$LLM_KEYWORDS_PROJECT_ROOT/f.xlsx" ...]
-uv run python -m llm_keywords_pipeline.sync.update_volume --lang {lang}
-uv run python -m llm_keywords_pipeline.core.synonyms report --lang {lang}
-uv run python -m llm_keywords_pipeline.core.synonyms cleanup --lang {lang}   # after you checked the report
+uv run llm-keywords merge --lang {lang} [--excel "$LLM_KEYWORDS_PROJECT_ROOT/f.xlsx" ...]
+uv run llm-keywords volumes --lang {lang}
+uv run llm-keywords synonyms report --lang {lang}
+uv run llm-keywords synonyms cleanup --lang {lang}   # after you checked the report
 ```
 
-- `sync.merge_master` rebuilds the master CSV from the `_clean.json` files. Sync pending CSV
+- `merge` rebuilds the master CSV from the `_clean.json` files. Sync pending CSV
   edits first: rows not yet in a file are lost.
-- Rows that `--excel` adds get the category `uncategorized`, which `sync.semantics` skips: give
+- Rows that `--excel` adds get the category `uncategorized`, which `sync` skips: give
   each row you keep a real category.
-- `sync.update_volume` writes the volumes of `key_all.csv` (`uk_key_all.csv` for `uk`) into the
-  files. Run `sync.merge_master` after it, or the next sync writes the old CSV volumes back.
-- `core.synonyms cleanup` removes near-duplicates, also those that differ in word order or in
+- `volumes` writes the volumes of `key_all.csv` (`uk_key_all.csv` for `uk`) into the
+  files. Run `merge` after it, or the next sync writes the old CSV volumes back.
+- `synonyms cleanup` removes near-duplicates, also those that differ in word order or in
   one of the words «для», «в», «на», «под», «с», «от», in every category of the language.
 - Before it, check each `Drop` in the file that `report` names: it means the same as its `Keep`.
   All do: run `cleanup` and answer `yes`. One does not: remove only the true duplicates by hand.
-- After `cleanup` or a removal by hand run `sync.merge_master`, or the next sync adds them back.
+- After `cleanup` or a removal by hand run `merge`, or the next sync adds them back.
