@@ -90,6 +90,7 @@ The files stay in the data folder; nothing goes into git. Report:
 
 ```text
 {slug} ({lang}): done | not done
+Keywords: from the {lang} export | translated from the other language, volumes empty
 Checks: check-seo, density, audit-brands, audit-water, validate.content, validate.meta, validate.uniqueness, validate.sources: verdict of each
 Numbers: main keyword density, water, classic and academic nausea
 Warnings left: check, message, reason; or none

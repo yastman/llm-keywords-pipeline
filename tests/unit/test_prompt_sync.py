@@ -16,6 +16,7 @@ import pytest
 from llm_keywords_pipeline.core import config
 from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS as Q
 from llm_keywords_pipeline.generate import all_meta
+from llm_keywords_pipeline.sync import semantics, update_volume
 from llm_keywords_pipeline.validate.density import (
     OPTIMAL_RANGE,
     SPAM_THRESHOLD,
@@ -180,3 +181,22 @@ def test_density_command_loads_the_category_keywords():
     assert "--slug {slug} --with-keywords {slug} --lang {lang}" in command[0]
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     assert "`uv run llm-keywords-density <file.md> --slug <slug> --with-keywords <slug>`" in agents
+
+
+def test_docs_name_the_keyword_files_of_both_languages():
+    """AGENTS.md lists every input file the keyword commands read by default."""
+    agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    layout = agents.split("```text\n")[1].split("```")[0]
+    for path in (
+        semantics.DEFAULT_CSV,
+        semantics.UK_CSV,
+        update_volume.CSV_FILE,
+        update_volume.UK_CSV_FILE,
+    ):
+        assert f"\n  {path.relative_to(config.PROJECT_ROOT).as_posix()} " in layout
+
+
+def test_prepare_commands_pass_the_language():
+    """A command without --lang would change the Russian files of a Ukrainian page."""
+    commands = _lines("prepare.md", "uv run python -m")
+    assert all(" --lang {lang}" in line for line in commands), commands

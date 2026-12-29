@@ -32,8 +32,10 @@ $LLM_KEYWORDS_PROJECT_ROOT/
   categories/{slug}/content/{slug}_ru.md     category text (RU)
   categories/{slug}/meta/{slug}_meta.json    meta (RU)
   uk/categories/{slug}/...                   same for UK; text is content/{slug}_uk.md
-  data/ru_semantics_master.csv               master CSV: keyword,volume,category,type,use_in
-  key_all.csv                                volume export: columns "Ключевое слово","Показов в месяц"
+  data/ru_semantics_master.csv               master CSV (RU): keyword,volume,category,type,use_in
+  data/uk_semantics_master.csv               master CSV (UK), same columns
+  key_all.csv                                volume export (RU): columns "Ключевое слово","Показов в месяц"
+  uk_key_all.csv                             volume export (UK), same columns
   <[paths] semantics_csv>                    structure CSV (L1:/L2:/L3: rows), optional
 ```
 
@@ -55,13 +57,16 @@ directory, not the data root.
 
 0. **Intake** by `prompts/intake.md`: `brief.md` and `project.toml` come before any keyword
    is grouped or dropped.
-1. **Keywords in.** The slug of a category is the last part of its URL;
+1. **Keywords in.** Each language takes its keywords from its own export. Translation from the
+   other language is the extra path, only for a language with no export: skip this step for it.
+   The slug of a category is the last part of its URL;
    with no readable URL, transliterate the category name. Give each keyword of the owner's export a category slug and a type
-   (`keyword` or `synonym`) and write `data/ru_semantics_master.csv`. Drop a keyword only by
+   (`keyword` or `synonym`) and write `data/{lang}_semantics_master.csv`. Drop a keyword only by
    a rule of `brief.md`.
-2. **Per-category JSON** by `prompts/prepare.md`: sync the CSV into `_clean.json` files, then
-   move each file's keywords into the four groups. UK has no CSV and no sync: make each UK
-   `_clean.json` yourself by translating and adapting the RU one.
+2. **Per-category JSON** by `prompts/prepare.md`: sync the CSV of the language into `_clean.json`
+   files (`--lang uk` for Ukrainian), then move each file's keywords into the four groups. For a
+   language with no export, make each `_clean.json` yourself by translating and adapting the other
+   language's one. A translated keyword gets an empty volume, never the volume of its source.
 3. **Brief.** `uv run python -m llm_keywords_pipeline.analyze.category <slug> [--lang uk] [--json]`
    gives the keyword groups and the coverage target.
 4. **Text and meta** by `prompts/produce.md`, which alone defines the text structure. For
@@ -70,7 +75,7 @@ directory, not the data root.
    `--dry-run` it writes the missing files, with `--force` it overwrites existing ones.
 5. **Validate and fix** by `prompts/deliver.md`: run every validator below, fix the text and
    rerun until each exits 0. A WARNING you leave in place is named, with the reason, in the
-   hand-over.
+   hand-over. The hand-over report also says when the keywords are translated.
 6. **Hand over** the files under the data root. An OpenCart shop can also take them as SQL:
    `docs/opencart.md`.
 
