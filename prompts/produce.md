@@ -47,7 +47,8 @@ an H2 section that holds two or more independent types or groups of the product;
 subsections are optional, the H3 questions of the FAQ are not. No heading level is skipped: H3
 stands only under an H2, H4 only under an H3.
 
-1. **H1:** `main_keyword`. Other words of the category name go into the first H2.
+1. **H1:** the category name if it holds `main_keyword`; else `main_keyword`, the name's other
+   words in the first H2.
 2. **Opening paragraph:** its first sentence holds `main_keyword` and says what the
    section sells. A short clear opening is enough.
 3. **H2 assortment:** the types and brands this category sells, each with real
@@ -68,8 +69,8 @@ stands only under an H2, H4 only under an H3.
 - secondary and supporting keys where their meaning fits. The coverage target that
   `llm-keywords brief` prints helps to notice a missed topic, it is not a quota: below it, look
   at the missing keys, add a topic the buyer needs and leave out the rest;
-- the `commercial` group and any `use_in: meta_only` key stay out of the text: `llm-keywords check`
-  names each exact phrase found there, take it out.
+- the `commercial` group and any `use_in: meta_only` key stay out of the text: take out each
+  phrase `llm-keywords check` names.
 
 **Home page text** (slug `home`): the same file shape (H1, opening paragraph, H2), with these rules:
 
@@ -85,7 +86,7 @@ stands only under an H2, H4 only under an H3.
 URL or file path. A fact with no source is taken out: add it to `Open questions` in `brief.md`
 and name it in the hand-over as a question for the owner.
 A flavouring is not the ingredient it is named after, the unit of sale is the one the shop sells,
-and a claim about how buyers behave needs a source.
+and a claim about buyers' behaviour needs a source.
 The delivered text is free of placeholders and markers such as `[ПІДТВЕРДИТИ]`.
 
 **Length:** none is set. The text ends when the jobs above are done for this category.
