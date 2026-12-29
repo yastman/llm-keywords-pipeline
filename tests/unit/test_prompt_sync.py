@@ -194,3 +194,31 @@ def test_prepare_commands_pass_the_language():
     """A command without --lang would change the Russian files of a Ukrainian page."""
     commands = _lines("prepare.md", "uv run python -m")
     assert all(" --lang {lang}" in line for line in commands), commands
+
+
+def test_only_deliver_tells_how_to_run_the_checks():
+    """A second copy of the run and ready rules would drift from deliver.md."""
+    assert _lines("deliver.md", "uv run llm-keywords check {slug} --lang {lang}")
+    for path in (ROOT / "AGENTS.md", PROMPTS / "produce.md"):
+        text = path.read_text(encoding="utf-8")
+        assert "uv run llm-keywords check" not in text, path.name
+        assert "prompts/deliver.md" in text, path.name
+
+
+def test_synonym_cleanup_is_never_confirmed_automatically():
+    commands = _lines("prepare.md", "core.synonyms cleanup --lang")
+    assert all(line.startswith("uv run ") for line in commands), commands
+
+
+def test_review_list_has_at_most_six_lines():
+    deliver = (PROMPTS / "deliver.md").read_text(encoding="utf-8")
+    assert "\n## 3. Review\n" in deliver
+    review = deliver.split("\n## 3. Review\n")[1].split("\n## ")[0]
+    items = [line for line in review.splitlines() if line.startswith("- ")]
+    assert 5 <= len(items) <= 6, items
+
+
+@pytest.mark.parametrize("name", ["AGENTS.md", "README.md", "README.ru.md", "README.uk.md"])
+def test_docs_name_the_brand_as_a_source(name):
+    """validate.sources takes Latin words from [project] brand too, not only from brief.md."""
+    assert "`[project] brand`" in (ROOT / name).read_text(encoding="utf-8")

@@ -53,7 +53,7 @@ They work on the files of `--lang` only (default `ru`) and change them in place.
 uv run python -m llm_keywords_pipeline.sync.merge_master --lang {lang} [--excel "$LLM_KEYWORDS_PROJECT_ROOT/f.xlsx" ...]
 uv run python -m llm_keywords_pipeline.sync.update_volume --lang {lang}
 uv run python -m llm_keywords_pipeline.core.synonyms report --lang {lang}
-echo yes | uv run python -m llm_keywords_pipeline.core.synonyms cleanup --lang {lang}   # after you read the report
+uv run python -m llm_keywords_pipeline.core.synonyms cleanup --lang {lang}   # after you checked the report
 ```
 
 - `sync.merge_master` rebuilds the master CSV from the `_clean.json` files. Sync pending CSV
@@ -63,5 +63,7 @@ echo yes | uv run python -m llm_keywords_pipeline.core.synonyms cleanup --lang {
 - `sync.update_volume` writes the volumes of `key_all.csv` (`uk_key_all.csv` for `uk`) into the
   files. Run `sync.merge_master` after it, or the next sync writes the old CSV volumes back.
 - `core.synonyms cleanup` removes near-duplicates, also those that differ in word order or in
-  one of the words «для», «в», «на», «под», «с», «от». Run `sync.merge_master` after it, or the next sync adds
-  them back.
+  one of the words «для», «в», «на», «под», «с», «от», in every category of the language.
+- Before it, check each `Drop` in the file that `report` names: it means the same as its `Keep`.
+  All do: run `cleanup` and answer `yes`. One does not: remove only the true duplicates by hand.
+- After `cleanup` or a removal by hand run `sync.merge_master`, or the next sync adds them back.
