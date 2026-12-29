@@ -57,16 +57,13 @@ def root(data_root, monkeypatch):
 def passing(root):
     """Files of a UK page that every check passes."""
     files = place_category(root, "uk", SLUG)
-    _replace(files["content"], "## Як наносити\n", "## Як наносити активну піну\n")
     # One mention of water less: the density of the fixture text warns
-    _replace(files["content"], "проста вода їх не змиває", "дощ їх не змиває")
+    text = files["content"].read_text(encoding="utf-8")
+    assert "проста вода їх не змиває" in text
+    files["content"].write_text(
+        text.replace("проста вода їх не змиває", "дощ їх не змиває"), encoding="utf-8"
+    )
     return files
-
-
-def _replace(path, old, new):
-    text = path.read_text(encoding="utf-8")
-    assert old in text
-    path.write_text(text.replace(old, new, 1), encoding="utf-8")
 
 
 def _check(capsys, slug=SLUG, lang="uk"):
@@ -149,10 +146,10 @@ def test_numbers_of_the_report_are_shown_on_pass(passing, capsys):
     assert (table["density"], table["audit-water"]) == ("PASS", "PASS")
     assert out.split("\n\n")[1].splitlines() == [
         "Numbers:",
-        "main keyword «активна піна»: 1.94% OK",
-        "water: 62.6%",
+        "main keyword «активна піна»: 1.56% OK",
+        "water: 63.1%",
         "classic nausea: 2.45",
-        "academic nausea: 6.1%",
+        "academic nausea: 6.2%",
     ]
 
 

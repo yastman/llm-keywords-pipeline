@@ -139,7 +139,7 @@ def test_empty_primary_group_has_no_main_keyword(root, monkeypatch, capsys):
     write_clean(root, data)
 
     assert main_keyword(data) is None
-    assert get_primary_keyword({**data, "name": "Конфеты"}) == "Конфеты"
+    assert get_primary_keyword({**data, "name": "Конфеты"}) == ""
     monkeypatch.setattr(sys, "argv", ["category", SLUG])
     category.main()
     assert "Primary: not set" in capsys.readouterr().out
@@ -183,7 +183,7 @@ def test_content_takes_primary_0_and_leaves_meta_only_out_of_coverage(root, monk
 @pytest.mark.parametrize("lang", ["ru", "uk"])
 @pytest.mark.parametrize(
     ("core", "commercial", "target"),
-    [(0, 3, 0), (6, 0, 60), (6, 15, 60), (8, 1, 60), (10, 0, 60), (10, 11, 60), (16, 1, 50)],
+    [(6, 0, 60), (6, 15, 60), (8, 1, 60), (10, 0, 60), (10, 11, 60), (16, 1, 50)],
 )
 def test_brief_and_content_show_one_coverage_target(
     root, monkeypatch, capsys, lang, core, commercial, target

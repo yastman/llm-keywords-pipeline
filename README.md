@@ -61,7 +61,7 @@ phrases, banned brands, tone; see [project.toml.example](project.toml.example)).
 
 ## What is checked
 
-- the main keyword in H1, intro, H2, title and description;
+- the main keyword in H1, intro, title and description;
 - coverage of the category's keywords, density and spam;
 - water (share of function words) and nausea (repetition of one word);
 - competitor brands, cities, clichés and AI phrases;

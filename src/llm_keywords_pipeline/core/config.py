@@ -72,17 +72,13 @@ QUALITY_THRESHOLDS = {
     "title_max": 60,
     "description_min": 100,
     "description_max": 160,
-    # Main keyword frequency (occurrences in text)
-    "keyword_freq_min": 3,
+    # Main keyword frequency (occurrences in text): upper limits only
     "keyword_freq_max": 7,
     "keyword_freq_spam": 10,
     # Coverage (%) - adaptive by core keywords count
     "coverage_shallow": 70,  # ≤5 keywords
     "coverage_medium": 60,  # 6-15 keywords
     "coverage_deep": 50,  # 16+ keywords
-    # Length (words) - soft guidelines, not blockers
-    "words_soft_min": 150,
-    "words_soft_max": 600,
     # Texts of two categories (%): shared three-word sequences, of the shorter text.
     # Measured: independent pages up to 3%, a page with only the name replaced from 86%
     "text_overlap_max": 50,

@@ -4,8 +4,9 @@ SEO Structure Check — проверка структурных SEO-требов
 
 Проверяет:
 1. Main keyword в первых 150 символах (INTRO)
-2. Keywords в H2 заголовках (минимум 2 из 4)
-3. Main keyword frequency (3-7 раз по тексту, spam >10)
+2. Main keyword frequency (не больше 7 раз по тексту, spam >10)
+
+Справочно: H2 с main keyword
 
 Usage:
     uv run llm-keywords-check-seo <file.md> "<main_keyword>"
@@ -107,9 +108,8 @@ def check_keyword_in_intro(text: str, keyword: str, limit: int = 150, lang: str 
 
 def check_keywords_in_h2(text: str, keyword: str, lang: str = "ru") -> dict:
     """
-    Проверка 2: Keywords в H2 заголовках
+    Справочно: H2 заголовки с keyword
 
-    Требование: минимум 2 из H2 должны содержать keyword.
     H2 засчитывается, если keyword найден в нём по правилу KeywordMatcher (падежи допустимы, RU или UK).
 
     Args:
@@ -134,27 +134,20 @@ def check_keywords_in_h2(text: str, keyword: str, lang: str = "ru") -> dict:
 
     total_h2 = len(h2_matches)
     with_keyword = len(h2_with_keyword)
-    min_required = 2
-
-    passed = with_keyword >= min_required
 
     return {
-        "passed": passed,
         "total_h2": total_h2,
         "with_keyword": with_keyword,
-        "min_required": min_required,
         "h2_list": h2_matches,
         "h2_with_keyword": h2_with_keyword,
         "h2_without_keyword": h2_without_keyword,
-        "message": f"H2 с keywords: {with_keyword}/{total_h2} (мин. {min_required})",
+        "message": f"H2 с keywords: {with_keyword}/{total_h2}",
     }
 
 
 def check_keyword_frequency(text: str, keyword: str, lang: str = "ru") -> dict:
     """
-    Проверка 3: Частота main keyword (антиспам)
-
-    Требование: 3-7 раз по тексту (меньше = слабое SEO, больше = спам)
+    Проверка 2: Частота main keyword (антиспам), только верхняя граница
 
     Args:
         text: Полный текст
@@ -166,28 +159,22 @@ def check_keyword_frequency(text: str, keyword: str, lang: str = "ru") -> dict:
     """
     count = count_keyword_lemma_ngrams(text, keyword, lang)
 
-    # Оптимальный диапазон
-    min_freq = QUALITY_THRESHOLDS["keyword_freq_min"]
     max_freq = QUALITY_THRESHOLDS["keyword_freq_max"]
     spam_threshold = QUALITY_THRESHOLDS["keyword_freq_spam"]
 
-    if count < min_freq:
-        status = "LOW"
-        message = f"Keyword '{keyword}' встречается {count} раз (мало, нужно {min_freq}-{max_freq})"
-    elif count > spam_threshold:
+    if count > spam_threshold:
         status = "SPAM"
         message = f"Keyword '{keyword}' встречается {count} раз (СПАМ! макс. {max_freq})"
     elif count > max_freq:
         status = "HIGH"
-        message = f"Keyword '{keyword}' встречается {count} раз (многовато, оптимум {min_freq}-{max_freq})"
+        message = f"Keyword '{keyword}' встречается {count} раз (многовато, макс. {max_freq})"
     else:
         status = "OK"
-        message = f"Keyword '{keyword}' встречается {count} раз (оптимально)"
+        message = f"Keyword '{keyword}' встречается {count} раз"
 
     return {
         "passed": status == "OK",
         "count": count,
-        "min_freq": min_freq,
         "max_freq": max_freq,
         "spam_threshold": spam_threshold,
         "status": status,
@@ -226,10 +213,8 @@ def check_seo_structure(file_path: str, keyword: str) -> tuple[str, dict]:
         status = "FAIL"  # Спам = блокер
     elif not intro_check["passed"]:
         status = "FAIL"  # Keyword не в INTRO = блокер
-    elif not h2_check["passed"]:
-        status = "WARN"  # H2 без keywords = предупреждение
     elif not freq_check["passed"]:
-        status = "WARN"  # LOW или HIGH = предупреждение
+        status = "WARN"  # HIGH = предупреждение
     else:
         status = "PASS"
 
@@ -279,14 +264,13 @@ def main(argv: list[str] | None = None, footer: bool = True) -> int:
         print("   ⚠️  В первом предложении: нет (лучше переместить)")
     print(f'   Preview: "{intro["intro_preview"]}"')
 
-    print("\n2. KEYWORDS В H2:")
+    print("\n2. KEYWORDS В H2 (справочно):")
     h2 = results["h2"]
-    icon = "✅" if h2["passed"] else "⚠️"
-    print(f"   {icon} {h2['message']}")
+    print(f"   {h2['message']}")
     if h2["h2_with_keyword"]:
-        print(f"   ✅ С keyword: {h2['h2_with_keyword']}")
+        print(f"   С keyword: {h2['h2_with_keyword']}")
     if h2["h2_without_keyword"]:
-        print(f"   ⚠️  Без keyword: {h2['h2_without_keyword']}")
+        print(f"   Без keyword: {h2['h2_without_keyword']}")
 
     print("\n3. ЧАСТОТА KEYWORD:")
     freq = results["frequency"]

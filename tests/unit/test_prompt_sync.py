@@ -18,7 +18,6 @@ from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS as Q
 from llm_keywords_pipeline.generate import all_meta
 from llm_keywords_pipeline.sync import semantics, update_volume
 from llm_keywords_pipeline.validate.density import (
-    OPTIMAL_RANGE,
     SPAM_THRESHOLD,
     WARNING_THRESHOLD,
 )
@@ -42,10 +41,10 @@ class TestCodeThresholdsConsistency:
         )
 
     def test_seo_frequency_in_docstring(self):
-        """seo.py docstring states the keyword frequency bounds from config."""
+        """seo.py docstring states the keyword frequency limits from config."""
         content = SEO_PY.read_text(encoding="utf-8")
-        lo, hi, spam = Q["keyword_freq_min"], Q["keyword_freq_max"], Q["keyword_freq_spam"]
-        assert f"({lo}-{hi} раз по тексту, spam >{spam})" in content
+        hi, spam = Q["keyword_freq_max"], Q["keyword_freq_spam"]
+        assert f"(не больше {hi} раз по тексту, spam >{spam})" in content
 
     def test_density_thresholds_documented(self):
         """density.py must have SPAM_THRESHOLD and WARNING_THRESHOLD as named constants."""
@@ -92,20 +91,14 @@ class TestPromptNumbersMatchCode:
         assert all(f"≤{Q['nausea_classic_target']:g}" in ln for ln in classic)
         assert f"BLOCKER >{Q['nausea_classic_blocker']}" in classic[0]
         academic = _lines("deliver.md", "Academic Nausea")
-        expected = f"{Q['nausea_academic_min']:g}-{Q['nausea_academic_max']:g}%"
+        expected = f"≤{Q['nausea_academic_max']:g}%"
         assert all(expected in ln for ln in academic)
 
     def test_density_numbers(self):
-        optimal = (float(OPTIMAL_RANGE[0]), float(OPTIMAL_RANGE[1]))
         deliver = (PROMPTS / "deliver.md").read_text(encoding="utf-8")
-        assert f"| >{SPAM_THRESHOLD}% | >{WARNING_THRESHOLD}% | {optimal[0]}-{optimal[1]}% |" in (
-            deliver
-        )
-        low_rows = re.findall(r"\| Density <" + _NUM + "%", deliver)
-        assert low_rows
-        assert {float(n) for n in low_rows} == {optimal[0]}
+        assert f"| >{SPAM_THRESHOLD}% | >{WARNING_THRESHOLD}% |\n" in deliver
         main_kw = _lines("deliver.md", "Main keyword:")
-        assert _ranges(main_kw) == {optimal}
+        assert not _ranges(main_kw)
         assert all(
             f"warning >{WARNING_THRESHOLD}%" in ln and f"spam >{SPAM_THRESHOLD}%" in ln
             for ln in main_kw
@@ -113,8 +106,8 @@ class TestPromptNumbersMatchCode:
 
     def test_produce_keyword_frequency(self):
         times = _lines("produce.md", "whole phrase")
-        assert f"{Q['keyword_freq_min']}-{Q['keyword_freq_max']} times" in times[0]
-        assert _lines("produce.md", f"over {Q['keyword_freq_spam']} times a FAIL")
+        assert f"at most {Q['keyword_freq_max']} times" in times[0]
+        assert f"over {Q['keyword_freq_spam']} times a FAIL" in times[0]
 
     def test_produce_meta_lengths(self):
         title = _lines("produce.md", "`title`:")

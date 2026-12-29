@@ -53,4 +53,3 @@ def test_quality_thresholds_logic():
         config.QUALITY_THRESHOLDS["water_target_min"]
         < config.QUALITY_THRESHOLDS["water_target_max"]
     )
-    assert config.QUALITY_THRESHOLDS["words_soft_min"] < config.QUALITY_THRESHOLDS["words_soft_max"]

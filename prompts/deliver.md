@@ -49,16 +49,17 @@ Their exit codes, the flags that must not be left out and the ninth check, for s
 The ranges are guardrails: a finished text stays inside them, and no word is added for their
 sake. The code is the source (`core/config.py`, `validate/density.py`).
 
-| Density Spam | Density Warning | Density Optimal |
-|--------------|-----------------|-----------------|
-| >3.0% | >2.5% | 1.0-2.5% |
+| Density Spam | Density Warning |
+|--------------|-----------------|
+| >3.0% | >2.5% |
 
-- Main keyword: 1.0-2.5% (warning >2.5%, spam >3.0%). Read its line in `Numbers`:
-  it counts the whole phrase. LOW in that line does not change the exit code.
+- Main keyword: warning >2.5%, spam >3.0%. Read its line in `Numbers`: it counts the whole
+  phrase.
+- LOW in that line is information: leave the text as it is, a synonym stays a synonym.
 - The spam limit also holds for each single word and stem group, so a short text reaches it soon.
 - Water: 40-75%
 - Classic Nausea: ≤3.5 (BLOCKER >4.0)
-- Academic Nausea: 7-9.5% (share of the top lemma among repeated significant lemmas);
+- Academic Nausea: ≤9.5% (share of the top lemma among repeated significant lemmas);
   a short text may stay above it without spam: name it in the report
 - `audit-brands` reports AI clichés, banned brands and city names. A city stays only when
   `brief.md` confirms it.
@@ -85,7 +86,7 @@ No check reads grammar or the meaning of a fact. Read the whole text and fix it 
 | Water <40% | Join clipped phrases into normal sentences |
 | Density >3.0% of a word or stem group (SPAM) | Replace some repeats of that word with a synonym or a pronoun |
 | Nausea too high | Replace part of the repeats with synonyms |
-| Density <1.0% of the main keyword (LOW) | Put the main keyword in place of a synonym; do not add text |
+| Coverage below the target | Look for a missed topic among the missing keys; none missed, leave the text |
 | Competitor brand found | Remove it or name the kind of product |
 | Same main keyword, H1, title or description as another page | Change it on the page it fits less |
 | Leftover marker | Remove it with its unconfirmed fact, or put in the confirmed fact |
@@ -93,7 +94,7 @@ No check reads grammar or the meaning of a fact. Read the whole text and fix it 
 | Text similar to another page | Rewrite the shared passages with facts of this page |
 
 After a fix run `check` again. FAIL, BLOCKER and SPAM are fixed before the hand-over. A WARNING
-or a LOW main keyword may stay only when the report names it with the reason.
+may stay only when the report names it with the reason.
 
 ## 5. Report
 
@@ -110,4 +111,4 @@ Owner questions: list; or none
 Files: the text and the meta
 ```
 
-"Done" means: no FAIL, BLOCKER or SPAM is left, and every WARNING and LOW is named.
+"Done" means: no FAIL, BLOCKER or SPAM is left, and every WARNING is named.

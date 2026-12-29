@@ -268,7 +268,7 @@ def test_batch_all_reports_what_happened(batch_root):
     assert "JSONDecodeError" in error
     prompt = batch_root / "categories" / BAD / "content" / f"{BAD}_fix_prompt.md"
     text = prompt.read_text(encoding="utf-8")
-    for line in ("primary keyword в H1", "подзаголовок H2", "Удлинить вступление"):
+    for line in ("primary keyword в H1", "подзаголовок H2"):
         assert line in text
 
 

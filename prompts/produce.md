@@ -49,8 +49,8 @@ pages.
 
 1. **H1:** the category name; it contains `main_keyword`.
 2. **Opening paragraph:** its first sentence holds `main_keyword` and says what the
-   section sells. `validate.content` fails an opening (text before the next heading) under
-   30 words: a structure check, not a length goal.
+   section sells. A short clear opening is enough; `validate.content` fails only a missing
+   one (no text before the next heading).
 3. **H2 assortment:** the types and brands this category sells, each with real
    attributes from `brief.md` or the catalog (weight, packing: piece, box, display).
 4. **H2 differences:** how the types differ and who each suits (buyer type, use,
@@ -62,11 +62,14 @@ pages.
 **Keywords** (`check-seo` and `validate.content` check them):
 
 - `main_keyword` in H1, title and the first 150 characters of the text: missing there is a FAIL;
-- its words in at least two H2 and the whole phrase 3-7 times in the text: otherwise a WARNING,
-  over 10 times a FAIL;
-- secondary and supporting keys where their meaning fits, up to the coverage target that
-  `analyze.category` prints;
-- the `commercial` group (`use_in: meta_only`) goes into meta.
+- the whole phrase at most 7 times in the text: more is a WARNING, over 10 times a FAIL. There
+  is no minimum: do not repeat it for the count;
+- an H2 names what the buyer finds under it, with `main_keyword` only where it reads naturally;
+- secondary and supporting keys where their meaning fits. The coverage target that
+  `analyze.category` prints helps to notice a missed topic, it is not a quota: below it, look
+  at the missing keys, add a topic the buyer needs and leave out the rest;
+- the `commercial` group (`use_in: meta_only`) stays out of the text: the full output of
+  `validate.content` names each exact phrase found there, take it out.
 
 **Home page text** (slug `home`): the same file shape (H1, opening paragraph, H2), with these rules:
 
@@ -83,8 +86,7 @@ pages.
 The delivered text is free of placeholders and markers such as `[ПІДТВЕРДИТИ]`.
 
 **Length:** none is set. The text ends when the jobs above are done for this category.
-The length WARNING of `validate.content` is information: name it in the hand-over and
-leave the text as the jobs need it.
+The word count of `validate.content` is information and never changes the verdict.
 Density, water and nausea limits of the validators are guardrails a finished text stays
 inside, never a reason to add words.
 

@@ -125,6 +125,25 @@ class TestOpening:
         assert frequency["passed"] is (code == 0)
         assert main([str(tmp_path / lang / "page.md"), keyword]) == code
 
+    @pytest.mark.parametrize("h2_with_keyword", [1, 0])
+    def test_no_minimum_of_repeats_or_h2(self, tmp_path, capsys, lang, h2_with_keyword):
+        """95 words: H1 and the opening hold the keyword, then an H2 holds it or not."""
+        keyword, opening = OPENING[lang]
+        h2 = keyword if h2_with_keyword else "FAQ"
+        text = f"# {keyword}\n\n{opening}\n\n## {h2}\n\n"
+        text += "слово " * (95 - len(text.replace("#", "").split()))
+        page = tmp_path / lang / "page.md"
+        page.parent.mkdir()
+        page.write_text(text, encoding="utf-8")
+
+        assert main([str(page), keyword]) == 0
+
+        out = capsys.readouterr().out
+        assert "SEO STRUCTURE: PASS" in out
+        assert f"встречается {2 + h2_with_keyword} раз\n" in out
+        assert f"H2 с keywords: {h2_with_keyword}/1\n" in out
+        assert f"keyword: ['{h2}']" in out
+
 
 @pytest.mark.parametrize(
     ("lang", "keyword", "before", "tail", "found"),

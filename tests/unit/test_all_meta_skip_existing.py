@@ -122,3 +122,30 @@ def test_description_template_from_project_toml(tree, lang):
     meta = generator(SLUG, data)
 
     assert meta["meta"]["description"] == "Тест ключ оптом від SweetCo. Pad."
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+@pytest.mark.parametrize("force", [False, True])
+@pytest.mark.parametrize("existing", [None, "{}"])
+def test_category_without_a_main_keyword_is_named_and_not_written(
+    tmp_path, monkeypatch, capsys, lang, force, existing
+):
+    monkeypatch.setattr(all_meta, "PROJECT_ROOT", tmp_path)
+    base = tmp_path / ("categories" if lang == "ru" else "uk/categories")
+    entry = {"keyword": "тест ключ", "volume": 10}
+    for slug, group in (("grouped", "primary"), ("pusta", "supporting")):
+        path = base / slug / "data" / f"{slug}_clean.json"
+        path.parent.mkdir(parents=True)
+        groups = {"primary": [], group: [entry]}
+        path.write_text(json.dumps({"name": "Тест", "keywords": groups}), encoding="utf-8")
+    meta_file = base / "pusta" / "meta" / "pusta_meta.json"
+    if existing:
+        meta_file.parent.mkdir()
+        meta_file.write_text(existing, encoding="utf-8")
+
+    counts = all_meta.process_categories(lang=lang, force=force)
+
+    assert (meta_file.read_text(encoding="utf-8") if meta_file.exists() else None) == existing
+    assert counts == (1, 1, 0)
+    [line] = [ln for ln in capsys.readouterr().out.splitlines() if "no main keyword" in ln]
+    assert line.endswith(": pusta")

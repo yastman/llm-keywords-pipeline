@@ -145,7 +145,7 @@ class TestMultipleCategoriesSmoke:
                 {
                     "overall": "WARNING",
                     "blockers": [],
-                    "warnings": ["coverage", "quality", "length"],
+                    "warnings": ["coverage", "quality"],
                 },
                 (1, 4, 25.0),
             ),
@@ -154,7 +154,7 @@ class TestMultipleCategoriesSmoke:
                 {
                     "overall": "FAIL",
                     "blockers": ["primary_keyword"],
-                    "warnings": ["quality", "length"],
+                    "warnings": ["quality"],
                 },
                 (2, 2, 100.0),
             ),

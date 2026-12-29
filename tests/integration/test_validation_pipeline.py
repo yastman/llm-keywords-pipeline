@@ -15,10 +15,9 @@ from llm_keywords_pipeline.validate.meta import validate_meta_file
 from tests.fixtures.real_data import SLUG, fixture_file, place_category
 
 MAIN_KEYWORD = {"ru": "активная пена", "uk": "активна піна"}
-MISSING = {
-    "ru": {"core": "пена для мойки двигателя", "commercial": "активная пена цена"},
-    "uk": {"core": "піна для миття двигуна", "commercial": "активна піна ціна"},
-}
+MISSING = {"ru": "пена для мойки двигателя", "uk": "піна для миття двигуна"}
+# The commercial phrase the text holds
+IN_TEXT = {"ru": "купить активную пену", "uk": "купити активну піну"}
 # Of 257 words: count, density and status of each keyword that goes into the text
 DENSITY = {
     "ru": [
@@ -115,12 +114,12 @@ class TestFullValidationPipeline:
             "coverage_percent": 80.0,
             "target": 70,
             "passed": True,
-            "missing_keywords": [MISSING[lang]["core"]],
+            "missing_keywords": [MISSING[lang]],
         }
         commercial = coverage["commercial"]
         assert (commercial["found"], commercial["total"]) == (1, 2)
         assert commercial["coverage_percent"] == 50.0
-        assert commercial["missing_keywords"] == [MISSING[lang]["commercial"]]
+        assert commercial["found_keywords"] == [IN_TEXT[lang]]
 
     def _check_density(self, run, files, lang, code, over_the_limit):
         """over_the_limit: (stem, count, density) of each group with WARNING."""

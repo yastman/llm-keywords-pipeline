@@ -12,10 +12,7 @@ from llm_keywords_pipeline.core.keywords import (
     MorphAnalyzer,
     keyword_matches_text,
 )
-from llm_keywords_pipeline.core.seo import (
-    get_adaptive_requirements,
-    parse_front_matter,
-)
+from llm_keywords_pipeline.core.seo import parse_front_matter
 from llm_keywords_pipeline.core.text import (
     clean_markdown,
     count_chars_no_spaces,
@@ -40,7 +37,6 @@ __all__ = [
     "keyword_matches_text",
     # SEO
     "parse_front_matter",
-    "get_adaptive_requirements",
     # Text
     "get_stopwords",
     "clean_markdown",

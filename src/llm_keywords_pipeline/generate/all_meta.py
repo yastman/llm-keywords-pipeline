@@ -25,6 +25,7 @@ from pathlib import Path
 from llm_keywords_pipeline.core.clean_json import main_keyword
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, QUALITY_THRESHOLDS
 from llm_keywords_pipeline.core.project import load_project
+from llm_keywords_pipeline.validate.meta import validate_h1
 
 TITLE_MIN_LENGTH = int(QUALITY_THRESHOLDS["title_min"])
 TITLE_MAX_LENGTH = int(QUALITY_THRESHOLDS["title_max"])
@@ -78,9 +79,8 @@ def save_json(filepath: Path, data: dict) -> bool:
 
 
 def get_primary_keyword(data: dict) -> str:
-    """The main keyword of a _clean.json, else the category name."""
-    main = main_keyword(data) or {}
-    return main.get("keyword", data.get("name", "Unknown"))
+    """The main keyword of a _clean.json; empty when it has none."""
+    return (main_keyword(data) or {}).get("keyword", "")
 
 
 def get_types_from_entities(data: dict) -> list[str]:
@@ -105,6 +105,11 @@ def get_name(slug: str, data: dict, primary_kw: str) -> str:
     """The category name; sync.semantics writes the slug there, then the main keyword."""
     name = data.get("name", slug)
     return capitalize_first(primary_kw if name == slug else name)
+
+
+def build_h1(lang: str, primary_kw: str, name: str) -> str:
+    """The category name; the main keyword when validate.meta would not find it there."""
+    return name if validate_h1(name, primary_kw, lang=lang)["passed"] else primary_kw
 
 
 def build_title(lang: str, primary_kw: str) -> str:
@@ -156,8 +161,7 @@ def generate_meta_ru(slug: str, data: dict) -> dict:
 
     title = build_title("ru", primary_kw)
 
-    # H1: Primary keyword
-    h1 = primary_kw
+    h1 = build_h1("ru", primary_kw, name)
 
     description = build_description("ru", primary_kw, name, types)
 
@@ -179,7 +183,7 @@ def generate_meta_uk(slug: str, data: dict) -> dict:
 
     title = build_title("uk", primary_kw)
 
-    h1 = primary_kw
+    h1 = build_h1("uk", primary_kw, name)
 
     description = build_description("uk", primary_kw, name, types)
 
@@ -205,6 +209,7 @@ def process_categories(
 
     generated, skipped, preserved = 0, 0, 0
     previewed = 0
+    no_main_keyword: list[str] = []
 
     for category_dir in sorted(categories_dir.iterdir()):
         if not category_dir.is_dir():
@@ -217,6 +222,11 @@ def process_categories(
         data = load_json(data_file, silent=True)
         if not data:
             print(f"  ⚠️ {slug}: No _clean.json, skipping")
+            skipped += 1
+            continue
+
+        if not get_primary_keyword(data):
+            no_main_keyword.append(slug)
             skipped += 1
             continue
 
@@ -242,6 +252,12 @@ def process_categories(
                 generated += 1
             else:
                 skipped += 1
+
+    if no_main_keyword:
+        print(
+            "\n⚠️ Skipped, no main keyword (the `primary` group is empty): "
+            + ", ".join(no_main_keyword)
+        )
 
     if not (generated or preserved or previewed):
         sys.exit(f"❌ No meta generated or preserved in {categories_dir}")

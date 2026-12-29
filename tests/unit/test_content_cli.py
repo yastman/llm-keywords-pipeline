@@ -129,6 +129,49 @@ def test_frequency_counts_each_form_once_in_any_case(lang, text):
     assert [count(keyword), count(keyword.capitalize()), count(keyword.upper())] == [3, 3, 3]
 
 
+SHORT = {"ru": "Шоколадные конфеты для подарка.", "uk": "Шоколадні цукерки для подарунка."}
+
+
+@LANGS
+def test_length_is_shown_and_never_changes_the_verdict(run, lang):
+    """A 4-word opening and a text far from the former 150-600 words."""
+    args = (KEYWORD[lang], "--lang", lang)
+
+    _, out = run(page(lang, intro=SHORT[lang]), *args)
+    assert "Intro: ✓ (4 words)" in out
+    assert "(structure" not in out
+    for text in (page(lang), page(lang) + "\nСклад." * 700):
+        out = run(text, *args)[1]
+        length = out.split("LENGTH (informational):\n")[1].split("\n\n")[0]
+        assert [line.split(":")[0].strip() for line in length.splitlines()] == [
+            "Words",
+            "Chars (no spaces)",
+        ]
+        assert "length" not in out.split("OVERALL:")[1]
+
+
+@LANGS
+def test_commercial_phrase_in_the_text_is_named_and_missing_one_is_not(run, data_root, lang):
+    found = {"ru": "купить конфеты", "uk": "купити цукерки"}[lang]
+    missing = {"ru": "конфеты цена", "uk": "цукерки ціна"}[lang]
+    groups = {
+        "primary": [{"keyword": KEYWORD[lang], "volume": 10}],
+        "commercial": [
+            {"keyword": k, "volume": 1, "use_in": "meta_only"} for k in (found, missing)
+        ],
+    }
+    write_clean(data_root, lang, json.dumps({"keywords": groups}))
+    args = ("--with-analysis", "konfety", "--lang", lang)
+
+    clean_code, clean_out = run(page(lang), *args)
+    code, out = run(page(lang) + f"\n{found.capitalize()}.\n", *args)
+
+    assert "Take out of the text" not in clean_out
+    assert f"Take out of the text if `use_in: meta_only`:\n        - {found}\n" in out
+    assert missing not in out
+    assert code == clean_code
+
+
 # --- analysis and launch errors -------------------------------------------------------
 
 
@@ -150,16 +193,18 @@ def test_failed_analysis_stops_with_json(run, data_root, lang, broken, with_keyw
 
 
 @LANGS
-def test_analysis_without_a_main_keyword_needs_the_argument(run, data_root, lang):
-    entry = {"keyword": KEYWORD[lang], "volume": 10}
-    write_clean(data_root, lang, json.dumps({"keywords": {"secondary": [entry]}}))
-    args = ("--with-analysis", "konfety", "--lang", lang, "--mode", "seo", "--json")
+@pytest.mark.parametrize("with_keyword", [True, False])
+@pytest.mark.parametrize("cleared", [True, False])
+def test_analysis_without_a_main_keyword_fails(run, data_root, lang, with_keyword, cleared):
+    entries = [] if cleared else [{"keyword": KEYWORD[lang], "volume": 10}]
+    groups = {"primary": [], "secondary": entries}
+    write_clean(data_root, lang, json.dumps({"keywords": groups}))
+    keyword = [KEYWORD[lang]] if with_keyword else []
 
-    code, out = run(page(lang), *args)
+    code, out = run(page(lang), *keyword, "--with-analysis", "konfety", "--lang", lang, "--json")
 
     assert code == 2
-    assert "konfety: missing primary keyword" in json.loads(out)["error"]
-    assert run(page(lang), KEYWORD[lang], *args)[0] == 0
+    assert "konfety: missing primary keyword" in json.loads(out).get("error", "")
 
 
 @LANGS
