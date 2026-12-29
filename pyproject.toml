@@ -60,6 +60,7 @@ Repository = "https://github.com/yastman/llm-keywords-pipeline"
 Issues = "https://github.com/yastman/llm-keywords-pipeline/issues"
 
 [project.scripts]
+llm-keywords = "llm_keywords_pipeline.cli:main"
 llm-keywords-check-seo = "llm_keywords_pipeline.validate.seo:main"
 llm-keywords-density = "llm_keywords_pipeline.validate.density:main"
 llm-keywords-audit-brands = "llm_keywords_pipeline.audit.ner_brands:main"

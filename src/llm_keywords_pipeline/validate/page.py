@@ -1,0 +1,138 @@
+"""Every check of one page of the data root, with one verdict. Read-only."""
+
+import io
+from collections.abc import Callable
+from contextlib import redirect_stderr, redirect_stdout
+from importlib.util import find_spec
+from pathlib import Path
+
+from llm_keywords_pipeline.analyze.category import analyze_category
+from llm_keywords_pipeline.audit import ner_brands, water
+from llm_keywords_pipeline.core import config
+from llm_keywords_pipeline.core.clean_json import main_keyword, read_json
+from llm_keywords_pipeline.core.project import get_project
+from llm_keywords_pipeline.validate import (
+    content,
+    density,
+    meta,
+    seo,
+    sources,
+    structural,
+    uniqueness,
+)
+
+VERDICTS = ("PASS", "WARNING", "FAIL")  # the index is the exit code
+
+
+def _libraries(lang: str) -> tuple[str, ...]:
+    """Libraries without which a check falls back to a weaker one and can still pass."""
+    return ("natasha", "pymarkdown", "pymorphy3", f"pymorphy3_dicts_{lang}", "snowballstemmer")
+
+
+def _content(text: Path, keyword: str, slug: str, lang: str) -> str:
+    keywords = analyze_category(slug, lang)["keywords"]
+    results = content.validate_content(
+        str(text),
+        keyword,
+        core_keywords=keywords["core_keywords"],
+        commercial_keywords=keywords["commercial_keywords"],
+        lang=lang,
+    )
+    if "error" in results:
+        raise ValueError(results["error"])
+    content.print_results(results)
+    overall = results["summary"]["overall"]
+    # validate_content passes a page whose lint or quality part broke
+    broken = any(
+        part["overall"] == "ERROR" for part in results["checks"].values() if "overall" in part
+    )
+    return "WARNING" if broken and overall == "PASS" else overall
+
+
+def _meta(meta_file: Path, clean: Path, lang: str) -> str:
+    results = meta.validate_meta_file(str(meta_file), str(clean), lang=lang)
+    meta.print_results(results)
+    return results["overall"]
+
+
+def _uniqueness(page: Path, lang: str) -> str:
+    """Only the pairs that name the page; the command itself compares all pages."""
+    this = uniqueness.load_category(page, lang)
+    levels = []
+    for path in sorted(page.parent.glob("*/")):
+        if path.name == page.name:
+            continue
+        for level, what in uniqueness.compare(this, uniqueness.load_category(path, lang)):
+            levels.append(level)
+            print(f"{level} [{lang}] {page.name} / {path.name}: same {what}")
+    return "FAIL" if "FAIL" in levels else "WARNING" if levels else "PASS"
+
+
+def _structural(slug: str, lang: str) -> str:
+    result = structural.check_category(slug, lang)
+    print("\n".join([result["status"], *result["issues"]]))
+    return "PASS" if result["status"] == "OK" else "FAIL"
+
+
+def _run(check: Callable[[], str]) -> tuple[str, str]:
+    """Verdict and output of a check; one that stops or raises is a FAIL."""
+    out = io.StringIO()
+    with redirect_stdout(out), redirect_stderr(out):
+        try:
+            verdict = check()
+        except SystemExit:
+            verdict = "FAIL"
+        except Exception as exc:
+            print(f"❌ {type(exc).__name__}: {exc}")
+            verdict = "FAIL"
+    return verdict, out.getvalue()
+
+
+def check_page(slug: str, lang: str) -> int:
+    """Print the table of verdicts and the output of each check that is not PASS."""
+    if missing := [name for name in _libraries(lang) if find_spec(name) is None]:
+        print(f"❌ Not installed: {', '.join(missing)}; run `uv sync`")
+        return 2
+
+    root = config.PROJECT_ROOT / "uk" if lang == "uk" else config.PROJECT_ROOT
+    page = root / "categories" / slug
+    text = page / "content" / f"{slug}_{lang}.md"
+    meta_file = page / "meta" / f"{slug}_meta.json"
+    clean = page / "data" / f"{slug}_clean.json"
+    if absent := [path for path in (text, meta_file, clean) if not path.is_file()]:
+        for path in absent:
+            print(f"❌ File not found: {path}")
+        return 2
+    try:
+        keyword = (main_keyword(read_json(clean)) or {}).get("keyword")
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        print(f"❌ {clean}: {type(exc).__name__}: {exc}")
+        return 2
+    if not keyword:
+        print(f"❌ {clean}: no main keyword")
+        return 2
+
+    file = str(text)
+    density_args = [file, "--slug", slug, "--with-keywords", slug, "--lang", lang]
+    checks: dict[str, Callable[[], str]] = {
+        "check-seo": lambda: VERDICTS[seo.main([file, keyword])],
+        "density": lambda: VERDICTS[density.main(density_args)],
+        "audit-brands": lambda: VERDICTS[ner_brands.main([file])],
+        "audit-water": lambda: water.water_verdict(file, lang=lang),
+        "validate.content": lambda: _content(text, keyword, slug, lang),
+        "validate.meta": lambda: _meta(meta_file, clean, lang),
+        "validate.uniqueness": lambda: _uniqueness(page, lang),
+        "validate.sources": lambda: VERDICTS[sources.main([file, "--meta", str(meta_file)])],
+    }
+    if get_project().l2_forbidden:
+        checks["validate.structural"] = lambda: _structural(slug, lang)
+
+    results = {name: _run(check) for name, check in checks.items()}
+    for name, (verdict, _) in results.items():
+        print(f"{name:<20} -> {verdict}")
+    for name, (verdict, output) in results.items():
+        if verdict != "PASS":
+            print(f"\n##### {name}: {verdict}\n{output.strip()}")
+    code = max(VERDICTS.index(verdict) for verdict, _ in results.values())
+    print(f"\nRESULT: {VERDICTS[code]} ({slug}, {lang})")
+    return code

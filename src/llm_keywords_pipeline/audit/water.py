@@ -266,11 +266,21 @@ def check_water(
     target_max: float = QUALITY_THRESHOLDS["water_target_max"],
     lang: str = "ru",
 ) -> int:
+    """Код выхода команды: 0 = PASS или WARNING, 1 = BLOCKER или пустые метрики."""
+    return int(water_verdict(file_path, target_min, target_max, lang) == "FAIL")
+
+
+def water_verdict(
+    file_path: str | Path,
+    target_min: float = QUALITY_THRESHOLDS["water_target_min"],
+    target_max: float = QUALITY_THRESHOLDS["water_target_max"],
+    lang: str = "ru",
+) -> str:
     """
     Проверяет воду и тошноту по стандартам SEO 2025 v7.3.
 
     Returns:
-        0 = PASS или WARNING, 1 = BLOCKER или пустые метрики
+        PASS, WARNING или FAIL (BLOCKER или пустые метрики)
     """
     print(f"📊 Анализ качества текста (NATASHA): {Path(file_path).name}\n")
 
@@ -278,7 +288,7 @@ def check_water(
 
     if not metrics:
         print("❌ Текст не содержит кириллических слов")
-        return 1
+        return "FAIL"
 
     # Вывод результатов
     print(f"Всего слов: {metrics['total_words']}")
@@ -293,12 +303,15 @@ def check_water(
     print(f"   Стоп-слова: {metrics['water_count']} из {metrics['total_words']}")
     print(f"   Цель: {target_min:g}-{target_max:g}%")
 
+    verdict = "PASS"
     if target_min <= metrics["water_percent"] <= target_max:
         print("   ✅ PASS")
     elif metrics["water_percent"] > target_max:
+        verdict = "WARNING"
         excess = metrics["water_percent"] - target_max
         print(f"   ⚠️ WARNING: Превышение на {excess:.1f}%")
     else:
+        verdict = "WARNING"
         deficit = target_min - metrics["water_percent"]
         print(f"   ⚠️ WARNING: Ниже минимума на {deficit:.1f}%")
 
@@ -313,16 +326,16 @@ def check_water(
     classic_blocker = QUALITY_THRESHOLDS["nausea_classic_blocker"]
     print(f"   Цель: ≤{classic_target:g} (BLOCKER >{classic_blocker:g})")
 
-    status = 0
     if metrics["classic_nausea"] <= classic_target:
         print("   ✅ PASS")
     elif metrics["classic_nausea"] <= classic_blocker:
+        verdict = "WARNING"
         print(f"   ⚠️ WARNING: Превышение ({metrics['classic_nausea']:.2f} > {classic_target:g})")
     else:
         print(
             f"   ❌ BLOCKER: Критическое превышение ({metrics['classic_nausea']:.2f} > {classic_blocker:g})"
         )
-        status = 1
+        verdict = "FAIL"
 
     print()
 
@@ -346,6 +359,8 @@ def check_water(
     elif metrics["academic_nausea"] < ACADEMIC_MIN:
         print(f'   🟦 INFO: Текст "сухой" ({metrics["academic_nausea"]:.1f}% < {ACADEMIC_MIN}%)')
     else:
+        if verdict == "PASS":
+            verdict = "WARNING"
         print(
             f"   ⚠️ WARNING: Начинается переспам ({metrics['academic_nausea']:.1f}% > {ACADEMIC_MAX}%)"
         )
@@ -360,7 +375,7 @@ def check_water(
     print()
     print("ℹ️ Морфология: Natasha (ru), pymorphy3 (uk)")
 
-    return status
+    return verdict
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -26,6 +26,7 @@ VALIDATORS = {
     "validate.meta": (None, "uk", []),
     "validate.sources": (None, "uk", []),
     "validate.uniqueness": (None, "uk", []),
+    "cli": ("llm-keywords", "uk", ["check", "tsukerky", "--lang", "uk"]),
 }
 STARTS = [
     pytest.param(module, start, id=f"{module}-{start}")
@@ -52,8 +53,8 @@ def _run(root: Path, module: str, start: str, *extra: str) -> subprocess.Complet
         command = [str(Path(sys.executable).parent / str(script))]
     else:
         command = [sys.executable, "-m", f"{PACKAGE}.{module}"]
-    # validate.uniqueness reads the data root and takes no file
-    files = [] if module == "validate.uniqueness" else [str(path)]
+    # These read the data root and take no file
+    files = [] if module in ("validate.uniqueness", "cli") else [str(path)]
     return subprocess.run(
         [*command, *files, *args, *extra],
         env={**os.environ, "LLM_KEYWORDS_PROJECT_ROOT": str(root), "PYTHONIOENCODING": "utf-8"},

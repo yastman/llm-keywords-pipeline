@@ -47,7 +47,13 @@ uv run llm-keywords-audit-brands tests/fixtures/valid_content.md   # try a check
    > of the data folder.
    > Start with the intake, then write the text and meta for one category.
 
-3. Read the finished text yourself before you publish it.
+3. The agent checks each page with one command; you can run it too:
+
+   ```bash
+   uv run llm-keywords check <slug> --lang ru   # PASS, WARNING, FAIL
+   ```
+
+4. Read the finished text yourself before you publish it.
 
 The code has no rules of a particular shop or niche. They all live in two files of the data
 folder: `brief.md` (facts the texts may state) and `project.toml` (brand, slugs, required
