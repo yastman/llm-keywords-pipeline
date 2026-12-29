@@ -250,3 +250,101 @@ def test_fix_prompt_names_no_chat_command(monkeypatch, tmp_path, capsys):
     out = capsys.readouterr().out
     assert f"{SLUG}_fix_prompt.md" in out
     assert "исправь" not in out
+
+
+def listing(capsys, lang):
+    with pytest.raises(SystemExit):
+        category.main(["--list", "--lang", lang])
+    return next(ln for ln in capsys.readouterr().out.splitlines() if ln.startswith(SLUG))
+
+
+@pytest.fixture(params=["folders", "structure_csv"])
+def list_source(request, root, monkeypatch):
+    """--list goes by the category folders or, for ru, by the structure CSV when it is set."""
+    if request.param == "structure_csv":
+        csv_path = root / "structure.csv"
+        csv_path.write_text(f"L3: {SLUG},,\n{WORDS['ru'][0]},,100\n", encoding="utf-8")
+        monkeypatch.setattr(category, "SEMANTICS_CSV", csv_path)
+
+
+@both_langs
+@pytest.mark.parametrize("has_primary", [True, False])
+def test_empty_primary_is_shown_as_not_grouped(root, list_source, capsys, lang, has_primary):
+    groups = grouped(lang)
+    if not has_primary:
+        groups["supporting"] += groups["primary"]
+        groups["primary"] = []
+    write(root, lang, {"keywords": groups})
+
+    out = brief(capsys, lang)
+    result = json.loads(brief(capsys, lang, "--json"))
+
+    assert ("Clean JSON (clustered)" in out) is has_primary
+    assert ("Clean JSON (not grouped yet)" in out) is not has_primary
+    assert ("(AGENTS.md, шаг 2)" in out) is not has_primary
+    assert f"Need Clustering: {'No' if has_primary else 'Yes'}\n" in out
+    assert result["meta"]["needs_clean"] is not has_primary
+    assert result["keywords"]["need_clustering"] is not has_primary
+    assert listing(capsys, lang).endswith(" no" if has_primary else " YES")
+
+
+@both_langs
+@pytest.mark.parametrize(
+    ("name", "shown"), [("Своя назва", "Своя назва"), (SLUG, "З мапи"), ("", "З мапи")]
+)
+def test_category_name_is_the_name_of_the_file(root, monkeypatch, capsys, lang, name, shown):
+    monkeypatch.setattr(category, "get_mappings_for_lang", lambda lang: ({}, {SLUG: "З мапи"}))
+    write(root, lang, {"name": name, "keywords": grouped(lang)})
+
+    assert f": {shown}\nSlug: {SLUG}\n" in brief(capsys, lang)
+    assert json.loads(brief(capsys, lang, "--json"))["meta"]["category_name"] == shown
+    assert f" {shown} " in listing(capsys, lang)
+
+
+def test_list_by_the_structure_csv_takes_the_name_of_the_file(root, monkeypatch, capsys):
+    csv_path = root / "structure.csv"
+    csv_path.write_text(f"L3: {SLUG},,\n{WORDS['ru'][0]},,100\n", encoding="utf-8")
+    monkeypatch.setattr(category, "SEMANTICS_CSV", csv_path)
+    write(root, "ru", {"name": "Своё название", "keywords": grouped("ru")})
+
+    assert " Своё название " in listing(capsys, "ru")
+
+
+@both_langs
+@pytest.mark.parametrize("name", [f"{SLUG}_clean.json", f"{SLUG}.json"])
+def test_file_without_keywords_is_shown_as_not_grouped(root, list_source, capsys, lang, name):
+    """sync.semantics --categories leaves such a file for a category with no CSV rows."""
+    groups = {"primary": [], "secondary": [], "supporting": [], "commercial": []}
+    write(root, lang, {"keywords": groups}, name=name)
+
+    assert listing(capsys, lang).split()[2:] == ["0", "0", "empty", "YES"]
+
+    out = brief(capsys, lang)
+    result = json.loads(brief(capsys, lang, "--json"))
+
+    assert ("Clean JSON (not grouped yet)" in out) is name.endswith("_clean.json")
+    assert "   Count: 0\n" in out
+    assert "Primary: not set" in out
+    assert "Need Clustering: Yes\n" in out
+    assert (result["keywords"]["count"], result["keywords"]["primary"]) == (0, None)
+    assert result["meta"]["needs_clean"] is True
+
+
+def test_slug_that_the_structure_csv_lacks_is_an_error(root, monkeypatch, capsys):
+    csv_path = root / "structure.csv"
+    csv_path.write_text(f"L3: {SLUG},,\n{WORDS['ru'][0]},,100\n", encoding="utf-8")
+    monkeypatch.setattr(category, "SEMANTICS_CSV", csv_path)
+
+    with pytest.raises(SystemExit) as exc:
+        category.main(["pechene"])
+
+    assert exc.value.code == 1
+    assert "No keywords found for slug: pechene" in capsys.readouterr().out
+
+
+def test_list_by_the_structure_csv_shows_its_keywords_without_a_file(root, monkeypatch, capsys):
+    csv_path = root / "structure.csv"
+    csv_path.write_text(f"L3: {SLUG},,\n{WORDS['ru'][0]},,100\n", encoding="utf-8")
+    monkeypatch.setattr(category, "SEMANTICS_CSV", csv_path)
+
+    assert listing(capsys, "ru").split() == [SLUG, SLUG, "1", "100", "shallow", "no"]

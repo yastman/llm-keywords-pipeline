@@ -72,7 +72,8 @@ directory, not the data root.
 4. **Text and meta** by `prompts/produce.md`, which alone defines the text structure. For
    meta drafts from a template:
    `uv run python -m llm_keywords_pipeline.generate.all_meta --dry-run [--lang uk]`; without
-   `--dry-run` it writes the missing files, with `--force` it overwrites existing ones.
+   `--dry-run` it writes the missing files, with `--force` it overwrites existing ones. A
+   category without a main keyword gets no file: group its keywords first.
 5. **Validate and fix** by `prompts/deliver.md`: run
    `uv run llm-keywords check <slug> --lang ru|uk`, fix the text and rerun until it exits 0.
    A WARNING you leave in place is named, with the reason, in the hand-over. The hand-over
