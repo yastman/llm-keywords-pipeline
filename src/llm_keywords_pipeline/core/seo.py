@@ -15,7 +15,6 @@ RULES 2025 v8.0 (Google December 2025 Update — Adaptive Approach):
 
 Функции:
 - parse_front_matter() - парсинг YAML + body
-- get_adaptive_requirements() - NEW: адаптивные требования по keywords count
 """
 
 import re
@@ -24,19 +23,8 @@ from typing import Any
 import yaml
 
 # Config imports
-from llm_keywords_pipeline.core.config import (
-    COMMERCIAL_MODIFIERS,
-    QUALITY_THRESHOLDS,
-    get_adaptive_coverage_target,
-)
+from llm_keywords_pipeline.core.config import COMMERCIAL_MODIFIERS
 from llm_keywords_pipeline.core.project import get_project
-
-# ============================================================================
-# SEO Quality Thresholds (SSOT - Imported from config.py)
-# ============================================================================
-
-# QUALITY_THRESHOLDS is imported from llm_keywords_pipeline.core.config.
-
 
 # Commercial modifiers by language
 # RU modifiers are imported from llm_keywords_pipeline.core.config.
@@ -204,89 +192,6 @@ def parse_front_matter(content: str) -> tuple[dict[str, Any] | None, str, str]:
     else:
         # Нет front matter
         return None, "", content
-
-
-# ============================================================================
-# Adaptive Requirements (Google 2025 Approach)
-# ============================================================================
-
-
-def get_adaptive_requirements(keywords_count: int = 10) -> dict[str, Any]:
-    """
-    Адаптивные требования на основе количества ключей (НЕ tier)
-
-    Google December 2025 Update:
-    - Depth over length
-    - Editorial content
-    - Intent matching
-
-    Объём НЕ является blocker — только soft guidelines.
-    Структура и качество — blockers.
-
-    Args:
-        keywords_count: количество ключей в категории
-
-    Returns:
-        Dict с требованиями
-    """
-    # Определяем semantic depth и длину по количеству ключей.
-    #
-    # Mapping used across the repo:
-    # - <=5 keywords  → shallow → 150-250 words → 900-1500 chars (x6)
-    # - <=15 keywords → medium  → 250-400 words → 1500-2400 chars (x6)
-    # - >15 keywords  → deep    → 400-600 words → 2400-3600 chars (x6)
-    if keywords_count <= 5:
-        semantic_depth = "shallow"
-        h2_min = 1
-        faq_count = (0, 1)
-        recommended_words = (150, 250)
-    elif keywords_count <= 15:
-        semantic_depth = "medium"
-        h2_min = 2
-        faq_count = (2, 3)
-        recommended_words = (250, 400)
-    else:
-        semantic_depth = "deep"
-        h2_min = 3
-        faq_count = (3, 5)
-        recommended_words = (400, 600)
-    coverage_target = get_adaptive_coverage_target(keywords_count)
-
-    return {
-        # Semantic info
-        "semantic_depth": semantic_depth,
-        "keywords_count": keywords_count,
-        # Length (SOFT GUIDELINES, not blockers!)
-        "words_recommended": recommended_words,
-        "words_soft_min": QUALITY_THRESHOLDS["words_soft_min"],  # Warning if less (informational)
-        "words_soft_max": QUALITY_THRESHOLDS["words_soft_max"],  # Warning if more (informational)
-        "length_is_blocker": False,  # Important: length is NOT a blocker
-        # Structure (REQUIRED)
-        "h1_required": True,
-        "intro_min_words": 30,
-        "h2_min": h2_min,
-        "faq_range": faq_count,
-        # Keywords (Adaptive)
-        "primary_in_h1": True,  # BLOCKER
-        "primary_in_intro": True,  # BLOCKER
-        "coverage_target": coverage_target,  # WARNING if below
-        "density_info_only": True,  # Density is informational, not validated
-        # Quality
-        "water_min": QUALITY_THRESHOLDS["water_target_min"],
-        "water_max": QUALITY_THRESHOLDS["water_target_max"],
-        "nausea_classic_max": QUALITY_THRESHOLDS["nausea_classic_target"],
-        "nausea_classic_blocker": QUALITY_THRESHOLDS["nausea_classic_blocker"],
-        # Commercial
-        "commercial_min": 1,  # At least one trust signal
-        # Blacklist
-        "blacklist_is_blocker": True,
-        # Notes for LLM
-        "llm_notes": {
-            "principle": "Раскрой тему полностью, но без воды",
-            "length_decision": "LLM определяет длину по семантической глубине",
-            "avoid": ["универсальные фразы", "вода ради объёма", "AI-fluff"],
-        },
-    }
 
 
 # ============================================================================

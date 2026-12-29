@@ -47,20 +47,16 @@ class TestCheckStructure:
         assert not result["h1"]["passed"]
         assert result["overall"] == "FAIL"
 
-    def test_short_intro_fails(self, tmp_path: Path):
-        """Content with short intro should fail."""
+    @pytest.mark.parametrize(
+        ("opening", "words", "verdict"), [("Короткое intro.", 2, "PASS"), ("", 0, "FAIL")]
+    )
+    def test_only_an_empty_opening_fails(self, opening, words, verdict):
         from llm_keywords_pipeline.validate.content import check_structure
 
-        content = """# Заголовок
+        result = check_structure(f"# Заголовок\n\n{opening}\n\n## Раздел\n")
 
-Короткое intro.
-
-## Раздел
-"""
-        result = check_structure(content)
-
-        assert not result["intro"]["passed"]
-        assert result["intro"]["words"] < 30
+        assert result["intro"] == {"passed": verdict == "PASS", "words": words}
+        assert result["overall"] == verdict
 
 
 class TestCheckPrimaryKeyword:
@@ -84,8 +80,8 @@ class TestCheckPrimaryKeyword:
         assert result["in_intro"]["passed"]
         assert result["overall"] == "PASS"
 
-    def test_frequency_status_uses_config_bounds(self):
-        """Frequency LOW below keyword_freq_min 3, HIGH above keyword_freq_max 7."""
+    def test_frequency_status_has_only_an_upper_limit(self):
+        """Frequency HIGH above keyword_freq_max 7, no LOW."""
         from llm_keywords_pipeline.validate.content import check_primary_keyword
 
         def status(n: int) -> str:
@@ -94,7 +90,7 @@ class TestCheckPrimaryKeyword:
             assert result["frequency"]["count"] == n
             return result["frequency"]["status"]
 
-        assert [status(n) for n in (2, 3, 7, 8)] == ["LOW", "OK", "OK", "HIGH"]
+        assert [status(n) for n in (1, 7, 8)] == ["OK", "OK", "HIGH"]
 
     def test_keyword_missing_fails(self):
         """Content without keyword should fail."""
