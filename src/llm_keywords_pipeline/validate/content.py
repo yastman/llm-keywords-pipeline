@@ -609,7 +609,7 @@ def check_markdown_lint(file_path: str) -> dict:
     """
     Check Markdown structure using pymarkdownlnt.
 
-    WARNING only (not blocker) - MD lint issues don't stop workflow.
+    WARNING only (not blocker): a skipped heading level (MD001) or more than 5 issues.
     The YAML header is not linted; line numbers are those of the file.
 
     Returns:
@@ -636,8 +636,11 @@ def check_markdown_lint(file_path: str) -> dict:
             results["overall"] = "PASS"
             return results
 
+        # MD001 first: print_results shows only the first 3
+        failures = sorted(scan_result.scan_failures, key=lambda f: f.rule_id != "MD001")
+
         # Parse violations (limit to 10)
-        for failure in scan_result.scan_failures[:10]:
+        for failure in failures[:10]:
             results["violations"].append(
                 {
                     "line": failure.line_number + header_lines,
@@ -647,9 +650,9 @@ def check_markdown_lint(file_path: str) -> dict:
                 }
             )
 
-        results["violation_count"] = len(scan_result.scan_failures)
+        results["violation_count"] = len(failures)
 
-        if len(scan_result.scan_failures) > 5:
+        if failures[0].rule_id == "MD001" or len(failures) > 5:
             results["overall"] = "WARNING"
         else:
             results["overall"] = "PASS"
