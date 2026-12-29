@@ -5,6 +5,7 @@ import json
 import sys
 
 import pytest
+from openpyxl import Workbook
 
 from llm_keywords_pipeline.sync import merge_master
 from llm_keywords_pipeline.sync.merge_master import (
@@ -14,6 +15,15 @@ from llm_keywords_pipeline.sync.merge_master import (
     merge_keywords,
     save_master_csv,
 )
+
+
+def save_excel(path, *rows):
+    """An .xlsx with these rows on its first sheet, the header row included."""
+    book = Workbook()
+    for row in rows:
+        book.worksheets[0].append(row)
+    book.save(path)
+    return path
 
 
 class TestFindCleanJsonFiles:
@@ -95,31 +105,57 @@ class TestLoadExcelKeywords:
 
     def test_loads_excel_with_standard_columns(self, tmp_path):
         """Should load Excel with 'Ключевое слово' and 'Точное вхождение'."""
-        # Create test Excel using pandas
-        import pandas as pd
+        header = ("Ключевое слово", "Точное вхождение")
+        excel = save_excel(tmp_path / "test.xlsx", header, ("тест1", 100), ("тест2", 200))
 
-        df = pd.DataFrame(
-            {
-                "Ключевое слово": ["тест1", "тест2"],
-                "Точное вхождение": [100, 200],
-            }
-        )
-        excel_path = tmp_path / "test.xlsx"
-        df.to_excel(excel_path, index=False)
-
-        keywords = load_excel_keywords(excel_path)
+        keywords = load_excel_keywords(excel)
 
         assert keywords == {"тест1": 100, "тест2": 200}
 
     def test_keeps_original_keyword_form(self, tmp_path):
         """Excel keywords keep case, ё and ’ (only surrounding spaces stripped)."""
-        import pandas as pd
+        header = ("Ключевое слово", "Точное вхождение")
+        excel = save_excel(tmp_path / "test.xlsx", header, (" Пам’ять Ёлки ", 7))
 
-        df = pd.DataFrame({"Ключевое слово": [" Пам’ять Ёлки "], "Точное вхождение": [7]})
-        excel_path = tmp_path / "test.xlsx"
-        df.to_excel(excel_path, index=False)
+        assert load_excel_keywords(excel) == {"Пам’ять Ёлки": 7}
 
-        assert load_excel_keywords(excel_path) == {"Пам’ять Ёлки": 7}
+    def test_volume_cells(self, tmp_path):
+        cells = [5, 12.0, 12.7, "1 900", "1\u00a0900", "1\u202f900", None, "н/д"]
+        rows = [(f"к{i}", cell) for i, cell in enumerate(cells)]
+        excel = save_excel(tmp_path / "test.xlsx", ("Ключевое слово", "Частота"), *rows)
+
+        volumes = list(load_excel_keywords(excel).values())
+
+        assert volumes == [5, 12, 12, 1900, 1900, 1900, None, None]
+
+    def test_empty_row_and_empty_keyword_are_skipped(self, tmp_path):
+        rows = [("а", 1), (None, None), (None, 7), ("  ", 8), ("б", 2)]
+        excel = save_excel(tmp_path / "test.xlsx", ("Ключевое слово", "Частота"), *rows)
+
+        assert load_excel_keywords(excel) == {"а": 1, "б": 2}
+
+    def test_empty_and_number_header_cells(self, tmp_path):
+        header = (None, "Ключевое слово", None, "Частота", 2024)
+        excel = save_excel(tmp_path / "test.xlsx", header, ("x", "а", "y", 1, 9))
+
+        assert load_excel_keywords(excel) == {"а": 1}
+
+    def test_reads_only_the_first_sheet(self, tmp_path):
+        book = Workbook()
+        for sheet, row in ((book.worksheets[0], ("а", 1)), (book.create_sheet(), ("б", 2))):
+            sheet.append(("Ключевое слово", "Частота"))
+            sheet.append(row)
+        book.active = 1
+        book.save(tmp_path / "test.xlsx")
+
+        assert load_excel_keywords(tmp_path / "test.xlsx") == {"а": 1}
+
+    @pytest.mark.parametrize("rows", [[("Ключевое слово", "x")], [("x", "Частота")], []])
+    def test_missing_column_is_an_error(self, tmp_path, rows):
+        excel = save_excel(tmp_path / "test.xlsx", *rows)
+
+        with pytest.raises(ValueError, match="Cannot find keyword/volume columns"):
+            load_excel_keywords(excel)
 
 
 class TestMergeKeywords:
@@ -330,11 +366,7 @@ class TestMain:
         path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
     def write_excel(self, root, rows, volume_column="Точное вхождение"):
-        import pandas as pd
-
-        path = root / "volumes.xlsx"
-        pd.DataFrame(rows, columns=["Ключевое слово", volume_column]).to_excel(path, index=False)
-        return path
+        return save_excel(root / "volumes.xlsx", ("Ключевое слово", volume_column), *rows)
 
     def run(self, monkeypatch, root, *excel):
         argv = ["merge", "--categories", str(root / "categories")]
@@ -480,12 +512,9 @@ class TestMain:
         assert self.volumes(root) == {"ключ а": "7", "ключ б": "1900", "новый": "8"}
 
     def test_exact_match_column_wins_over_impressions(self, root):
-        import pandas as pd
-
-        path = root / "both.xlsx"
-        row = {"Ключевое слово": ["к"], "Показов в месяц": [900], "Точное вхождение": [10]}
-        pd.DataFrame(row).to_excel(path, index=False)
-        assert load_excel_keywords(path) == {"к": 10}
+        header = ("Ключевое слово", "Показов в месяц", "Точное вхождение")
+        excel = save_excel(root / "both.xlsx", header, ("к", 900, 10))
+        assert load_excel_keywords(excel) == {"к": 10}
 
     @pytest.mark.parametrize("cell", [None, "н/д"])
     def test_unreadable_volume_keeps_real_one(self, root, monkeypatch, capsys, cell):

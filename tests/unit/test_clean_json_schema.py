@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from openpyxl import Workbook
 
 from llm_keywords_pipeline.analyze import duplicates as analyze_duplicates
 from llm_keywords_pipeline.core.clean_json import (
@@ -137,11 +138,11 @@ class TestNullVolumeRebuild:
         assert f"син,{cell},cat,synonym," in lines
 
     def test_excel_zero_is_stored(self, root, monkeypatch, capsys):
-        import pandas as pd
-
         excel = root / "volumes.xlsx"
-        rows = [("ключ", 0), ("син", 0)]
-        pd.DataFrame(rows, columns=["Ключевое слово", "Частота"]).to_excel(excel, index=False)
+        book = Workbook()
+        for row in (("Ключевое слово", "Частота"), ("ключ", 0), ("син", 0)):
+            book.worksheets[0].append(row)
+        book.save(excel)
         self._merge(monkeypatch, root, "--excel", excel)
         self._sync(monkeypatch, root)
         out = capsys.readouterr().out
