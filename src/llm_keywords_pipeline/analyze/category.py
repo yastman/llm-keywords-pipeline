@@ -168,7 +168,9 @@ def load_keywords_for_slug(slug: str, lang: str = "ru") -> tuple[list[dict], str
         return [], "none", None
 
     categories = read_semantics_csv(str(SEMANTICS_CSV))
-    keywords = next((kws for name, kws in categories.items() if slug_for(name) == slug), [])
+    slugs = {name: slug_for(name) for name in categories}
+    print_slug_hints(slugs, slug)
+    keywords = next((kws for name, kws in categories.items() if slugs[name] == slug), [])
 
     return keywords, "csv", None
 
@@ -486,15 +488,17 @@ def analyze_category(slug: str, lang: str = "ru") -> dict:
 # =============================================================================
 
 
-def print_slug_hints(slugs: dict[str, str]) -> None:
+def print_slug_hints(slugs: dict[str, str], only: str | None = None) -> None:
     """Name each structure CSV category with no RU folder, while some folder has no CSV category.
 
-    slugs: {category name: slug}. Goes to stderr.
+    slugs: {category name: slug}; only: name just the category of this slug. Goes to stderr.
     """
     categories_dir = get_categories_dir()
     folders = {d.name for d in categories_dir.glob("*/")}
     unmatched = sorted(folders - set(slugs.values()))
-    missing = {name: slug for name, slug in slugs.items() if slug not in folders}
+    missing = {
+        name: slug for name, slug in slugs.items() if slug not in folders and only in (None, slug)
+    }
     if not unmatched or not missing:
         return
     for name, slug in missing.items():
