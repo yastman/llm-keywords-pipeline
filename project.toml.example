@@ -10,19 +10,20 @@ site = "shop.example"         # validate.sources: links to this host are interna
 languages = ["uk", "ru"]      # read into the config; no command uses it yet
 
 [paths]
-# Structure CSV, relative to the data root. batch.generate needs it; analyze.category
-# and extract.export_uk_texts use it when set, else the category folders.
+# Structure CSV, relative to the data root. batch.generate needs it; `llm-keywords brief --list`
+# (ru) and extract.export_uk_texts use it when set, else the category folders.
 semantics_csv = "data/structure.csv"
 
 [meta]
-required_phrases = { uk = ["\\bопт(ом)?\\b"], ru = [] }  # validate.meta: regexes, FAIL if missing
-recommended_phrases = { uk = ["роздріб"] }       # validate.meta: regexes, WARNING if missing
-# generate.all_meta description per language; placeholders {keyword} {name} {types} {brand}.
+# Regexes validate.meta looks for in the description: prompts/produce.md, section Meta.
+required_phrases = { uk = ["\\bопт(ом)?\\b"], ru = [] }
+recommended_phrases = { uk = ["роздріб"] }
+# `llm-keywords meta`: description per language; placeholders {keyword} {name} {types} {brand}.
 # Nothing is added to a template: its own text must reach the minimum length and hold the
 # phrases above. {types} is empty when the _clean.json lists no entities, {brand} without
 # [project] brand: a sentence that needs the brand breaks there.
-description_template = { uk = "{keyword} оптом і вроздріб. Ціни, фасування та наявність кожної позиції дивіться на сторінках товарів у каталозі." }
-type_skip_brands = ["haribo"]  # generate.all_meta: entities with one are not product types
+description_template = { uk = "{keyword} оптом і вроздріб. Порівняйте види, склад і фасування в каталозі та оберіть солодощі для магазину, свята чи подарунка." }
+type_skip_brands = ["haribo"]  # `llm-keywords meta`: entities with one are not product types
 
 [slugs.ru]                    # category name -> slug; a name not listed = slugify(name)
 "Шоколадные конфеты" = "shokoladnye-konfety"
@@ -30,19 +31,19 @@ type_skip_brands = ["haribo"]  # generate.all_meta: entities with one are not pr
 "Шоколадні цукерки" = "shokoladnye-konfety"
 
 [markers]
-commercial = { uk = ["оптом"], ru = ["оптом"] }  # analyze.category: split only keywords without a group
+commercial = { uk = ["оптом"], ru = ["оптом"] }  # `llm-keywords brief`: split only keywords without a group
 
 [synonyms]
-strip_terms = ["солодощі"]     # core.synonyms: dropped from a keyword before comparing
-stems = { "шоколадн" = "шоколад" }  # core.synonyms: word prefix -> stem
-map = { "цукерки" = "конфеты" }    # analyze.duplicates: substring -> replacement
+strip_terms = ["солодощі"]     # `llm-keywords synonyms`: dropped from a keyword before comparing
+stems = { "шоколадн" = "шоколад" }  # `llm-keywords synonyms`: word prefix -> stem
+map = { "цукерки" = "конфеты" }    # `llm-keywords duplicates`: substring -> replacement
 
 [blacklist]
-brands = ["chupa chups"]      # audit.ner_brands: competitor brands reported in the text
-cities = true                 # audit.ner_brands city check; false = off
+brands = ["chupa chups"]      # llm-keywords-audit-brands: competitor brands reported in the text
+cities = true                 # its city check; false = off
 phrases_allow = ["широкий асортимент"]  # strict phrases not checked
 
-[density.category_substrings.ru]  # validate.density (ru): substrings per slug
+[density.category_substrings.ru]  # llm-keywords-density (ru): substrings per slug
 shokoladnye-konfety = { primary = ["конфет", "шоколад"], anti = ["печень"] }
 
 [structure.l2_forbidden]      # validate.structural: slug -> regexes its RU/UK text and keywords must not match
@@ -50,15 +51,15 @@ shokoladnye-konfety = { primary = ["конфет", "шоколад"], anti = ["�
 # polirovalnye-pasty row of project_ultimate.toml breaks this rule: do not copy it.
 konditerskie-izdeliya = ["шоколадн.*конфет"]
 
-[content_standards]           # validate.content quality mode; each false when not set
+[content_standards]           # validate.content
 safety_block = false
 howto_steps = true
 evergreen_math = false
 warnings = false
 
 [niche]
-tone = "эксперт по оптовым поставкам сладостей"  # analyze.category: brief editorial tone
+tone = "эксперт по оптовым поставкам сладостей"  # `llm-keywords brief <slug> --json`: editorial tone
 
-[opencart]                    # generate.sql; no default
+[opencart]                    # generate.sql
 table_prefix = "oc_"          # table <prefix>category_description
 language_ids = { ru = 3, uk = 1 }  # language_id of each language in the shop database

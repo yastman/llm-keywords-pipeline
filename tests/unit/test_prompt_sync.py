@@ -95,8 +95,6 @@ class TestPromptNumbersMatchCode:
         assert all(expected in ln for ln in academic)
 
     def test_density_numbers(self):
-        deliver = (PROMPTS / "deliver.md").read_text(encoding="utf-8")
-        assert f"| >{SPAM_THRESHOLD}% | >{WARNING_THRESHOLD}% |\n" in deliver
         main_kw = _lines("deliver.md", "Main keyword:")
         assert not _ranges(main_kw)
         assert all(
@@ -169,10 +167,6 @@ def test_usage_names_a_runnable_command(module, command, monkeypatch, capsys):
 
 def test_density_command_loads_the_category_keywords():
     """Only --with-keywords makes density report the main keyword phrase."""
-    deliver = (PROMPTS / "deliver.md").read_text(encoding="utf-8")
-    command = re.search(r"uv run llm-keywords-density (?:.*\\\n)*.*", deliver)
-    assert command
-    assert "--slug {slug} --with-keywords {slug} --lang {lang}" in command[0]
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     assert "`uv run llm-keywords-density <file.md> --slug <slug> --with-keywords <slug>`" in agents
 
@@ -218,7 +212,6 @@ def test_review_list_has_at_most_six_lines():
     assert 5 <= len(items) <= 6, items
 
 
-@pytest.mark.parametrize("name", ["AGENTS.md", "README.md", "README.ru.md", "README.uk.md"])
-def test_docs_name_the_brand_as_a_source(name):
+def test_docs_name_the_brand_as_a_source():
     """validate.sources takes Latin words from [project] brand too, not only from brief.md."""
-    assert "`[project] brand`" in (ROOT / name).read_text(encoding="utf-8")
+    assert "`[project] brand`" in (ROOT / "AGENTS.md").read_text(encoding="utf-8")

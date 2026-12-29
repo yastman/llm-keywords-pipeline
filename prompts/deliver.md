@@ -20,31 +20,7 @@ uv run llm-keywords check {slug} --lang {lang}
 - `Numbers` after the table holds the values for the report, on PASS too: main keyword density
   with its status, water, classic and academic nausea.
 
-The separate commands, for one check or its full output:
-
-```bash
-uv run llm-keywords-check-seo "{dir}/content/{slug}_{lang}.md" "{main_keyword}"
-
-uv run llm-keywords-density "{dir}/content/{slug}_{lang}.md" \
-  --slug {slug} --with-keywords {slug} --lang {lang}
-
-uv run llm-keywords-audit-brands "{dir}/content/{slug}_{lang}.md"
-
-uv run llm-keywords-audit-water "{dir}/content/{slug}_{lang}.md" --lang {lang}
-
-uv run python -m llm_keywords_pipeline.validate.content "{dir}/content/{slug}_{lang}.md" \
-  "{main_keyword}" --with-analysis {slug} --lang {lang}
-
-uv run python -m llm_keywords_pipeline.validate.meta "{dir}/meta/{slug}_meta.json" \
-  --keywords "{dir}/data/{slug}_clean.json" --lang {lang}
-
-uv run python -m llm_keywords_pipeline.validate.uniqueness --lang {lang}
-
-uv run python -m llm_keywords_pipeline.validate.sources "{dir}/content/{slug}_{lang}.md" \
-  --meta "{dir}/meta/{slug}_meta.json"
-```
-
-Their exit codes, the flags that must not be left out and the ninth check, for shops with
+The separate commands, for the full output of one check, and the ninth check, for shops with
 `[structure.l2_forbidden]`: `AGENTS.md`, section Validators.
 
 ## 2. Read the result
@@ -52,11 +28,7 @@ Their exit codes, the flags that must not be left out and the ninth check, for s
 The ranges are guardrails: a finished text stays inside them, and no word is added for their
 sake. The code is the source (`core/config.py`, `validate/density.py`).
 
-| Density Spam | Density Warning |
-|--------------|-----------------|
-| >3.0% | >2.5% |
-
-- Main keyword: warning >2.5%, spam >3.0%. Read its line in `Numbers`: it counts the whole
+- Main keyword: density warning >2.5%, spam >3.0%. Read its line in `Numbers`: it counts the whole
   phrase.
 - LOW, of the main or any other keyword, is information: leave the text as it is, a synonym
   stays a synonym.

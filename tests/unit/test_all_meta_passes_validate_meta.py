@@ -176,8 +176,8 @@ def test_example_meta_section_without_a_brand_gives_a_whole_sentence(root):
     meta = generate("uk", data)
 
     assert meta["meta"]["description"] == (
-        "Активна піна оптом і вроздріб. Ціни, фасування та наявність кожної позиції "
-        "дивіться на сторінках товарів у каталозі."
+        "Активна піна оптом і вроздріб. Порівняйте види, склад і фасування в каталозі "
+        "та оберіть солодощі для магазину, свята чи подарунка."
     )
     result = validate(root, meta, data)
     assert result["overall"] == "PASS", result

@@ -1,12 +1,10 @@
 # OpenCart export
 
 Optional last step: put finished texts and meta into the database of an OpenCart shop.
-Other platforms need none of this; the files in the data folder are the result.
 
 ## Prepare
 
-In `project.toml` set `[opencart]` (`table_prefix` and `language_ids`, see
-`project.toml.example`). There is no default.
+In `project.toml` set `[opencart]`, see `project.toml.example`.
 
 The table `<prefix>category_description` must have a `meta_h1` column: the SQL writes it, and
 stock OpenCart 3 has none.
@@ -26,8 +24,8 @@ uv run python -m llm_keywords_pipeline.generate.sql             # RU: content_up
 uv run python -m llm_keywords_pipeline.generate.sql --lang uk   # UK: content_updates_uk.sql
 ```
 
-- The file appears in the data folder and covers only the slugs of the mapping.
-- Exit 1 with "SQL сохранён" means the file is written without the listed slugs. In the one-category trial this is expected; after it, add their ids and rerun.
+- The file appears in the data folder.
+- Exit 1 with "SQL сохранён" means the file is written without the listed slugs, as expected in the one-category trial.
 - `home` is not a category and has no id: once it has a text, it is always listed. Publish its text by hand.
 
 ## Upload
@@ -45,7 +43,8 @@ uv run python -m llm_keywords_pipeline.generate.sql --lang uk   # UK: content_up
 
 - The env file holds the `DB_HOST`, `DB_PORT` and `MYSQL_*` names of `.env.example`. Keep it in
   the data folder, outside the clone.
-- The uploader does not load `.env` itself: without `--env-file` it uses the demo database.
+- The uploader reads these names from the environment. A value already exported in the shell wins
+  over `--env-file`; the demo values only fill the names that are still missing.
 - MySQL does not count a row that already holds the same values, so a repeated upload prints 0 rows.
 - 0 rows after a first upload: check the ids in the mapping and `language_ids`.
 
@@ -56,4 +55,4 @@ cp .env.example .env
 docker compose up
 ```
 
-It starts MariaDB and Adminer on localhost with demo passwords. Never use it for production.
+It starts MariaDB and Adminer on localhost with demo passwords.

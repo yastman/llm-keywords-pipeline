@@ -36,14 +36,14 @@ confirm it where it is ambiguous. Each answer decides keywords or text:
 | Question | Decides |
 | --- | --- |
 | Business type: producer, official distributor, importer, reseller, retailer? | «від виробника» / «от производителя» only for a producer; «офіційний дистриб'ютор» only with the owner's confirmation |
-| Wholesale, retail or both? | Keep or drop «опт», «роздріб», «купити 1 шт» keys; `[meta] required_phrases` |
-| Who buys: legal entities, ФОП, private persons; is registration needed to see prices or order? | Keys like «для магазину», «для ФОП»; the access terms stay on the info pages, linked from the home text |
+| Wholesale, retail or both? | Keep or drop «опт», «роздріб», «купити 1 шт» keys; `[meta] required_phrases`, `recommended_phrases` |
+| Who buys: legal entities, ФОП, private persons; is registration needed to see prices or order? | Keys like «для магазину», «для ФОП» |
 | Regions served, warehouses, pickup points, delivery carriers? | City keys only where a warehouse or pickup point is confirmed; «доставка по Україні» only if confirmed |
-| Min order, payment methods, deferral, prices shown to guests? | Keys with «мінімальне замовлення», «відтермінування», «ціна»; the terms themselves stay on the info pages, linked from the home text |
+| Min order, payment methods, deferral, prices shown to guests? | Keys with «мінімальне замовлення», «відтермінування», «ціна» |
 | Assortment: which categories and brands are sold; which competitor brands are never named? | Trademark keys only for brands the shop sells; `[blacklist] brands` |
 | Phrases the owner bans or requires? | Required: `[meta] required_phrases`, `recommended_phrases`. Banned: listed in `brief.md` only, no key checks them |
 | Languages, and which is primary? | `[project] languages`; which texts come first |
-| Which languages have their own keyword export? | Each language takes its keywords from its own export; translation from the other language is the extra path, only for a language with no export |
+| Which languages have their own keyword export? | The path of each language in `prompts/prepare.md`, section 1 |
 | Tone and audience of the texts? | `[niche] tone` |
 
 ## 3. Output
@@ -70,19 +70,17 @@ Site: <url>. Collected: <date>.
 - Deferral for new clients? Asked 2026-11-17.
 ```
 
-`project.toml` keys the brief fills (shape and comments: `project.toml.example`):
+`project.toml` keys the brief fills (shape and comments: `project.toml.example`): those the
+table above names, and
 
-- `[project] brand`, `site`, `languages`
-- `[meta] required_phrases`, `recommended_phrases` from required phrases and the
-  wholesale/retail answer
-- `[blacklist] brands` from the competitor brands, `cities` (false only when the texts
-  will name a confirmed warehouse or pickup city), `phrases_allow` (required phrases the
-  strict-phrase audit would flag; it turns their check off)
-- `[niche] tone`
+- `[project] brand`, `site`
+- `[blacklist] cities` (false only when the texts will name a confirmed warehouse or pickup
+  city), `phrases_allow` (required phrases the strict-phrase audit would flag; it turns their
+  check off)
 
 ## 4. Excluding keywords
 
-Each keyword dropped because of the brief goes out of
+Drop a keyword only by a rule of `brief.md`. It goes out of
 `$LLM_KEYWORDS_PROJECT_ROOT/data/{lang}_semantics_master.csv` (a key left there
 comes back into `supporting` on the next sync) and into a top-level `excluded`
 list of the category's `_clean.json` with a reason that cites the brief. A language
@@ -95,7 +93,6 @@ with translated keywords has no CSV to sync: remove the keyword from the groups 
 ```
 
 Sync keeps top-level keys it does not own, and no command reads `excluded`, so the list
-stays as written. Sync pending CSV edits before `llm-keywords merge`: it overwrites the CSV.
-`uv run llm-keywords merge --lang {lang} --excel "$LLM_KEYWORDS_PROJECT_ROOT/f.xlsx"` adds
-every Excel keyword missing from the `_clean.json` files back to the master CSV as an `uncategorized` row (sync skips such
-rows): delete the rows of excluded keys, so none is given a category again.
+stays as written. An Excel import can add an excluded key back to the master CSV: delete its row.
+The import command and what to sync before it: `prompts/prepare.md`, section Other keyword
+commands.
