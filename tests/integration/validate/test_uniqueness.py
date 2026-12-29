@@ -30,7 +30,7 @@ def _groups(main_kw, **groups):
     return {group: [{"keyword": kw} for kw in kws] for group, kws in lists.items()}
 
 
-@pytest.mark.parametrize("other", ["шоколадные конфеты", "Конфеты шоколадные"])
+@pytest.mark.parametrize("other", ["шоколадные конфеты", "Конфеты шоколадные", "конфет шоколадных"])
 def test_same_main_keyword_fails(data_root, capsys, other):
     _category(data_root, "aaa", _groups("шоколадные конфеты"))
     _category(data_root, "bbb", _groups(other))
@@ -38,6 +38,16 @@ def test_same_main_keyword_fails(data_root, capsys, other):
     assert _run(capsys) == (
         2,
         [f"FAIL [ru] aaa / bbb: same main keyword «шоколадные конфеты» = «{other}»"],
+    )
+
+
+def test_main_keyword_is_shown_as_primary_spells_it(data_root, capsys):
+    _category(data_root, "aaa", _groups("шоколадные конфеты", secondary="Конфеты шоколадные"))
+    _category(data_root, "bbb", _groups("шоколадные конфеты"))
+
+    assert _run(capsys) == (
+        2,
+        ["FAIL [ru] aaa / bbb: same main keyword «шоколадные конфеты» = «шоколадные конфеты»"],
     )
 
 
@@ -72,11 +82,35 @@ def test_same_meta_field_fails(data_root, capsys, field):
     assert _run(capsys) == (2, [f"FAIL [ru] aaa / bbb: same {field} «Конфеты оптом»"])
 
 
-def test_empty_meta_fields_are_not_the_same(data_root, capsys):
-    _category(data_root, "aaa", h1="")
-    _category(data_root, "bbb", h1="")
+@pytest.mark.parametrize("blank", ["", "  ", None])
+def test_blank_meta_fields_are_not_the_same(data_root, capsys, blank):
+    _category(data_root, "aaa", h1=blank)
+    _category(data_root, "bbb", h1=blank)
 
     assert _run(capsys) == (0, [])
+
+
+@pytest.mark.parametrize(("blank", "no_meta"), [("aaa", "bbb"), ("bbb", "aaa")])
+def test_blank_h1_is_not_the_same_as_no_meta(data_root, capsys, blank, no_meta):
+    _category(data_root, blank, h1="  ")
+    (_category(data_root, no_meta) / "meta" / f"{no_meta}_meta.json").unlink()
+
+    assert _run(capsys) == (0, [])
+
+
+@pytest.mark.parametrize("field", ["h1", "title", "description"])
+@pytest.mark.parametrize("value", [["a"], []])
+def test_meta_field_of_a_wrong_type_exits_2_with_the_path(data_root, capsys, field, value):
+    path = _category(data_root, "aaa", **{field: value}) / "meta" / "aaa_meta.json"
+    _category(data_root, "bbb", **{field: value})
+
+    with pytest.raises(SystemExit) as stop:
+        main([])
+
+    assert stop.value.code == 2
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 1
+    assert str(path) in lines[0]
 
 
 def test_text_with_only_the_name_replaced_warns(data_root, capsys):

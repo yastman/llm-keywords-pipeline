@@ -41,11 +41,12 @@ def load_category(category: Path, lang: str) -> dict[str, Any]:
 
     def keywords(path: Path) -> dict:
         data = read_json(path)
-        main = main_keyword(data)
-        return {
-            "main": phrase_key(main["keyword"]) if main else None,
-            "all": {phrase_key(kw["keyword"]): kw["keyword"] for kw in keyword_entries(data)},
-        }
+        spellings = {phrase_key(kw["keyword"]): kw["keyword"] for kw in keyword_entries(data)}
+        main_key = None
+        if main := main_keyword(data):
+            main_key = phrase_key(main["keyword"])
+            spellings[main_key] = main["keyword"]
+        return {"main": main_key, "all": spellings}
 
     def meta(path: Path) -> dict:
         data = read_json(path)
@@ -55,7 +56,8 @@ def load_category(category: Path, lang: str) -> dict[str, Any]:
             "title": tags.get("title"),
             "description": tags.get("description"),
         }
-        return {name: value for name, value in fields.items() if value}
+        keys = {name: keyword_key(value) for name, value in fields.items() if value is not None}
+        return {name: (key, fields[name]) for name, key in keys.items() if key}
 
     def shingles(path: Path) -> set:
         words = keyword_tokens(strip_front_matter(path.read_text(encoding="utf-8")))
@@ -79,8 +81,8 @@ def compare(a: dict[str, Any], b: dict[str, Any]) -> list[tuple[str, str]]:
                 is_main = key == a["keywords"]["main"] == b["keywords"]["main"]
                 level, name = ("FAIL", "main keyword") if is_main else ("WARNING", "keyword")
                 findings.append((level, f"{name} «{keywords_a[key]}» = «{keywords_b[key]}»"))
-    for field, value in a["meta"].items():
-        if keyword_key(value) == keyword_key(b["meta"].get(field, "")):
+    for field, (key, value) in a["meta"].items():
+        if field in b["meta"] and key == b["meta"][field][0]:
             findings.append(("FAIL", f"{field} «{value}»"))
     if a["text"] and b["text"]:
         shared = len(a["text"] & b["text"])
