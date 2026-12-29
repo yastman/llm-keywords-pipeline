@@ -58,6 +58,8 @@ def passing(root):
     """Files of a UK page that every check passes."""
     files = place_category(root, "uk", SLUG)
     _replace(files["content"], "## Як наносити\n", "## Як наносити активну піну\n")
+    # One mention of water less: the density of the fixture text warns
+    _replace(files["content"], "проста вода їх не змиває", "дощ їх не змиває")
     return files
 
 
@@ -141,16 +143,14 @@ def test_strict_phrase_is_a_warning_of_audit_brands(passing, capsys):
     assert FOOTER.findall(out) == [f"RESULT: FAIL ({SLUG}, uk)"]
 
 
-def test_numbers_of_the_report_are_shown_on_pass(root, capsys):
-    place_category(root, "uk", SLUG)
-
+def test_numbers_of_the_report_are_shown_on_pass(passing, capsys):
     _, table, out = _check(capsys)
 
     assert (table["density"], table["audit-water"]) == ("PASS", "PASS")
     assert out.split("\n\n")[1].splitlines() == [
         "Numbers:",
-        "main keyword «активна піна»: 1.56% OK",
-        "water: 62.8%",
+        "main keyword «активна піна»: 1.94% OK",
+        "water: 62.6%",
         "classic nausea: 2.45",
         "academic nausea: 6.1%",
     ]

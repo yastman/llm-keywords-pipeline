@@ -7,7 +7,7 @@ Tests read only these files, never data under the repo root, so their verdicts a
 import shutil
 from pathlib import Path
 
-SLUG = "aktivnaya-pena"  # RU and UK: meta and content PASS; density warns in RU only
+SLUG = "aktivnaya-pena"  # RU and UK: meta and content PASS; density warns
 WARNING_SLUG = "polirovalnye-pasty"  # RU: low coverage, a title over the limit
 FAIL_SLUG = "ochistiteli-stekol"  # RU: no main keyword in the intro, a colon in the title
 

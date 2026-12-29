@@ -148,10 +148,10 @@ class TestFullValidationPipeline:
         self._check_density(run, files, "ru", 1, [("вод*", 7, 2.72)])
 
     def test_full_uk_validation_pipeline(self, run, data_root):
-        """UK category: meta and content PASS; density is OK, exit 0."""
+        """UK category: meta and content PASS; density warns about one stem, exit 1."""
         files = place_category(data_root, "uk", SLUG)
         self._check_meta_and_content_pass(run, files, "uk")
-        self._check_density(run, files, "uk", 0, [])
+        self._check_density(run, files, "uk", 1, [("вода*", 7, 2.72)])
 
     @pytest.mark.parametrize("lang", ["ru", "uk"])
     def test_coverage_below_the_target_warns(self, run, data_root, lang):
