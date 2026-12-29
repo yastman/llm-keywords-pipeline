@@ -3,8 +3,7 @@
 **Input:** `brief.md`, the owner's keyword export, `{slug}` and the category name.
 **Output:** `{dir}/data/{slug}_clean.json` with the keywords in four groups.
 
-Drop a keyword only by a rule of `brief.md`, and record it: `prompts/intake.md`, section
-Excluding keywords.
+Before you drop a keyword: `prompts/intake.md`, section Excluding keywords.
 
 ## 1. Get the keywords into the file
 
@@ -30,7 +29,6 @@ uv run llm-keywords sync --lang {lang} --apply --categories {slug}
 
 - A translated keyword gets an empty volume, `"volume": null`, never the volume of its source:
   that number is the demand in the other language.
-- The hand-over report says that the keywords are translated: `prompts/deliver.md`, section Report.
 
 ## 2. Group them
 

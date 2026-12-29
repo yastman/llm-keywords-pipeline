@@ -1,32 +1,21 @@
 # Testing
 
-The project uses `pytest` with `pytest.ini` as the source of truth for test discovery and
-default options. Coverage settings live in `.coveragerc`.
-
 ## Default Checks
 
 ```bash
 uv sync --frozen
 uv run poe check
-uv build
 ```
 
-- `poe check` runs `lock`, `lint`, `fmt`, `typecheck` and `test` in order and stops at the first failure.
-- Each step also runs alone, for example `uv run poe test`.
-- The steps and the coverage floor are defined once, in `[tool.poe.tasks]` of `pyproject.toml`.
+- `poe check` stops at the first failure; each step also runs alone, for example `uv run poe test`.
+- The steps and the coverage floor are in `[tool.poe.tasks]` of `pyproject.toml`.
 - Plain `uv run` rewrites a stale `uv.lock` before `poe` starts; use `uv run --frozen poe check` to make the lock step fail instead.
 - For one test file run `uv run pytest <path>`: the coverage floor applies only to `poe test`.
 
-To inspect collection:
-
-```bash
-uv run pytest --collect-only -q
-```
-
 ## Dependabot PRs
 
-No remote CI runs on a Dependabot PR, and its branch never passes the local hooks. Check it
-from a clean clone or worktree before merge:
+The branch of a Dependabot PR never passes the local hooks. Check it from a clean clone or
+worktree before merge:
 
 ```bash
 git fetch origin
@@ -38,16 +27,6 @@ uv run --frozen poe check
 
 - The local merge matters: a Dependabot branch can lag behind `main`, and the check must cover the state after merge.
 - `--detach` keeps that merge commit off any branch; do not push it.
-
-## Test Tiers
-
-| Tier | Location | Purpose |
-| --- | --- | --- |
-| Unit | `tests/unit/` | Fast checks for isolated functions and deterministic behavior. |
-| Integration | `tests/integration/` | File and pipeline interactions using fixtures or temporary paths. |
-| Smoke | `tests/smoke/` | Broad sanity checks for important modules. |
-| Fixtures | `tests/fixtures/` | Synthetic public data used by tests. |
-| Helpers | `tests/helpers/` | Builders of test files. |
 
 ## Category Fixtures
 
@@ -64,7 +43,7 @@ clone; linked worktrees share the setting:
 git config core.hooksPath hooks
 ```
 
-- `hooks/pre-commit` runs the staged-file checks of `.pre-commit-config.yaml`: ruff check with fixes, ruff format and file hygiene.
+- `hooks/pre-commit` runs the staged-file checks of `.pre-commit-config.yaml`.
 - To run the same checks on the staged files without a commit: `uv run --frozen pre-commit run`. A bare `ruff check --fix` or `ruff format` also rewrites unstaged work.
 - `hooks/pre-push` runs `uv run --frozen poe check` on the working tree, not on the pushed commit: commit or remove local changes first.
 - A checkout of a commit without `hooks/` runs no hooks, and git gives no warning.

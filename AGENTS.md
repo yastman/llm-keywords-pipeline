@@ -6,27 +6,22 @@ and meta, in Russian (RU) and Ukrainian (UK), and to check them.
 ## Roles
 
 You do the content work: map keywords to categories, group them, write the brief, texts and
-meta. The package is the data format plus deterministic checks. `prompts/deliver.md` says when
-a page is ready.
+meta. The package moves the data and checks the result.
 
 ## Data stays out of git
 
 The repository is public. Keyword exports, `_clean.json` files, client texts and meta never
-go into a commit; before a commit, `git status` lists no data file. Tests use
-`tests/fixtures/` only.
+go into a commit; before a commit, `git status` lists no data file.
 
 ## Where data lives
 
-Keep data in a directory outside the clone and always point the package at it: unset, the root
-is the repo itself, where your files could get into a commit.
-
-```bash
-export LLM_KEYWORDS_PROJECT_ROOT=/path/to/shop-data
-```
+Keep data in a directory outside the clone and always export its path as
+`LLM_KEYWORDS_PROJECT_ROOT`: unset, the root is the repo itself, where your files could get
+into a commit.
 
 ```text
 $LLM_KEYWORDS_PROJECT_ROOT/
-  brief.md                                   shop facts; validate.sources compares a page with it
+  brief.md                                   shop facts
   project.toml                               shop settings, see Shop settings
   categories/{slug}/data/{slug}_clean.json   grouped keywords (RU)
   categories/{slug}/content/{slug}_ru.md     category text (RU)
@@ -41,9 +36,7 @@ $LLM_KEYWORDS_PROJECT_ROOT/
 
 `_clean.json` (example: `tests/fixtures/sample_clean.json`):
 
-- `keywords` is a dict of groups `primary`, `secondary`, `supporting`, `commercial`.
-- `primary[0]` is the main keyword.
-- `commercial` entries carry `"use_in": "meta_only"` and go into meta, not the text.
+- `keywords` is a dict of four groups: `prompts/prepare.md`, section Group them.
 - A `keyword` has a meaning of its own and sits in a group; a `synonym` only rewords one, sits in the top-level `synonyms` list, and neither `llm-keywords brief` nor a check reads it.
 
 Meta file: `{"h1": "...", "meta": {"title": "...", "description": "..."}}`, plus an optional
@@ -57,26 +50,18 @@ directory, not the data root.
 
 0. **Intake** by `prompts/intake.md`: `brief.md` and `project.toml` come before any keyword
    is grouped or dropped.
-1. **Keywords in.** Each language takes its keywords from its own export. Translation from the
-   other language is the extra path, only for a language with no export: skip this step for it.
-   The slug of a category is the last part of its URL;
-   with no readable URL, transliterate the category name. Give each keyword of the owner's export a category slug and a type
-   (`keyword` or `synonym`) and write `data/{lang}_semantics_master.csv`. Drop a keyword only by
-   a rule of `brief.md`.
-2. **Per-category JSON** by `prompts/prepare.md`: sync the CSV of the language into `_clean.json`
-   files (`--lang uk` for Ukrainian), then move each file's keywords into the four groups. For a
-   language with no export, make each `_clean.json` yourself by translating and adapting the other
-   language's one. A translated keyword gets an empty volume, never the volume of its source.
-3. **Brief.** `uv run llm-keywords brief <slug> [--lang uk] [--json]`
-   gives the keyword groups and the coverage target.
-4. **Text and meta** by `prompts/produce.md`, which alone defines the text structure. For
-   meta drafts from a template, to rewrite by that prompt:
-   `uv run llm-keywords meta --dry-run [--lang uk]`; without
-   `--dry-run` it writes the missing files, with `--force` it overwrites existing ones. A
-   category without a main keyword gets no file: group its keywords first.
-5. **Check, review and report** by `prompts/deliver.md`: it alone says how to run the checks
+1. **Keywords in**, for each language that has its own export. The slug of a category is the last
+   part of its URL; with no readable URL, transliterate the category name. Give each keyword of
+   the export a category slug and a type (`keyword` or `synonym`) and write
+   `data/{lang}_semantics_master.csv`. Before you drop a keyword: `prompts/intake.md`, section
+   Excluding keywords.
+2. **Per-category JSON** by `prompts/prepare.md`, also for a language with no export.
+3. **Text and meta** by `prompts/produce.md`. Meta drafts from a template:
+   `uv run llm-keywords meta --dry-run [--lang uk]`; without `--dry-run` it writes the missing
+   files, with `--force` it overwrites existing ones.
+4. **Check, review and report** by `prompts/deliver.md`: it alone says how to run the checks
    and when a page is ready.
-6. **Hand over** the files under the data root. An OpenCart shop can also take them as SQL:
+5. **Hand over** the files under the data root. An OpenCart shop can also take them as SQL:
    `docs/opencart.md`.
 
 ## Validators
@@ -117,8 +102,7 @@ One command runs them all for a page: `prompts/deliver.md`. What each separate c
 
 Rules of one shop or niche live only in `project.toml` of the data root. Every key, with a
 comment: `project.toml.example`. Set only the keys the shop needs; `prompts/intake.md` says
-which the brief fills. With no file no shop rule applies, and the generic RU/UA city check
-stays on.
+which the brief fills.
 
 ## Changing the code
 

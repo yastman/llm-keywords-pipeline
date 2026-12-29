@@ -49,8 +49,7 @@ stands only under an H2, H4 only under an H3.
 
 1. **H1:** the category name; it contains `main_keyword`.
 2. **Opening paragraph:** its first sentence holds `main_keyword` and says what the
-   section sells. A short clear opening is enough; `validate.content` fails only a missing
-   one (no text before the next heading).
+   section sells. A short clear opening is enough.
 3. **H2 assortment:** the types and brands this category sells, each with real
    attributes (weight, packing: piece, box, display).
 4. **H2 differences:** the attribute that changes the choice, what it changes and for whom
@@ -58,9 +57,9 @@ stands only under an H2, H4 only under an H3.
 5. **Links:** a Markdown link to each related category, inside the sentence that names it.
 6. **H2 FAQ:** only product questions (choice, storage, shelf life, packing) that the text
    has not answered and whose answer has a source. There is no minimum; with none, leave the
-   section out. Each question is an H3. Delivery and payment questions belong to the terms pages.
+   section out. Each question is an H3.
 
-**Keywords** (`check-seo` and `validate.content` check them):
+**Keywords:**
 
 - `main_keyword` in H1, title and the first 150 characters of the text: missing there is a FAIL;
 - the whole phrase at most 7 times in the text: more is a WARNING, over 10 times a FAIL. There
@@ -69,8 +68,8 @@ stands only under an H2, H4 only under an H3.
 - secondary and supporting keys where their meaning fits. The coverage target that
   `llm-keywords brief` prints helps to notice a missed topic, it is not a quota: below it, look
   at the missing keys, add a topic the buyer needs and leave out the rest;
-- the `commercial` group (`use_in: meta_only`) stays out of the text: the full output of
-  `validate.content` names each exact phrase found there, take it out.
+- the `commercial` group (`use_in: meta_only`) stays out of the text: `llm-keywords check` names
+  each exact phrase found there, take it out.
 
 **Home page text** (slug `home`): the same file shape (H1, opening paragraph, H2), with these rules:
 
@@ -88,7 +87,6 @@ and name it in the hand-over as a question for the owner.
 The delivered text is free of placeholders and markers such as `[ПІДТВЕРДИТИ]`.
 
 **Length:** none is set. The text ends when the jobs above are done for this category.
-The word count of `validate.content` is information and never changes the verdict.
 
 **Style Rules:**
 
@@ -108,18 +106,13 @@ Create `{dir}/meta/{slug}_meta.json` in the shape `validate.meta` reads:
 * `title`: 30-60 chars including the ` | {brand}` suffix (`[project] brand` of `project.toml`;
   no brand, no suffix). Contains the main keyword. A colon is a FAIL; words such as «быстро»,
   «швидко», «качественный», «якісний», «лучшие цены», «найкращі ціни» give a WARNING.
-* `description`: 100-160 chars. Contains the main keyword.
+* `description`: 100-160 chars. Contains the main keyword and the client phrases of
+  `project.toml` for the language: `[meta] required_phrases` (FAIL when missing) and
+  `recommended_phrases` (WARNING).
 * `title` and `description` each name a confirmed difference of this category (Facts above).
   Promise prices or availability only when `brief.md` confirms them.
 * A draft of `llm-keywords meta` is raw material: rewrite it by these rules.
-* Client phrases of `project.toml` for the language: `[meta] required_phrases` (FAIL when
-  missing) and `recommended_phrases` (WARNING). None listed, none needed.
 
 ## 4. Next step
 
-Checks, review and hand-over: `prompts/deliver.md`. Before you go there:
-
-* [ ] H1 is the same in the Markdown and in the meta.
-* [ ] Every structure item above is present, links included; the FAQ only if it has questions.
-* [ ] Category: no terms line and no link to a terms page. Home: one line of links to them.
-* [ ] No placeholder or marker; every fact follows the Facts rule.
+Checks, review and hand-over: `prompts/deliver.md`.
