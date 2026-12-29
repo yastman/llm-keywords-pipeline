@@ -15,8 +15,9 @@ languages = ["uk", "ru"]      # read into the config; no command uses it yet
 semantics_csv = "data/structure.csv"
 
 [meta]
-required_phrases = { uk = ["\\bопт(ом)?\\b"], ru = [] }  # validate.meta: regexes, FAIL if missing
-recommended_phrases = { uk = ["роздріб"] }       # validate.meta: regexes, WARNING if missing
+# Regexes validate.meta looks for in the description: prompts/produce.md, section Meta.
+required_phrases = { uk = ["\\bопт(ом)?\\b"], ru = [] }
+recommended_phrases = { uk = ["роздріб"] }
 # `llm-keywords meta`: description per language; placeholders {keyword} {name} {types} {brand}.
 # Nothing is added to a template: its own text must reach the minimum length and hold the
 # phrases above. {types} is empty when the _clean.json lists no entities, {brand} without
@@ -57,7 +58,7 @@ evergreen_math = false
 warnings = false
 
 [niche]
-tone = "эксперт по оптовым поставкам сладостей"  # `llm-keywords brief --json`: editorial tone
+tone = "эксперт по оптовым поставкам сладостей"  # `llm-keywords brief <slug> --json`: editorial tone
 
 [opencart]                    # generate.sql
 table_prefix = "oc_"          # table <prefix>category_description

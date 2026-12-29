@@ -39,7 +39,7 @@ $LLM_KEYWORDS_PROJECT_ROOT/
 - `keywords` is a dict of four groups: `prompts/prepare.md`, section Group them.
 - A `keyword` has a meaning of its own and sits in a group; a `synonym` only rewords one, sits in the top-level `synonyms` list, and neither `llm-keywords brief` nor a check reads it.
 
-Meta file: `{"h1": "...", "meta": {"title": "...", "description": "..."}}`, plus an optional
+Meta file: the shape in `prompts/produce.md`, section Meta, plus an optional top-level
 `"language": "ru"` or `"uk"`.
 
 ## Workflow
@@ -75,7 +75,7 @@ One command runs them all for a page: `prompts/deliver.md`. What each separate c
 | `uv run llm-keywords-audit-brands <file.md>` | Brands, cities, strict phrases, AI fluff | from the path |
 | `uv run llm-keywords-audit-water <file.md>` | Water, classic and academic nausea | `--lang ru\|uk`, default ru |
 | `uv run python -m llm_keywords_pipeline.validate.content <file.md> "<main_keyword>" --with-analysis <slug>` | H1/H2 structure, keyword in H1 and intro, core coverage, water, blacklist, markdown lint; as information: `commercial` phrases found in the text, word count, FAQ | `--lang ru\|uk`, default ru |
-| `uv run python -m llm_keywords_pipeline.validate.meta <meta.json> --keywords <_clean.json>` | Title and description length, main keyword, H1 present and no colon in the title (FAIL), `[meta] required_phrases` (FAIL) and `recommended_phrases` (WARNING) | `--lang ru\|uk`, else the meta's `"language"`, else the path, else ru |
+| `uv run python -m llm_keywords_pipeline.validate.meta <meta.json> --keywords <_clean.json>` | H1, title and description by the rules of `prompts/produce.md`, section Meta | `--lang ru\|uk`, else the meta's `"language"`, else the path, else ru |
 | `uv run python -m llm_keywords_pipeline.validate.uniqueness` | All categories of the data root against each other: same main keyword, H1, title or description (FAIL), same other keyword or similar text (WARNING) | RU and UK, each apart; `--lang ru\|uk` for one |
 | `uv run python -m llm_keywords_pipeline.validate.sources <file.md> --meta <meta.json>` | Text and meta against `brief.md`: leftover `[ПІДТВЕРДИТИ…]`, `[ПОДТВЕРДИТЬ…]` or placeholder such as `{main_keyword}` (FAIL); number, Latin word or internal link with no source (WARNING). Latin words may also come from `[project] brand`, links from the category folders of the language | from the path |
 

@@ -102,7 +102,7 @@ Create `{dir}/meta/{slug}_meta.json` in the shape `validate.meta` reads:
 {"h1": "...", "meta": {"title": "...", "description": "..."}}
 ```
 
-* `h1`: the same as in the Markdown.
+* `h1`: the same as in the Markdown; an empty one is a FAIL.
 * `title`: 30-60 chars including the ` | {brand}` suffix (`[project] brand` of `project.toml`;
   no brand, no suffix). Contains the main keyword. A colon is a FAIL; words such as «быстро»,
   «швидко», «качественный», «якісний», «лучшие цены», «найкращі ціни» give a WARNING.

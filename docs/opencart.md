@@ -43,7 +43,8 @@ uv run python -m llm_keywords_pipeline.generate.sql --lang uk   # UK: content_up
 
 - The env file holds the `DB_HOST`, `DB_PORT` and `MYSQL_*` names of `.env.example`. Keep it in
   the data folder, outside the clone.
-- The uploader does not load `.env` itself: without `--env-file` it uses the demo database.
+- The uploader reads these names from the environment. A value already exported in the shell wins
+  over `--env-file`; the demo values only fill the names that are still missing.
 - MySQL does not count a row that already holds the same values, so a repeated upload prints 0 rows.
 - 0 rows after a first upload: check the ids in the mapping and `language_ids`.
 

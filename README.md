@@ -66,7 +66,7 @@ phrases, banned brands, tone; see [project.toml.example](project.toml.example)).
 
 - the main keyword in H1, intro, title and description;
 - coverage of the category's keywords, density and spam;
-- water (share of function words) and nausea (repetition of one word);
+- water (scaled share of function and filler words) and nausea (repetition of one word);
 - competitor brands, cities, clichés and AI phrases;
 - length of title and description, required phrases, heading structure;
 - the same keywords, meta or text in different categories;
@@ -80,6 +80,7 @@ Commands and exit codes: [AGENTS.md](AGENTS.md#validators).
   the Russian files only.
 - A language with no keyword export gets translated keywords:
   [prompts/prepare.md](prompts/prepare.md#1-get-the-keywords-into-the-file).
+- No check covers grammar or the meaning of a fact.
 - Density, water and nausea limits are editing hints, not search engine rules.
 
 ## Repository

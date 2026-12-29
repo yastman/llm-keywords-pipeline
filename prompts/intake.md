@@ -36,7 +36,7 @@ confirm it where it is ambiguous. Each answer decides keywords or text:
 | Question | Decides |
 | --- | --- |
 | Business type: producer, official distributor, importer, reseller, retailer? | «від виробника» / «от производителя» only for a producer; «офіційний дистриб'ютор» only with the owner's confirmation |
-| Wholesale, retail or both? | Keep or drop «опт», «роздріб», «купити 1 шт» keys; `[meta] required_phrases` |
+| Wholesale, retail or both? | Keep or drop «опт», «роздріб», «купити 1 шт» keys; `[meta] required_phrases`, `recommended_phrases` |
 | Who buys: legal entities, ФОП, private persons; is registration needed to see prices or order? | Keys like «для магазину», «для ФОП» |
 | Regions served, warehouses, pickup points, delivery carriers? | City keys only where a warehouse or pickup point is confirmed; «доставка по Україні» only if confirmed |
 | Min order, payment methods, deferral, prices shown to guests? | Keys with «мінімальне замовлення», «відтермінування», «ціна» |
@@ -93,5 +93,6 @@ with translated keywords has no CSV to sync: remove the keyword from the groups 
 ```
 
 Sync keeps top-level keys it does not own, and no command reads `excluded`, so the list
-stays as written. `llm-keywords merge --excel` adds an excluded key back to the master CSV as an
-`uncategorized` row: delete it, so the key is not given a category again.
+stays as written. An Excel import can add an excluded key back to the master CSV: delete its row.
+The import command and what to sync before it: `prompts/prepare.md`, section Other keyword
+commands.
