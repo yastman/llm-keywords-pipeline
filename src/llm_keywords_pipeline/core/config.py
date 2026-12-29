@@ -32,6 +32,7 @@ else:
     PROJECT_ROOT = _FILE_DIR.parent
 
 CATEGORIES_DIR = PROJECT_ROOT / "categories"
+UK_CATEGORIES_DIR = PROJECT_ROOT / "uk" / "categories"
 DATA_DIR = PROJECT_ROOT / "data"
 TASKS_DIR = DATA_DIR / "tasks"
 # Structure CSV from [paths] semantics_csv of project.toml; None = not set.

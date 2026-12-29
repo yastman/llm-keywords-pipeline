@@ -17,11 +17,12 @@ from llm_keywords_pipeline.core.clean_json import (
     set_keyword_groups,
     write_json_atomic,
 )
-from llm_keywords_pipeline.core.config import PROJECT_ROOT
+from llm_keywords_pipeline.core.config import PROJECT_ROOT, UK_CATEGORIES_DIR
 from llm_keywords_pipeline.core.coverage import keyword_key
 
 ROOT = PROJECT_ROOT
 DEFAULT_CSV = ROOT / "data" / "ru_semantics_master.csv"
+UK_CSV = ROOT / "data" / "uk_semantics_master.csv"
 CATEGORIES_DIR = ROOT / "categories"
 
 # Group of a keyword the CSV adds to a dict-of-groups file
@@ -267,13 +268,15 @@ def main():
         prog="uv run python -m llm_keywords_pipeline.sync.semantics",
         description="Sync master CSV to _clean.json files",
     )
-    parser.add_argument("--csv", type=Path, default=DEFAULT_CSV, help="Master CSV path")
-    parser.add_argument(
-        "--categories-dir", type=Path, default=CATEGORIES_DIR, help="Categories dir"
-    )
+    parser.add_argument("--lang", choices=["ru", "uk"], default="ru", help="language (default ru)")
+    parser.add_argument("--csv", type=Path, help="Master CSV path (default: of --lang)")
+    parser.add_argument("--categories-dir", type=Path, help="Categories dir (default: of --lang)")
     parser.add_argument("--apply", action="store_true", help="Apply changes (default: dry-run)")
     parser.add_argument("--categories", type=str, help="Comma-separated list of categories to sync")
     args = parser.parse_args()
+    uk = args.lang == "uk"
+    csv_path = args.csv or (UK_CSV if uk else DEFAULT_CSV)
+    categories_dir = args.categories_dir or (UK_CATEGORIES_DIR if uk else CATEGORIES_DIR)
 
     dry_run = not args.apply
 
@@ -282,8 +285,8 @@ def main():
     else:
         print("📝 APPLYING changes\n")
 
-    print(f"Loading {args.csv}...")
-    rows = load_master_csv(args.csv)
+    print(f"Loading {csv_path}...")
+    rows = load_master_csv(csv_path)
     print(f"Loaded {len(rows)} rows")
 
     selected = None
@@ -299,8 +302,7 @@ def main():
     print(f"Found {len(grouped)} categories\n")
 
     in_files = {
-        path.name.removesuffix("_clean.json"): path
-        for path in args.categories_dir.rglob("*_clean.json")
+        path.name.removesuffix("_clean.json"): path for path in categories_dir.rglob("*_clean.json")
     }
     # A full sync only reports these, by file name: it never reads them
     without_rows = sorted(set(in_files) - set(grouped)) if selected is None else []
@@ -320,7 +322,7 @@ def main():
 
     # Read every file before the first write: a broken one stops the run with nothing written
     plans = [
-        (cat_rows, sync_category(category, cat_rows, args.categories_dir))
+        (cat_rows, sync_category(category, cat_rows, categories_dir))
         for category, cat_rows in sorted(grouped.items())
     ]
 

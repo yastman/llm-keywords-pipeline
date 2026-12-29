@@ -67,8 +67,10 @@ Commands and exit codes: [AGENTS.md](AGENTS.md#validators).
 
 ## Limits
 
-- Texts and checks work in Russian and Ukrainian. CSV sync, synonym cleanup and batch runs
-  work on the Russian files only; the agent makes the Ukrainian keywords from the Russian ones.
+- Texts, checks, CSV sync and synonym cleanup work in Russian and Ukrainian; batch runs work on
+  the Russian files only.
+- Each language takes its keywords from its own export. Translation from the other language is an
+  extra path, only for a language with no export; translated keywords have no volume.
 - No check covers grammar or the meaning of facts. The agent proofreads, and you read the text.
 - Density, water and nausea limits are editing hints, not search engine rules.
 

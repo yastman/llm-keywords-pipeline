@@ -14,15 +14,16 @@ from llm_keywords_pipeline.core.clean_json import (
     refresh_stats_totals,
     write_json_atomic,
 )
-from llm_keywords_pipeline.core.config import PROJECT_ROOT
+from llm_keywords_pipeline.core.config import PROJECT_ROOT, UK_CATEGORIES_DIR
 from llm_keywords_pipeline.core.coverage import keyword_key
 
 ROOT = PROJECT_ROOT
 CSV_FILE = ROOT / "key_all.csv"
+UK_CSV_FILE = ROOT / "uk_key_all.csv"
 CATEGORIES_DIR = ROOT / "categories"
 
 
-def load_csv_volumes() -> dict[str, int]:
+def load_csv_volumes(csv_file: Path) -> dict[str, int]:
     """Загружает keyword_key -> volume из CSV.
 
     Два написания одного ключа: берётся последнее по CSV; при разных volume печатается
@@ -30,7 +31,7 @@ def load_csv_volumes() -> dict[str, int]:
     """
     volumes: dict[str, int] = {}
     spellings: dict[str, str] = {}
-    with open(CSV_FILE, encoding="utf-8-sig") as f:
+    with open(csv_file, encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
         for row in reader:
             keyword = row["Ключевое слово"].strip().strip('"')
@@ -77,19 +78,23 @@ def update_category(clean_file: Path, volumes: dict[str, int]) -> tuple[dict, li
 def main(argv: Sequence[str] = ()) -> None:
     parser = argparse.ArgumentParser(
         prog="uv run python -m llm_keywords_pipeline.sync.update_volume",
-        description="Rewrite keyword volumes of the RU _clean.json files, in place, "
-        "from key_all.csv.",
+        description="Rewrite keyword volumes of the _clean.json files of --lang, in place, "
+        "from key_all.csv (ru) or uk_key_all.csv (uk).",
         allow_abbrev=False,
     )
-    parser.parse_args(argv)
-    if not CSV_FILE.is_file():
-        sys.exit(f"❌ File not found: {CSV_FILE}")
-    if not CATEGORIES_DIR.is_dir():
-        sys.exit(f"❌ Directory not found: {CATEGORIES_DIR}")
+    parser.add_argument("--lang", choices=["ru", "uk"], default="ru", help="language (default ru)")
+    args = parser.parse_args(argv)
+    uk = args.lang == "uk"
+    csv_file = UK_CSV_FILE if uk else CSV_FILE
+    categories_dir = UK_CATEGORIES_DIR if uk else CATEGORIES_DIR
+    if not csv_file.is_file():
+        sys.exit(f"❌ File not found: {csv_file}")
+    if not categories_dir.is_dir():
+        sys.exit(f"❌ Directory not found: {categories_dir}")
 
-    print("📊 Обновление частотности из key_all.csv...\n")
+    print(f"📊 Обновление частотности из {csv_file.name}...\n")
 
-    volumes = load_csv_volumes()
+    volumes = load_csv_volumes(csv_file)
     print(f"✅ Загружено {len(volumes)} ключей из CSV\n")
 
     total_updated = 0
@@ -99,7 +104,7 @@ def main(argv: Sequence[str] = ()) -> None:
     # Сначала читаются все файлы: ошибка в одном останавливает запуск до первой записи
     plans = [
         (clean_file, *update_category(clean_file, volumes))
-        for clean_file in sorted(CATEGORIES_DIR.rglob("*_clean.json"))
+        for clean_file in sorted(categories_dir.rglob("*_clean.json"))
     ]
 
     for clean_file, data, changes, total in plans:

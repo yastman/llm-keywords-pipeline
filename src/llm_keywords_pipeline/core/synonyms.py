@@ -6,6 +6,8 @@ Usage:
     uv run python -m llm_keywords_pipeline.core.synonyms report   # write the duplicates report
     uv run python -m llm_keywords_pipeline.core.synonyms analyze  # same as report
     uv run python -m llm_keywords_pipeline.core.synonyms cleanup  # remove the duplicates
+
+Each command takes --lang ru|uk after its name (default ru).
 """
 
 import argparse
@@ -15,7 +17,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from llm_keywords_pipeline.core.clean_json import read_json, refresh_stats_totals, write_json_atomic
-from llm_keywords_pipeline.core.config import PROJECT_ROOT, TASKS_DIR
+from llm_keywords_pipeline.core.config import PROJECT_ROOT, TASKS_DIR, UK_CATEGORIES_DIR
 from llm_keywords_pipeline.core.coverage import keyword_key
 from llm_keywords_pipeline.core.project import get_project
 
@@ -25,6 +27,7 @@ from llm_keywords_pipeline.core.project import get_project
 
 CATEGORIES_DIR = PROJECT_ROOT / "categories"
 REPORT_FILE = TASKS_DIR / "synonym_cleanup_report.md"
+UK_REPORT_FILE = TASKS_DIR / "uk_synonym_cleanup_report.md"
 
 # Niche terms dropped before comparing and word stems: [synonyms] strip_terms / stems of
 # <data root>/project.toml (none by default).
@@ -146,15 +149,17 @@ def analyze_category(category_path: Path) -> dict | None:
     }
 
 
-def generate_report():
+def generate_report(lang: str = "ru"):
     """Generates a Markdown report of potential duplicate synonyms."""
+    categories_dir = UK_CATEGORIES_DIR if lang == "uk" else CATEGORIES_DIR
+    report_file = UK_REPORT_FILE if lang == "uk" else REPORT_FILE
     print("generating report...")
     report_lines = ["# Synonym Cleanup Report\n"]
     report_lines.append("| Category | Total Keys | Clusters Found | Details |")
     report_lines.append("|---|---|---|---|")
 
     # glob, not iterdir: a new data root may have no categories/ yet
-    cats = sorted([d for d in CATEGORIES_DIR.glob("*") if d.is_dir()])
+    cats = sorted([d for d in categories_dir.glob("*") if d.is_dir()])
 
     count_cats = 0
     count_clusters = 0
@@ -186,9 +191,9 @@ def generate_report():
             f"| {result['slug']} | {result['total_keywords']} | {len(result['changes'])} | {details_str} |"
         )
 
-    REPORT_FILE.parent.mkdir(parents=True, exist_ok=True)
-    REPORT_FILE.write_text("\n".join(report_lines), encoding="utf-8")
-    print(f"✅ Report generated at {REPORT_FILE}")
+    report_file.parent.mkdir(parents=True, exist_ok=True)
+    report_file.write_text("\n".join(report_lines), encoding="utf-8")
+    print(f"✅ Report generated at {report_file}")
     print(f"Found {count_clusters} clusters in {count_cats} categories.")
 
 
@@ -237,10 +242,11 @@ def apply_cleanup(result: dict) -> int:
     return len(positions_to_remove)
 
 
-def run_cleanup():
-    """Runs cleanup for all categories."""
+def run_cleanup(lang: str = "ru"):
+    """Runs cleanup for all categories of the language."""
+    categories_dir = UK_CATEGORIES_DIR if lang == "uk" else CATEGORIES_DIR
     print("🧹 Running synonym cleanup...")
-    cats = sorted([d for d in CATEGORIES_DIR.iterdir() if d.is_dir()])
+    cats = sorted([d for d in categories_dir.iterdir() if d.is_dir()])
 
     total_removed = 0
     categories_affected = 0
@@ -270,30 +276,38 @@ def main():
         prog="uv run python -m llm_keywords_pipeline.core.synonyms",
         description="Synonym Analysis & Cleanup Tool",
     )
+    lang_option = argparse.ArgumentParser(add_help=False)
+    lang_option.add_argument(
+        "--lang", choices=["ru", "uk"], default="ru", help="language (default ru)"
+    )
     subparsers = parser.add_subparsers(dest="command", help="Command to execute")
 
     # Command: report
-    subparsers.add_parser("report", help="Generate synonym overlap report")
+    subparsers.add_parser("report", parents=[lang_option], help="Generate synonym overlap report")
 
     # Command: cleanup
-    subparsers.add_parser("cleanup", help="Apply cleanup to remove duplicates")
+    subparsers.add_parser(
+        "cleanup", parents=[lang_option], help="Apply cleanup to remove duplicates"
+    )
 
     # Command: analyze (same as report)
-    subparsers.add_parser("analyze", help="Same as report: writes the report file")
+    subparsers.add_parser(
+        "analyze", parents=[lang_option], help="Same as report: writes the report file"
+    )
 
     args = parser.parse_args()
 
     if args.command == "report":
-        generate_report()
+        generate_report(args.lang)
     elif args.command == "cleanup":
         print("⚠️  This will modify _clean.json files. Make sure you have a backup!")
         confirm = input("Type 'yes' to proceed: ")
         if confirm.lower() == "yes":
-            run_cleanup()
+            run_cleanup(args.lang)
         else:
             print("Aborted.")
     elif args.command == "analyze":
-        generate_report()  # Reuse report logic
+        generate_report(args.lang)  # Reuse report logic
     else:
         parser.print_help()
 

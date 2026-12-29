@@ -14,12 +14,13 @@ from llm_keywords_pipeline.core.clean_json import (
     read_json,
     write_text_atomic,
 )
-from llm_keywords_pipeline.core.config import PROJECT_ROOT
+from llm_keywords_pipeline.core.config import PROJECT_ROOT, UK_CATEGORIES_DIR
 from llm_keywords_pipeline.core.coverage import keyword_key
 
 ROOT = PROJECT_ROOT
 CATEGORIES_DIR = ROOT / "categories"
 DEFAULT_OUTPUT = ROOT / "data" / "ru_semantics_master.csv"
+UK_OUTPUT = ROOT / "data" / "uk_semantics_master.csv"
 
 CSV_COLUMNS = ["keyword", "volume", "category", "type", "use_in"]
 
@@ -218,13 +219,17 @@ def main():
         prog="uv run python -m llm_keywords_pipeline.sync.merge_master",
         description="Create/update master CSV",
     )
+    parser.add_argument("--lang", choices=["ru", "uk"], default="ru", help="language (default ru)")
     parser.add_argument("--excel", nargs="*", type=Path, help="Excel files with frequency")
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="Output CSV path")
-    parser.add_argument("--categories", type=Path, default=CATEGORIES_DIR, help="Categories dir")
+    parser.add_argument("--output", type=Path, help="Output CSV path (default: of --lang)")
+    parser.add_argument("--categories", type=Path, help="Categories dir (default: of --lang)")
     args = parser.parse_args()
+    uk = args.lang == "uk"
+    output = args.output or (UK_OUTPUT if uk else DEFAULT_OUTPUT)
+    categories_dir = args.categories or (UK_CATEGORIES_DIR if uk else CATEGORIES_DIR)
 
     print("Collecting keywords from _clean.json files...")
-    clean_files = find_clean_json_files(args.categories)
+    clean_files = find_clean_json_files(categories_dir)
     print(f"   Found {len(clean_files)} _clean.json files")
 
     failed = []
@@ -256,7 +261,7 @@ def main():
                 failed.append(f"{excel_file}: {e}")
 
     if not all_rows:
-        failed.append(f"{args.categories}: no keywords in _clean.json files")
+        failed.append(f"{categories_dir}: no keywords in _clean.json files")
     if failed:
         sys.exit("\n".join(["Error: master CSV not written", *failed]))
 
@@ -271,10 +276,10 @@ def main():
         print(f"   Warning: {uncategorized} uncategorized keywords")
 
     # Save
-    dropped, changed = compare_with_old_csv(args.output, merged)
+    dropped, changed = compare_with_old_csv(output, merged)
     print(f"   Rows of the old CSV that disappear: {len(dropped)}")
-    save_master_csv(merged, args.output)
-    print(f"\nSaved to {args.output}")
+    save_master_csv(merged, output)
+    print(f"\nSaved to {output}")
     for line in dropped + changed:
         print(f"    {line}")
 

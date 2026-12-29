@@ -309,8 +309,7 @@ class TestSourcePrecedence:
     def _load_volumes(self, tmp_path, monkeypatch, capsys, lines: list[str]):
         csv_file = tmp_path / "key_all.csv"
         csv_file.write_text("Ключевое слово,Показов в месяц\n" + "\n".join(lines) + "\n", "utf-8")
-        monkeypatch.setattr(update_volume, "CSV_FILE", csv_file)
-        volumes = update_volume.load_csv_volumes()
+        volumes = update_volume.load_csv_volumes(csv_file)
         return volumes, capsys.readouterr().out
 
     def test_update_volume_keys_once_and_warns(self, tmp_path, monkeypatch, capsys):

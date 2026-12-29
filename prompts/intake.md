@@ -43,6 +43,7 @@ confirm it where it is ambiguous. Each answer decides keywords or text:
 | Assortment: which categories and brands are sold; which competitor brands are never named? | Trademark keys only for brands the shop sells; `[blacklist] brands` |
 | Phrases the owner bans or requires? | Required: `[meta] required_phrases`, `recommended_phrases`. Banned: listed in `brief.md` only, no key checks them |
 | Languages, and which is primary? | `[project] languages`; which texts come first |
+| Which languages have their own keyword export? | Each language takes its keywords from its own export; translation from the other language is the extra path, only for a language with no export |
 | Tone and audience of the texts? | `[niche] tone` |
 
 ## 3. Output
@@ -82,10 +83,10 @@ Site: <url>. Collected: <date>.
 ## 4. Excluding keywords
 
 Each keyword dropped because of the brief goes out of
-`$LLM_KEYWORDS_PROJECT_ROOT/data/ru_semantics_master.csv` (a key left there
+`$LLM_KEYWORDS_PROJECT_ROOT/data/{lang}_semantics_master.csv` (a key left there
 comes back into `supporting` on the next sync) and into a top-level `excluded`
-list of the category's `_clean.json` with a reason that cites the brief. UK has no CSV and
-no sync: also remove the keyword from the groups of the UK file by hand.
+list of the category's `_clean.json` with a reason that cites the brief. A language
+with translated keywords has no CSV to sync: remove the keyword from the groups of its file by hand.
 
 ```json
 "excluded": [
@@ -95,6 +96,6 @@ no sync: also remove the keyword from the groups of the UK file by hand.
 
 Sync keeps top-level keys it does not own, and no command reads `excluded`, so the list
 stays as written. Sync pending CSV edits before `sync.merge_master`: it overwrites the CSV.
-`sync.merge_master --excel "$LLM_KEYWORDS_PROJECT_ROOT/f.xlsx"` adds
+`sync.merge_master --lang {lang} --excel "$LLM_KEYWORDS_PROJECT_ROOT/f.xlsx"` adds
 every Excel keyword missing from the `_clean.json` files back to the master CSV as an `uncategorized` row (sync skips such
 rows): delete the rows of excluded keys, so none is given a category again.

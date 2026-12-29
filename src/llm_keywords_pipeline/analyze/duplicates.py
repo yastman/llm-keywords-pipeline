@@ -4,13 +4,16 @@
 Находит семантически идентичные ключи по заменам [synonyms] map из project.toml.
 """
 
+import argparse
 import json
+import sys
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
 from llm_keywords_pipeline.core.clean_json import keyword_entries
-from llm_keywords_pipeline.core.config import PROJECT_ROOT
+from llm_keywords_pipeline.core.config import PROJECT_ROOT, UK_CATEGORIES_DIR
 from llm_keywords_pipeline.core.coverage import keyword_key
 from llm_keywords_pipeline.core.project import get_project
 
@@ -65,18 +68,26 @@ def analyze_category(json_path: Path) -> dict | None:
     }
 
 
-def main():
+def main(argv: Sequence[str] = ()) -> None:
+    parser = argparse.ArgumentParser(
+        prog="uv run python -m llm_keywords_pipeline.analyze.duplicates",
+        description="Print duplicate keywords of each category.",
+    )
+    parser.add_argument("--lang", choices=["ru", "uk"], default="ru", help="language (default ru)")
+    args = parser.parse_args(argv)
+    categories_dir = UK_CATEGORIES_DIR if args.lang == "uk" else CATEGORIES_DIR
+
     results = []
     total_categories = 0
 
-    for json_path in sorted(CATEGORIES_DIR.glob("*/data/*_clean.json")):
+    for json_path in sorted(categories_dir.glob("*/data/*_clean.json")):
         total_categories += 1
         result = analyze_category(json_path)
         if result:
             results.append(result)
 
     if not total_categories:
-        raise SystemExit(f"Не найдено ни одного */data/*_clean.json в: {CATEGORIES_DIR}")
+        raise SystemExit(f"Не найдено ни одного */data/*_clean.json в: {categories_dir}")
 
     # Генерация отчета
     print("# ТЗ: Очистка дублей в keywords")
@@ -131,7 +142,7 @@ def main():
             for dup_item in r["duplicates"]:
                 # Сортируем: короче = лучше, при равной длине — больший volume
                 sorted_variants = sorted(
-                    dup_item["variants"], key=lambda x: (len(x["keyword"]), -x.get("volume", 0))
+                    dup_item["variants"], key=lambda x: (len(x["keyword"]), -(x.get("volume") or 0))
                 )
                 keep = sorted_variants[0]
                 move = sorted_variants[1:]
@@ -147,4 +158,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])
