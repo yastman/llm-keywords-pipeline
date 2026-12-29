@@ -1,4 +1,4 @@
-# DELIVER: check and hand over one page
+# DELIVER: check, review and hand over one page
 
 **Input:** the text and meta from `prompts/produce.md`, `{dir}/data/{slug}_clean.json`,
 `{main_keyword}`.
@@ -13,7 +13,10 @@ uv run llm-keywords check {slug} --lang {lang}
 ```
 
 - It prints the verdict of each check, then the output of each one that is not PASS.
-- Exit codes: 0 PASS, 1 WARNING, 2 FAIL; a missing file of the page is 2 with its path.
+- Exit codes: 0 PASS, 1 WARNING, 2 FAIL or a run that failed.
+- **A failed run** says nothing about the text: a `❌` line about a missing file, library or
+  setting instead of the table, or an error message instead of findings in the output of a check,
+  even under WARNING. Repair what it names and run again; the page is not ready until then.
 - `Numbers` after the table holds the values for the report, on PASS too: main keyword density
   with its status, water, classic and academic nausea.
 
@@ -55,28 +58,27 @@ sake. The code is the source (`core/config.py`, `validate/density.py`).
 
 - Main keyword: warning >2.5%, spam >3.0%. Read its line in `Numbers`: it counts the whole
   phrase.
-- LOW in that line is information: leave the text as it is, a synonym stays a synonym.
+- LOW, of the main or any other keyword, is information: leave the text as it is, a synonym
+  stays a synonym.
 - The spam limit also holds for each single word and stem group, so a short text reaches it soon.
 - Water: 40-75%
 - Classic Nausea: ≤3.5 (BLOCKER >4.0)
 - Academic Nausea: ≤9.5% (share of the top lemma among repeated significant lemmas);
-  a short text may stay above it without spam: name it in the report
-- `audit-brands` reports AI clichés, banned brands and city names. A city stays only when
-  `brief.md` confirms it.
-- `validate.uniqueness` on its own compares all pages of the language, so a finding may concern two
-  other pages; `check` counts only the pairs that name `{slug}`.
-- `validate.sources` names what `brief.md` does not hold. A finding stays only when the catalog
-  confirms it: name that source in the report.
+  a short text may go above it without spam
+- `audit-brands` reports AI clichés, banned brands and city names.
+- `validate.uniqueness` on its own compares all pages of the language; `check` counts only the
+  pairs that name `{slug}`. A conflict of two other pages does not hold this one: report it apart.
 
-## 3. Proofread
+## 3. Review
 
-No check reads grammar or the meaning of a fact. Read the whole text and fix it yourself:
+No check reads grammar or the meaning of a fact. The agent who reviews the text reads all of it:
 
-- spelling, agreement, punctuation;
-- the same word more than twice in a paragraph;
-- keywords spread over the text, not in one cluster;
-- every brand is sold by the shop, every fact has a source in `brief.md`;
-- structure, links and terms by `prompts/produce.md`.
+- **Invented fact**, or a brand the shop does not sell: apply Facts of `prompts/produce.md`.
+- **Water**, a sentence that does no job of `prompts/produce.md`: delete it.
+- **Unnatural phrase**, a forced keyword or a language error: rewrite it as a seller would say it.
+- **Repetition**, one thought twice or one word over twice in a paragraph: keep the best one.
+- **Main keyword not answered**, what is sold and how to choose is unclear: rewrite that section.
+- **Structure**, links, terms, or keywords in one cluster: correct by `prompts/produce.md`.
 
 ## 4. Fix and rerun
 
@@ -90,11 +92,17 @@ No check reads grammar or the meaning of a fact. Read the whole text and fix it 
 | Competitor brand found | Remove it or name the kind of product |
 | Same main keyword, H1, title or description as another page | Change it on the page it fits less |
 | Leftover marker | Remove it with its unconfirmed fact, or put in the confirmed fact |
-| Number, Latin word or link with no source | Check it in the catalog; not confirmed there, remove it |
+| Number, Latin word or link with no source | Apply Facts of `prompts/produce.md` |
 | Text similar to another page | Rewrite the shared passages with facts of this page |
 
-After a fix run `check` again. FAIL, BLOCKER and SPAM are fixed before the hand-over. A WARNING
-may stay only when the report names it with the reason.
+After a fix, the review's included, run `check` again. **The page is ready** when the review is
+done, no FAIL, BLOCKER or SPAM is left, and the report names each WARNING left with its reason.
+Only these may stay:
+
+- coverage below the target with no topic missed;
+- density of a word, water or nausea, when a fix would make the text worse;
+- a city that `brief.md` confirms;
+- a keyword shared with another page that fits both.
 
 ## 5. Report
 
@@ -106,9 +114,8 @@ Keywords: from the {lang} export | translated from the other language, volumes e
 Checks: the table and the RESULT line of `check`
 Numbers: the `Numbers` lines of `check`
 Warnings left: check, message, reason; or none
-Proofread: yes
+Other pages: conflicts between them; or none
+Review: done
 Owner questions: list; or none
 Files: the text and the meta
 ```
-
-"Done" means: no FAIL, BLOCKER or SPAM is left, and every WARNING is named.

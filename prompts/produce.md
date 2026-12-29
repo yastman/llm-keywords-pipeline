@@ -17,12 +17,9 @@ section Why the text exists, for this page only.
 
    prints the keyword groups and the coverage target. The tone is `[niche] tone` of
    `project.toml`.
-2. **Live web research**, required:
-   - buyers' real questions: search `{main_keyword}` with "отзывы" / "відгуки" or "форум";
-   - how the top 3 competitors build the page: `{main_keyword}` with "купить" / "купити";
-   - new products or packings of the current year.
-
-   Use it for the differences section and the FAQ.
+2. **Web research, only for a gap:** the keywords and `brief.md` do not tell how the types
+   differ or what buyers ask. Search for that gap alone, for example `{main_keyword}` with
+   "отзывы" / "відгуки" or "форум". No gap: write at once.
 
 ## 2. Text
 
@@ -34,9 +31,9 @@ sees the products first, and the text serves whoever scrolls past them.
 1. **Topic relevance** for the category's key cluster. Google ranks on the words of the
    page (the Body part of its T* signal, US v. Google exhibit PXR0356) and sets no
    minimum length.
-2. **Help the buyer choose:** real attributes, how types differ, who each suits. A/B tests
-   of 2026 gained clicks from such text and from an FAQ under the listing (seoClarity,
-   SearchPilot); AI Overviews and AI Mode cite category pages for commercial queries.
+2. **Help the buyer choose:** which attribute of the product changes the choice, and for
+   whom. A/B tests of 2026 gained clicks from such text and from an FAQ under the listing
+   (seoClarity, SearchPilot).
 3. **Internal links** to child and sibling categories.
 4. **Unique to this page.** Google calls one block repeated across categories spam, and
    the 2026 core updates hit templated category text.
@@ -55,12 +52,13 @@ stands only under an H2, H4 only under an H3.
    section sells. A short clear opening is enough; `validate.content` fails only a missing
    one (no text before the next heading).
 3. **H2 assortment:** the types and brands this category sells, each with real
-   attributes from `brief.md` or the catalog (weight, packing: piece, box, display).
-4. **H2 differences:** how the types differ and who each suits (buyer type, use,
-   season).
+   attributes (weight, packing: piece, box, display).
+4. **H2 differences:** the attribute that changes the choice, what it changes and for whom
+   (buyer type, use, season).
 5. **Links:** a Markdown link to each related category, inside the sentence that names it.
-6. **H2 FAQ:** 3-4 questions about the product (choice, storage, shelf life, packing).
-   Each question is an H3. Delivery and payment questions belong to the terms pages.
+6. **H2 FAQ:** only product questions (choice, storage, shelf life, packing) that the text
+   has not answered and whose answer has a source. There is no minimum; with none, leave the
+   section out. Each question is an H3. Delivery and payment questions belong to the terms pages.
 
 **Keywords** (`check-seo` and `validate.content` check them):
 
@@ -83,15 +81,14 @@ stands only under an H2, H4 only under an H3.
 - who the store is for and what sets it apart, from sourced facts only;
 - delivery, payment and registration: one line of links to their pages.
 
-**Facts:** every fact in the text (brand, weight, packing, region) has a source in
-`brief.md` or the catalog. An unconfirmed fact stays out of the text: add it to
-`Open questions` in `brief.md` and name it in the hand-over as a question for the owner.
+**Facts:** every fact in the text and the meta (brand, weight, packing, region) stands in
+`brief.md` with its source. A fact from the catalog or the web is first written there, with its
+URL or file path. A fact with no source is taken out: add it to `Open questions` in `brief.md`
+and name it in the hand-over as a question for the owner.
 The delivered text is free of placeholders and markers such as `[ПІДТВЕРДИТИ]`.
 
 **Length:** none is set. The text ends when the jobs above are done for this category.
 The word count of `validate.content` is information and never changes the verdict.
-Density, water and nausea limits of the validators are guardrails a finished text stays
-inside, never a reason to add words.
 
 **Style Rules:**
 
@@ -111,18 +108,18 @@ Create `{dir}/meta/{slug}_meta.json` in the shape `validate.meta` reads:
 * `title`: 30-60 chars including the ` | {brand}` suffix (`[project] brand` of `project.toml`;
   no brand, no suffix). Contains the main keyword. A colon is a FAIL; words such as «быстро»,
   «швидко», «качественный», «якісний», «лучшие цены», «найкращі ціни» give a WARNING.
-* `description`: 100-160 chars. Contains the main keyword; states only facts of `brief.md`.
+* `description`: 100-160 chars. Contains the main keyword.
+* `title` and `description` each name a confirmed difference of this category (Facts above).
+  Promise prices or availability only when `brief.md` confirms them.
+* A draft of `generate.all_meta` is raw material: rewrite it by these rules.
 * Client phrases of `project.toml` for the language: `[meta] required_phrases` (FAIL when
   missing) and `recommended_phrases` (WARNING). None listed, none needed.
 
-## 4. Check and fix
+## 4. Next step
 
-Run `uv run llm-keywords check {slug} --lang {lang}`, fix the text and the meta, and run it again:
-`prompts/deliver.md`. The hand-over rules for a WARNING you keep are there too.
-
-Before you hand the page to that step:
+Checks, review and hand-over: `prompts/deliver.md`. Before you go there:
 
 * [ ] H1 is the same in the Markdown and in the meta.
-* [ ] Every structure item above is present, links included.
+* [ ] Every structure item above is present, links included; the FAQ only if it has questions.
 * [ ] Category: no terms line and no link to a terms page. Home: one line of links to them.
-* [ ] No placeholder or marker; each unconfirmed fact is an owner question in `brief.md`.
+* [ ] No placeholder or marker; every fact follows the Facts rule.

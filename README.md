@@ -53,7 +53,8 @@ uv run llm-keywords-audit-brands tests/fixtures/valid_content.md   # try a check
    uv run llm-keywords check <slug> --lang ru   # PASS, WARNING, FAIL
    ```
 
-4. Read the finished text yourself before you publish it.
+4. An agent reviews every text before the hand-over, by the list in
+   [prompts/deliver.md](prompts/deliver.md#3-review); it asks you only about open facts.
 
 The code has no rules of a particular shop or niche. They all live in two files of the data
 folder: `brief.md` (facts the texts may state) and `project.toml` (brand, slugs, required
@@ -67,7 +68,8 @@ phrases, banned brands, tone; see [project.toml.example](project.toml.example)).
 - competitor brands, cities, clichés and AI phrases;
 - length of title and description, required phrases, heading structure;
 - the same keywords, meta or text in different categories;
-- numbers, Latin words and internal links that `brief.md` does not confirm, leftover markers.
+- numbers, Latin words and internal links with no source, leftover markers. The sources are
+  `brief.md`, `[project] brand` for Latin words and the category folders of the language for links.
 
 Commands and exit codes: [AGENTS.md](AGENTS.md#validators).
 
@@ -77,7 +79,7 @@ Commands and exit codes: [AGENTS.md](AGENTS.md#validators).
   the Russian files only.
 - Each language takes its keywords from its own export. Translation from the other language is an
   extra path, only for a language with no export; translated keywords have no volume.
-- No check covers grammar or the meaning of facts. The agent proofreads, and you read the text.
+- No check covers grammar or the meaning of facts. An agent reviews the text.
 - Density, water and nausea limits are editing hints, not search engine rules.
 
 ## Repository
@@ -102,3 +104,6 @@ To change the code, read [docs/testing.md](docs/testing.md) first.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+The Ukrainian dictionary `pymorphy3-dicts-uk` is installed as a dependency, not copied here: its
+code is MIT, its data CC BY-SA 3.0.
