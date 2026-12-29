@@ -39,7 +39,7 @@ def clean(keyword: str, name: str = SLUG) -> dict:
 
 def write_config(root: Path, lang: str, template: str) -> None:
     (root / "project.toml").write_text(
-        f'[project]\nbrand = "Genesis"\n[meta]\ndescription_template = {{ {lang} = "{template}" }}\n',
+        f'[project]\nbrand = "SweetCo"\n[meta]\ndescription_template = {{ {lang} = "{template}" }}\n',
         encoding="utf-8",
     )
 
@@ -56,7 +56,7 @@ def validate(root: Path, meta: dict, data: dict) -> dict:
 
 
 @both_languages
-@pytest.mark.parametrize("brand", ["", "Genesis"])
+@pytest.mark.parametrize("brand", ["", "SweetCo"])
 def test_fixture_meta_passes(root, lang, brand):
     write_brand(root, brand)
     data = json.loads(FIXTURE[lang].read_text(encoding="utf-8"))
@@ -68,7 +68,7 @@ def test_fixture_meta_passes(root, lang, brand):
 
 @both_languages
 def test_long_key_stays_whole_and_passes(root, lang):
-    write_brand(root, "Genesis")
+    write_brand(root, "SweetCo")
     data = clean(LONG_KEY[lang])
 
     meta = generate(lang, data)
@@ -83,8 +83,8 @@ def test_long_key_stays_whole_and_passes(root, lang):
     [("ru", " — купить, цены", " — купить"), ("uk", " — купити, ціни", " — купити")],
 )
 def test_title_drops_the_tail_then_the_brand_never_the_key(root, lang, full, short):
-    write_brand(root, "Genesis")
-    brand = " | Genesis"
+    write_brand(root, "SweetCo")
+    brand = " | SweetCo"
     expected = {
         35: full + brand,
         36: short + brand,
@@ -117,7 +117,7 @@ def test_synced_category_is_named_by_its_main_keyword(root, lang):
     keywords = data["keywords"]
     keywords["primary"] = keywords.pop("supporting")  # the clustering step
 
-    assert generate(lang, data)["meta"]["description"] == "Мармелад, Genesis"
+    assert generate(lang, data)["meta"]["description"] == "Мармелад, SweetCo"
 
 
 @both_languages
@@ -126,16 +126,16 @@ def test_own_category_name_is_kept(root, lang):
 
     description = generate(lang, clean("мармелад", name="сладости"))["meta"]["description"]
 
-    assert description == "Сладости, Genesis"
+    assert description == "Сладости, SweetCo"
 
 
 @both_languages
 @pytest.mark.parametrize(
     ("template", "expected"),
     [
-        ("{keyword} оптом от {brand}. {types}.", "Мармелад оптом от Genesis."),
-        ("{keyword} от {brand}. {types}. Опт.", "Мармелад от Genesis. Опт."),
-        ("{keyword} от {brand}: {types}. Опт.", "Мармелад от Genesis. Опт."),
+        ("{keyword} оптом от {brand}. {types}.", "Мармелад оптом от SweetCo."),
+        ("{keyword} от {brand}. {types}. Опт.", "Мармелад от SweetCo. Опт."),
+        ("{keyword} от {brand}: {types}. Опт.", "Мармелад от SweetCo. Опт."),
     ],
 )
 def test_empty_types_leave_no_stray_punctuation(root, lang, template, expected):
