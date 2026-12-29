@@ -64,6 +64,14 @@ def test_same_other_keyword_warns(data_root, capsys, group):
     )
 
 
+def test_category_without_a_main_keyword_is_compared(data_root, capsys):
+    keywords = {"primary": [], "secondary": [{"keyword": "мармелад"}]}
+    _category(data_root, "aaa", keywords)
+    _category(data_root, "bbb", keywords)
+
+    assert _run(capsys) == (1, ["WARNING [ru] aaa / bbb: same keyword «мармелад» = «мармелад»"])
+
+
 def test_different_keywords_and_unused_lists_pass(data_root, capsys):
     _category(data_root, "aaa", _groups("шоколадные конфеты"))
     path = _category(data_root, "bbb", _groups("шоколадное печенье")) / "data" / "bbb_clean.json"
