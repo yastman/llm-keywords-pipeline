@@ -26,7 +26,7 @@ export LLM_KEYWORDS_PROJECT_ROOT=/path/to/shop-data
 
 ```text
 $LLM_KEYWORDS_PROJECT_ROOT/
-  brief.md                                   shop facts; only the agent reads it
+  brief.md                                   shop facts; validate.sources compares a page with it
   project.toml                               shop settings, see Shop settings
   categories/{slug}/data/{slug}_clean.json   grouped keywords (RU)
   categories/{slug}/content/{slug}_ru.md     category text (RU)
@@ -85,13 +85,14 @@ directory, not the data root.
 | `uv run python -m llm_keywords_pipeline.validate.content <file.md> "<main_keyword>" --with-analysis <slug>` | H1/H2 structure, keyword in H1 and intro, core and commercial coverage, water, blacklist, length, markdown lint, FAQ | `--lang ru\|uk`, default ru |
 | `uv run python -m llm_keywords_pipeline.validate.meta <meta.json> --keywords <_clean.json>` | Title and description length, main keyword, H1 present and no colon in the title (FAIL), `[meta] required_phrases` (FAIL) and `recommended_phrases` (WARNING) | `--lang ru\|uk`, else the meta's `"language"`, else the path, else ru |
 | `uv run python -m llm_keywords_pipeline.validate.uniqueness` | All categories of the data root against each other: same main keyword, H1, title or description (FAIL), same other keyword or similar text (WARNING) | RU and UK, each apart; `--lang ru\|uk` for one |
+| `uv run python -m llm_keywords_pipeline.validate.sources <file.md> --meta <meta.json>` | Text and meta against `brief.md`: leftover `[ПІДТВЕРДИТИ…]`, `[ПОДТВЕРДИТЬ…]` or placeholder such as `{main_keyword}` (FAIL); number, Latin word or internal link with no source (WARNING) | from the path |
 
 - `--lang` also picks the RU or UK `_clean.json`.
 - Always pass the keyword source (`--with-keywords`, `--with-analysis`, `--keywords`): without
   it coverage and the meta keyword check pass on zero keywords, and density counts no phrase.
 - Exit codes: 0 PASS, 1 WARNING, 2 FAIL. Exceptions: audit-brands exits 1 for any hit, and
   audit-water exits 0 on a WARNING, 1 on a BLOCKER.
-- A broken `project.toml` is exit 2 in all seven, with one line naming the file and the key
+- A broken `project.toml` is exit 2 in all eight, with one line naming the file and the key
   or the parse error.
 - `validate.meta --all` scans `./categories` and `./uk/categories` of the current directory:
   run it from the data root with `uv run --project <repo> ...`.
@@ -100,7 +101,13 @@ directory, not the data root.
   2 only on an `L2 Forbidden` line; read its other `[X]` rows in the output.
 - Limits live in code: `QUALITY_THRESHOLDS` in `core/config.py`, density in
   `validate/density.py`, both under `src/llm_keywords_pipeline/`.
-- No validator checks grammar, spelling or facts: proofread by `prompts/deliver.md`.
+- `validate.sources` wants the word after a number in `brief.md` too: «500 г» has no source in
+  «500 шт».
+- `validate.sources` accepts any mention in `brief.md`, a date or a file name included: no finding
+  is not proof of a fact.
+- `validate.sources` does not check the meaning of a phrase, brands in Cyrillic or converted units
+  (0,5 кг for 500 г).
+- No validator checks grammar or spelling: proofread by `prompts/deliver.md`.
 
 ## Shop settings
 

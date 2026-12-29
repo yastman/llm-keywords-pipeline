@@ -6,7 +6,7 @@
 
 ## 1. Run the checks
 
-From the repo root, all seven; write down each exit code:
+From the repo root, all eight; write down each exit code:
 
 ```bash
 uv run llm-keywords-check-seo "{dir}/content/{slug}_{lang}.md" "{main_keyword}"
@@ -25,9 +25,12 @@ uv run python -m llm_keywords_pipeline.validate.meta "{dir}/meta/{slug}_meta.jso
   --keywords "{dir}/data/{slug}_clean.json" --lang {lang}
 
 uv run python -m llm_keywords_pipeline.validate.uniqueness --lang {lang}
+
+uv run python -m llm_keywords_pipeline.validate.sources "{dir}/content/{slug}_{lang}.md" \
+  --meta "{dir}/meta/{slug}_meta.json"
 ```
 
-Exit codes, the flags that must not be left out and the eighth check, for shops with
+Exit codes, the flags that must not be left out and the ninth check, for shops with
 `[structure.l2_forbidden]`: `AGENTS.md`, section Validators.
 
 ## 2. Read the result
@@ -50,10 +53,12 @@ sake. The code is the source (`core/config.py`, `validate/density.py`).
   `brief.md` confirms it.
 - `validate.uniqueness` compares all pages of the language, so a finding may concern two other
   pages: fix the lines that name `{slug}`; the rest do not block this page, name them in the report.
+- `validate.sources` names what `brief.md` does not hold. A finding stays only when the catalog
+  confirms it: name that source in the report.
 
 ## 3. Proofread
 
-No check reads grammar or facts. Read the whole text and fix it yourself:
+No check reads grammar or the meaning of a fact. Read the whole text and fix it yourself:
 
 - spelling, agreement, punctuation;
 - the same word more than twice in a paragraph;
@@ -72,9 +77,11 @@ No check reads grammar or facts. Read the whole text and fix it yourself:
 | Density <1.0% of the main keyword (LOW) | Put the main keyword in place of a synonym; do not add text |
 | Competitor brand found | Remove it or name the kind of product |
 | Same main keyword, H1, title or description as another page | Change it on the page it fits less |
+| Leftover marker | Remove it with its unconfirmed fact, or put in the confirmed fact |
+| Number, Latin word or link with no source | Check it in the catalog; not confirmed there, remove it |
 | Text similar to another page | Rewrite the shared passages with facts of this page |
 
-After a fix run all seven again. FAIL, BLOCKER and SPAM are fixed before the hand-over. A WARNING
+After a fix run all eight again. FAIL, BLOCKER and SPAM are fixed before the hand-over. A WARNING
 or a LOW main keyword may stay only when the report names it with the reason.
 
 ## 5. Report
@@ -83,7 +90,7 @@ The files stay in the data folder; nothing goes into git. Report:
 
 ```text
 {slug} ({lang}): done | not done
-Checks: check-seo, density, audit-brands, audit-water, validate.content, validate.meta, validate.uniqueness: verdict of each
+Checks: check-seo, density, audit-brands, audit-water, validate.content, validate.meta, validate.uniqueness, validate.sources: verdict of each
 Numbers: main keyword density, water, classic and academic nausea
 Warnings left: check, message, reason; or none
 Proofread: yes

@@ -112,7 +112,7 @@ Create `{dir}/meta/{slug}_meta.json` in the shape `validate.meta` reads:
 
 ## 4. Check and fix
 
-Run the seven checks of `prompts/deliver.md`, fix the text and the meta, and run them again. The
+Run the eight checks of `prompts/deliver.md`, fix the text and the meta, and run them again. The
 hand-over rules for a WARNING you keep are there too.
 
 Before you hand the page to that step:
