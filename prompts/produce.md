@@ -45,7 +45,10 @@ Terms (delivery, payment, registration, minimum order) live only on their own in
 linked from the home text. A category text carries no terms line and no link to those
 pages.
 
-**Structure (category):** this list alone defines the structure.
+**Structure (category):** this list alone defines the structure. An H3 divides
+an H2 section that holds two or more independent types or groups of the product; these product
+subsections are optional, the H3 questions of the FAQ are not. No heading level is skipped: H3
+stands only under an H2, H4 only under an H3.
 
 1. **H1:** the category name; it contains `main_keyword`.
 2. **Opening paragraph:** its first sentence holds `main_keyword` and says what the
@@ -57,7 +60,7 @@ pages.
    season).
 5. **Links:** a Markdown link to each related category, inside the sentence that names it.
 6. **H2 FAQ:** 3-4 questions about the product (choice, storage, shelf life, packing).
-   Delivery and payment questions belong to the terms pages.
+   Each question is an H3. Delivery and payment questions belong to the terms pages.
 
 **Keywords** (`check-seo` and `validate.content` check them):
 

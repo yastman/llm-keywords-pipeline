@@ -153,6 +153,34 @@ def test_numbers_of_the_report_are_shown_on_pass(passing, capsys):
     ]
 
 
+META_ONLY = {"ru": "купить активную пену", "uk": "купити активну піну"}
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+@pytest.mark.parametrize("use_in", ["meta_only", None])
+@pytest.mark.parametrize("in_text", [True, False])
+def test_meta_only_phrase_in_the_text_is_named_on_pass(root, capsys, lang, use_in, in_text):
+    files = place_category(root, lang, SLUG)
+    clean = json.loads(files["clean"].read_text(encoding="utf-8"))
+    for entry in clean["keywords"]["commercial"]:
+        entry["use_in"] = use_in
+    files["clean"].write_text(json.dumps(clean), encoding="utf-8")
+    phrase = META_ONLY[lang]
+    text = re.sub(phrase, "", files["content"].read_text(encoding="utf-8"), flags=re.I)
+    files["content"].write_text(text, encoding="utf-8")
+    without = _check(capsys, lang=lang)
+    if in_text:
+        files["content"].write_text(f"{text}\n{phrase.capitalize()}.\n", encoding="utf-8")
+
+    code, table, out = _check(capsys, lang=lang)
+
+    assert table["validate.content"] == "PASS"
+    assert (code, table) == without[:2]
+    lines = [line for line in out.splitlines() if "Take out of the text" in line]
+    expected = [f"Take out of the text (`use_in: meta_only`): {phrase}"]
+    assert lines == (expected if in_text and use_in else [])
+
+
 def test_low_main_keyword_is_named(passing, capsys):
     body = passing["content"].read_text(encoding="utf-8")
     passing["content"].write_text(body + "\nМийте кузов частіше." * 200, encoding="utf-8")
