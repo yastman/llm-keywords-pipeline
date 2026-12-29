@@ -452,7 +452,7 @@ def check_ner(text: str, lang: str = "ru") -> dict:
     return {"ner_entities": entities}
 
 
-def analyze_file(filepath: str, output_json: bool = False) -> int:
+def analyze_file(filepath: str, output_json: bool = False, footer: bool = True) -> int:
     """
     Анализирует файл на наличие запрещённых сущностей.
 
@@ -551,18 +551,21 @@ def analyze_file(filepath: str, output_json: bool = False) -> int:
             for item in ner_locs[:3]:
                 print(f"   • {item['entity']}")
 
-        print(f"\n{'=' * 60}")
-        if total_issues == 0:
-            print("✅ PASS: Запрещённые сущности не найдены")
-        elif status == "FAIL":
-            print(
-                f"❌ FAIL: Найдено {total_issues} проблем, из них strict-фраз: {len(blacklist_results['strict_phrases'])}"
-            )
-            print("   Рекомендация: удалите strict-фразы, упоминания брендов, городов и AI-фраз")
-        else:
-            print(f"⚠️  WARNING: Найдено {total_issues} проблем")
-            print("   Рекомендация: удалите упоминания брендов, городов и AI-фраз")
-        print(f"{'=' * 60}\n")
+        if footer:
+            print(f"\n{'=' * 60}")
+            if total_issues == 0:
+                print("✅ PASS: Запрещённые сущности не найдены")
+            elif status == "FAIL":
+                print(
+                    f"❌ FAIL: Найдено {total_issues} проблем, из них strict-фраз: {len(blacklist_results['strict_phrases'])}"
+                )
+                print(
+                    "   Рекомендация: удалите strict-фразы, упоминания брендов, городов и AI-фраз"
+                )
+            else:
+                print(f"⚠️  WARNING: Найдено {total_issues} проблем")
+                print("   Рекомендация: удалите упоминания брендов, городов и AI-фраз")
+            print(f"{'=' * 60}\n")
 
     return 0 if total_issues == 0 else 1
 
