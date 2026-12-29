@@ -163,7 +163,9 @@ def test_commercial_phrase_in_the_text_is_named_on_pass(root, capsys, lang, use_
     files = place_category(root, lang, SLUG)
     clean = json.loads(files["clean"].read_text(encoding="utf-8"))
     for entry in clean["keywords"]["commercial"]:
-        entry["use_in"] = use_in
+        entry.pop("use_in")
+        if use_in:
+            entry["use_in"] = use_in
     files["clean"].write_text(json.dumps(clean), encoding="utf-8")
     phrase = META_ONLY[lang]
     text = re.sub(phrase, "", files["content"].read_text(encoding="utf-8"), flags=re.I)
@@ -194,7 +196,8 @@ def test_phrase_of_another_group_is_named_once_and_only_with_use_in(passing, cap
     phrase = "дощ їх не змиває"
     clean["keywords"]["commercial"] = []
     for group, use_in in groups.items():
-        clean["keywords"][group].append({"keyword": phrase, "volume": 1, "use_in": use_in})
+        entry = {"keyword": phrase, "volume": 1} | ({"use_in": use_in} if use_in else {})
+        clean["keywords"][group].append(entry)
     passing["clean"].write_text(json.dumps(clean), encoding="utf-8")
 
     _, _, out = _check(capsys)
