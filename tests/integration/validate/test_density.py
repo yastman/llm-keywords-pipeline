@@ -1,5 +1,7 @@
 """Integration tests for llm_keywords_pipeline.validate.density module."""
 
+from tests.fixtures.real_data import UK_FIXTURE_CONTENT
+
 
 class TestCheckKeywordDensity:
     """Tests for check_keyword_density function."""
@@ -157,6 +159,15 @@ class TestCountStemFrequencies:
 
         assert {k: v["count"] for k, v in result.items()} == {"піна": 3}
         assert result["піна"]["forms"] == {"піна", "піну", "піною"}
+
+    def test_ukrainian_water_forms_are_one_word_in_a_page(self):
+        from llm_keywords_pipeline.validate.density import analyze_text
+
+        result = analyze_text(UK_FIXTURE_CONTENT.read_text(encoding="utf-8"), lang="uk")
+
+        assert result["total_words"] == 257
+        water = [s for s in result["stem_frequencies"] if s["stem"] in ("вода*", "водити*")]
+        assert [(s["stem"], s["count"], s["density"]) for s in water] == [("вода*", 7, 2.72)]
 
 
 class TestSubstringAnalysisLang:

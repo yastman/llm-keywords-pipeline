@@ -170,6 +170,26 @@ class TestKeywordMatcherUK:
         assert found is True
         assert form == "купити цукерки оптом"
 
+    @pytest.mark.parametrize(
+        ("form", "lemma"),
+        [("води", "вода"), ("корми", "корм"), ("правила", "правило"), ("бурю", "буря")],
+    )
+    def test_uk_noun_form_with_a_verb_parse_first_is_the_noun(self, form, lemma):
+        assert MorphAnalyzer("uk").get_lemma(form) == lemma
+
+    @pytest.mark.parametrize(
+        ("form", "lemma"),
+        [
+            ("водити", "водити"),
+            ("водить", "водити"),
+            ("водимо", "водити"),
+            ("беру", "брати"),
+            ("варив", "варити"),
+        ],
+    )
+    def test_uk_verb_form_stays_a_verb(self, form, lemma):
+        assert MorphAnalyzer("uk").get_lemma(form) == lemma
+
     def test_ru_buy_key_kuplyu_matches_kupit(self):
         """RU: 'куплю X' matches 'купить X' (pymorphy3 ranks the verb parse first)."""
         assert MorphAnalyzer("ru").get_lemma("куплю") == "купить"

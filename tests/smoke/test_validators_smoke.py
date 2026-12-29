@@ -110,14 +110,14 @@ class TestValidateDensitySmoke:
         assert (result["spam_detected"], result["warning_detected"]) == (False, True)
 
     def test_analyze_text_uk_real_file(self):
-        """UK text: UK stopwords are removed, word forms share a lemma, no warning."""
+        """UK text: UK stopwords are removed, word forms share a lemma that warns."""
         text = fixture_file("uk", SLUG, "content").read_text(encoding="utf-8")
         result = analyze_text(text, top_n=20, lang="uk")
 
         assert (result["total_words"], result["content_words"]) == (257, 188)
         stem = result["stem_frequencies"][0]
-        assert (stem["stem"], stem["count"], stem["forms"]) == ("мийка*", 6, "мийка, мийки")
-        assert (result["spam_detected"], result["warning_detected"]) == (False, False)
+        assert (stem["stem"], stem["count"], stem["forms"]) == ("вода*", 7, "вода, води, водою")
+        assert (result["spam_detected"], result["warning_detected"]) == (False, True)
 
     def test_check_keyword_density_specific_keyword(self):
         """Inflected forms count: 4 of 257 words."""

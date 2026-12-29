@@ -56,7 +56,14 @@ def root(data_root, monkeypatch):
 @pytest.fixture
 def passing(root):
     """Files of a UK page that every check passes."""
-    return place_category(root, "uk", SLUG)
+    files = place_category(root, "uk", SLUG)
+    # One mention of water less: the density of the fixture text warns
+    text = files["content"].read_text(encoding="utf-8")
+    assert "проста вода їх не змиває" in text
+    files["content"].write_text(
+        text.replace("проста вода їх не змиває", "дощ їх не змиває"), encoding="utf-8"
+    )
+    return files
 
 
 def _check(capsys, slug=SLUG, lang="uk"):
@@ -133,18 +140,16 @@ def test_strict_phrase_is_a_warning_of_audit_brands(passing, capsys):
     assert FOOTER.findall(out) == [f"RESULT: FAIL ({SLUG}, uk)"]
 
 
-def test_numbers_of_the_report_are_shown_on_pass(root, capsys):
-    place_category(root, "uk", SLUG)
-
+def test_numbers_of_the_report_are_shown_on_pass(passing, capsys):
     _, table, out = _check(capsys)
 
     assert (table["density"], table["audit-water"]) == ("PASS", "PASS")
     assert out.split("\n\n")[1].splitlines() == [
         "Numbers:",
         "main keyword «активна піна»: 1.56% OK",
-        "water: 62.8%",
+        "water: 63.1%",
         "classic nausea: 2.45",
-        "academic nausea: 6.1%",
+        "academic nausea: 6.2%",
     ]
 
 
