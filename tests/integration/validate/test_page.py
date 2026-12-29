@@ -159,7 +159,7 @@ META_ONLY = {"ru": "купить активную пену", "uk": "купити
 @pytest.mark.parametrize("lang", ["ru", "uk"])
 @pytest.mark.parametrize("use_in", ["meta_only", None])
 @pytest.mark.parametrize("in_text", [True, False])
-def test_meta_only_phrase_in_the_text_is_named_on_pass(root, capsys, lang, use_in, in_text):
+def test_commercial_phrase_in_the_text_is_named_on_pass(root, capsys, lang, use_in, in_text):
     files = place_category(root, lang, SLUG)
     clean = json.loads(files["clean"].read_text(encoding="utf-8"))
     for entry in clean["keywords"]["commercial"]:
@@ -177,8 +177,31 @@ def test_meta_only_phrase_in_the_text_is_named_on_pass(root, capsys, lang, use_i
     assert table["validate.content"] == "PASS"
     assert (code, table) == without[:2]
     lines = [line for line in out.splitlines() if "Take out of the text" in line]
-    expected = [f"Take out of the text (`use_in: meta_only`): {phrase}"]
-    assert lines == (expected if in_text and use_in else [])
+    expected = [f"Take out of the text (`commercial` or `use_in: meta_only`): {phrase}"]
+    assert lines == (expected if in_text else [])
+
+
+@pytest.mark.parametrize(
+    ("groups", "named"),
+    [
+        ({"supporting": "meta_only"}, True),
+        ({"supporting": None}, False),
+        ({"supporting": "meta_only", "commercial": None}, True),
+    ],
+)
+def test_phrase_of_another_group_is_named_once_and_only_with_use_in(passing, capsys, groups, named):
+    clean = json.loads(passing["clean"].read_text(encoding="utf-8"))
+    phrase = "дощ їх не змиває"
+    clean["keywords"]["commercial"] = []
+    for group, use_in in groups.items():
+        clean["keywords"][group].append({"keyword": phrase, "volume": 1, "use_in": use_in})
+    passing["clean"].write_text(json.dumps(clean), encoding="utf-8")
+
+    _, _, out = _check(capsys)
+
+    lines = [line for line in out.splitlines() if "Take out of the text" in line]
+    expected = [f"Take out of the text (`commercial` or `use_in: meta_only`): {phrase}"]
+    assert lines == (expected if named else [])
 
 
 def test_low_main_keyword_is_named(passing, capsys):

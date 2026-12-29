@@ -44,7 +44,8 @@ sake. The code is the source (`core/config.py`, `validate/density.py`).
 
 No check reads grammar or the meaning of a fact. The agent who reviews the text reads all of it:
 
-- **Invented fact**, or a brand the shop does not sell: apply Facts of `prompts/produce.md`.
+- **Invented or distorted fact**, or a brand the shop does not sell: apply Facts of
+  `prompts/produce.md`.
 - **Water**, a sentence that does no job of `prompts/produce.md`: delete it.
 - **Unnatural phrase**, a forced keyword or a language error: rewrite it as a seller would say it.
 - **Repetition**, one thought twice or one word over twice in a paragraph: keep the best one.
@@ -73,6 +74,7 @@ Only these may stay:
 - coverage below the target with no topic missed;
 - density of a word, water or nausea, when a fix would make the text worse;
 - a city that `brief.md` confirms;
+- a number whose fact `brief.md` states in the other language;
 - a keyword shared with another page that fits both;
 - an absent phrase of `[meta] recommended_phrases` that does not fit the description.
 

@@ -29,6 +29,8 @@ uv run llm-keywords sync --lang {lang} --apply --categories {slug}
 
 - A translated keyword gets an empty volume, `"volume": null`, never the volume of its source:
   that number is the demand in the other language.
+- From the source's `excluded` list, carry over entries with a reason of `brief.md`; one excluded
+  for volume is a keyword again.
 
 ## 2. Group them
 
