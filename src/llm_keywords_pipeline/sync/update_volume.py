@@ -10,6 +10,7 @@ from pathlib import Path
 
 from llm_keywords_pipeline.core.clean_json import (
     keyword_groups,
+    parse_volume,
     read_json,
     refresh_stats_totals,
     write_json_atomic,
@@ -35,7 +36,9 @@ def load_csv_volumes(csv_file: Path) -> dict[str, int]:
         reader = csv.DictReader(f)
         for row in reader:
             keyword = row["Ключевое слово"].strip().strip('"')
-            volume = int(row["Показов в месяц"])
+            cell = row["Показов в месяц"]
+            # int() raises on a cell with no number
+            volume = parse_volume(cell) or int(cell)
             key = keyword_key(keyword)
             if key in volumes and volumes[key] != volume:
                 print(

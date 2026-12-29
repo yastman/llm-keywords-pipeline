@@ -226,6 +226,20 @@ class TestLoadMasterCsv:
 
         assert [r["volume"] for r in rows] == [None, 0]
 
+    @pytest.mark.parametrize("space", [" ", "\u00a0", "\u202f"], ids=["space", "nbsp", "narrow"])
+    def test_volume_with_a_space(self, tmp_path, space):
+        csv_path = tmp_path / "master.csv"
+        csv_path.write_text(f"keyword,volume\na,1{space}900\n", encoding="utf-8")
+
+        assert load_master_csv(csv_path) == [{"keyword": "a", "volume": 1900}]
+
+    def test_cell_without_a_number_stops_the_run(self, tmp_path):
+        csv_path = tmp_path / "master.csv"
+        csv_path.write_text("keyword,volume\na,нет\n", encoding="utf-8")
+
+        with pytest.raises(ValueError, match="invalid literal .*: 'нет'"):
+            load_master_csv(csv_path)
+
 
 class TestCommand:
     """The command on a CSV and _clean.json files: printed changes and written files."""

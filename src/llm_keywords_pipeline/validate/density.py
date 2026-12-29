@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 # Import from core
+from llm_keywords_pipeline.core.clean_json import read_json
 from llm_keywords_pipeline.core.config import get_data_path
 from llm_keywords_pipeline.core.keywords import KeywordMatcher, MorphAnalyzer, significant_tokens
 from llm_keywords_pipeline.core.project import exit_on_broken_project, get_project
@@ -322,7 +323,7 @@ def analyze_text(
 def load_keywords_from_json(slug: str, lang: str = "ru") -> list[str]:
     """Load the text keywords (not commercial: they are meta_only) of the language's _clean.json."""
     json_file = get_data_path(slug, clean=True, lang=lang)
-    data = json.loads(json_file.read_text(encoding="utf-8"))
+    data = read_json(json_file)
     keywords = []
 
     # Legacy form: keywords is a flat list

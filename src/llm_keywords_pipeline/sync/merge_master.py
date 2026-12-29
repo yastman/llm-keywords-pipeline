@@ -7,10 +7,10 @@ import json
 import sys
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Any
 
 from llm_keywords_pipeline.core.clean_json import (
     keyword_entries,
+    parse_volume,
     read_json,
     write_text_atomic,
 )
@@ -75,14 +75,6 @@ def collect_from_clean_json(clean_file: Path) -> list[dict]:
         )
 
     return rows
-
-
-def parse_volume(cell: Any) -> int | None:
-    """Volume of an Excel cell ("1 900" is 1900); None when it holds no number."""
-    try:
-        return int("".join(cell.split()) if isinstance(cell, str) else cell)
-    except (ValueError, TypeError):
-        return None
 
 
 def combine_volumes(pairs: Iterable[tuple[str, int | None]]) -> dict[str, int | None]:

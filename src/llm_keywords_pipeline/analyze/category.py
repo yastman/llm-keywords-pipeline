@@ -33,12 +33,14 @@ import csv
 import json
 import sys
 from datetime import UTC, datetime
+from difflib import get_close_matches
 from pathlib import Path
 
 from llm_keywords_pipeline.core.clean_json import (
     FLAT_GROUP,
     keyword_groups,
     main_keyword,
+    parse_volume,
     read_json,
 )
 from llm_keywords_pipeline.core.config import (
@@ -166,7 +168,9 @@ def load_keywords_for_slug(slug: str, lang: str = "ru") -> tuple[list[dict], str
         return [], "none", None
 
     categories = read_semantics_csv(str(SEMANTICS_CSV))
-    keywords = next((kws for name, kws in categories.items() if slug_for(name) == slug), [])
+    slugs = {name: slug_for(name) for name in categories}
+    print_slug_hints(slugs, slug)
+    keywords = next((kws for name, kws in categories.items() if slugs[name] == slug), [])
 
     return keywords, "csv", None
 
@@ -230,10 +234,10 @@ def read_semantics_csv(csv_path: str) -> dict[str, list[dict]]:
                 continue
 
             # Regular keyword requires numeric volume
-            if not volume_str.isdigit():
+            volume = parse_volume(volume_str)
+            if volume is None:
                 continue
 
-            volume = int(volume_str)
             categories[current_l3].append({"keyword": phrase, "volume": volume})
 
     return categories
@@ -484,6 +488,30 @@ def analyze_category(slug: str, lang: str = "ru") -> dict:
 # =============================================================================
 
 
+def print_slug_hints(slugs: dict[str, str], only: str | None = None) -> None:
+    """Name each structure CSV category with no RU folder, while some folder has no CSV category.
+
+    slugs: {category name: slug}; only: name just the category of this slug. Goes to stderr.
+    """
+    categories_dir = get_categories_dir()
+    folders = {d.name for d in categories_dir.glob("*/")}
+    unmatched = sorted(folders - set(slugs.values()))
+    missing = {
+        name: slug for name, slug in slugs.items() if slug not in folders and only in (None, slug)
+    }
+    if not unmatched or not missing:
+        return
+    for name, slug in missing.items():
+        folder = (get_close_matches(slug, unmatched, n=1) or ["<folder>"])[0]
+        print(
+            f"⚠️  {name}: no folder {slug}. If it has another folder, "
+            "set in [slugs.ru] of project.toml: "
+            f"{json.dumps(name, ensure_ascii=False)} = {json.dumps(folder, ensure_ascii=False)}",
+            file=sys.stderr,
+        )
+    print(f"Folders with no category in the CSV: {', '.join(unmatched)}", file=sys.stderr)
+
+
 def list_all_categories(lang: str = "ru"):
     """Показать все категории с анализом."""
     print("=" * 70)
@@ -514,6 +542,7 @@ def list_all_categories(lang: str = "ru"):
             keywords, _, extra_data = loaded or (csv_keywords, "csv", None)
             name = category_name(slug, extra_data, l3_name)
             entries.append((slug, name, keywords))
+        print_slug_hints({name: slug_for(name) for name in categories})
 
     if not entries:
         sys.exit(f"No {lang} categories with keywords in: {source}")
