@@ -84,13 +84,14 @@ directory, not the data root.
 | `uv run llm-keywords-audit-water <file.md>` | Water, classic and academic nausea | `--lang ru\|uk`, default ru |
 | `uv run python -m llm_keywords_pipeline.validate.content <file.md> "<main_keyword>" --with-analysis <slug>` | H1/H2 structure, keyword in H1 and intro, core and commercial coverage, water, blacklist, length, markdown lint, FAQ | `--lang ru\|uk`, default ru |
 | `uv run python -m llm_keywords_pipeline.validate.meta <meta.json> --keywords <_clean.json>` | Title and description length, main keyword, H1 present and no colon in the title (FAIL), `[meta] required_phrases` (FAIL) and `recommended_phrases` (WARNING) | `--lang ru\|uk`, else the meta's `"language"`, else the path, else ru |
+| `uv run python -m llm_keywords_pipeline.validate.uniqueness` | All categories of the data root against each other: same main keyword, H1, title or description (FAIL), same other keyword or similar text (WARNING) | RU and UK, each apart; `--lang ru\|uk` for one |
 
 - `--lang` also picks the RU or UK `_clean.json`.
 - Always pass the keyword source (`--with-keywords`, `--with-analysis`, `--keywords`): without
   it coverage and the meta keyword check pass on zero keywords, and density counts no phrase.
 - Exit codes: 0 PASS, 1 WARNING, 2 FAIL. Exceptions: audit-brands exits 1 for any hit, and
   audit-water exits 0 on a WARNING, 1 on a BLOCKER.
-- A broken `project.toml` is exit 2 in all six, with one line naming the file and the key
+- A broken `project.toml` is exit 2 in all seven, with one line naming the file and the key
   or the parse error.
 - `validate.meta --all` scans `./categories` and `./uk/categories` of the current directory:
   run it from the data root with `uv run --project <repo> ...`.

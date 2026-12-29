@@ -82,6 +82,9 @@ QUALITY_THRESHOLDS = {
     # Length (words) - soft guidelines, not blockers
     "words_soft_min": 150,
     "words_soft_max": 600,
+    # Texts of two categories (%): shared three-word sequences, of the shorter text.
+    # Measured: independent pages up to 3%, a page with only the name replaced from 86%
+    "text_overlap_max": 50,
 }
 
 # =============================================================================

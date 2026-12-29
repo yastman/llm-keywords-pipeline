@@ -59,7 +59,8 @@ phrases, banned brands, tone; see [project.toml.example](project.toml.example)).
 - coverage of the category's keywords, density and spam;
 - water (share of function words) and nausea (repetition of one word);
 - competitor brands, cities, clichés and AI phrases;
-- length of title and description, required phrases, heading structure.
+- length of title and description, required phrases, heading structure;
+- the same keywords, meta or text in different categories.
 
 Commands and exit codes: [AGENTS.md](AGENTS.md#validators).
 
