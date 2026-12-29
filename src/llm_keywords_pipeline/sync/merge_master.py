@@ -91,31 +91,32 @@ def combine_volumes(pairs: Iterable[tuple[str, int | None]]) -> dict[str, int | 
 
 def load_excel_keywords(excel_path: Path) -> dict[str, int | None]:
     """Загружает ключи из Excel файла. Возвращает {keyword: volume}, None = объём не прочитан."""
-    import pandas as pd
+    from openpyxl import load_workbook
 
-    df = pd.read_excel(excel_path)
+    rows = load_workbook(excel_path, data_only=True).worksheets[0].iter_rows(values_only=True)
+    header = ["" if cell is None else cell for cell in next(rows, ())]
 
     # Find keyword column
     kw_col = None
-    for col in df.columns:
+    for i, col in enumerate(header):
         if "ключ" in col.lower() or "keyword" in col.lower():
-            kw_col = col
+            kw_col = i
             break
 
     # Find volume column; the broad "Показов в месяц" only when no other one fits
     vol_col = None
     for names in (("вхожд", "volume", "частот"), ("показов",)):
-        for col in df.columns:
+        for i, col in enumerate(header):
             if vol_col is None and any(name in col.lower() for name in names):
-                vol_col = col
+                vol_col = i
 
-    if not kw_col or not vol_col:
+    if kw_col is None or vol_col is None:
         raise ValueError(f"Cannot find keyword/volume columns in {excel_path}")
 
     pairs = []
-    for _, row in df.iterrows():
-        kw = str(row[kw_col]).strip()
-        if kw and kw != "nan":
+    for row in rows:
+        kw = "" if row[kw_col] is None else str(row[kw_col]).strip()
+        if kw:
             pairs.append((kw, parse_volume(row[vol_col])))
 
     return combine_volumes(pairs)

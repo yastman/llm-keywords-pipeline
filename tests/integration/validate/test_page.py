@@ -202,7 +202,7 @@ def test_text_without_cyrillic_words_has_no_water_numbers(passing, capsys):
 # The libraries come first: they must not take the win32 branches of their own
 WINDOWS = """
 import importlib, sys
-import natasha, pandas, pymarkdown.api, pymorphy3, snowballstemmer
+import natasha, pymarkdown.api, pymorphy3, snowballstemmer
 sys.platform = "win32"
 module, *sys.argv[1:] = sys.argv[1:]
 raise SystemExit(importlib.import_module("llm_keywords_pipeline." + module).main())

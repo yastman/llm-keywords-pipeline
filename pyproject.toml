@@ -28,7 +28,6 @@ classifiers = [
 ]
 dependencies = [
     "pyyaml>=6.0",
-    "pandas>=2.2",
     "markdown>=3.8",
     "openpyxl>=3.1",
     "pymorphy3>=2.0",
