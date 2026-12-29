@@ -15,7 +15,7 @@ key.
 | Step | Who | Result |
 | --- | --- | --- |
 | 1. Intake: facts about the shop | agent asks, the owner answers | `brief.md`, `project.toml` |
-| 2. Keywords: clean, split by category, group | agent and `sync` | `{slug}_clean.json` per category |
+| 2. Keywords: clean, split by category, group | agent and `uv run llm-keywords sync` | `{slug}_clean.json` per category |
 | 3. Text and meta | agent | `{slug}_ru.md` or `{slug}_uk.md`, `{slug}_meta.json` |
 | 4. Checks | validators; the agent fixes and reruns | a text that passes |
 
@@ -50,8 +50,10 @@ uv run llm-keywords-audit-brands tests/fixtures/valid_content.md   # try a check
 3. The agent checks each page with one command; you can run it too:
 
    ```bash
-   uv run llm-keywords check <slug> --lang ru|uk   # PASS, WARNING, FAIL
+   uv run llm-keywords check <slug> --lang ru   # PASS, WARNING, FAIL
    ```
+
+   For a Ukrainian page pass `--lang uk`. `uv run llm-keywords --help` lists the other steps.
 
 4. An agent reviews every text before the hand-over, by the list in
    [prompts/deliver.md](prompts/deliver.md#3-review); it asks you only about open facts.

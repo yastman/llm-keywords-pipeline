@@ -204,18 +204,18 @@ def save_master_csv(rows: list[dict], output_path: Path):
     write_text_atomic(output_path, text.getvalue())
 
 
-def main():
+def main(argv: list[str] | None = None):
     import argparse
 
     parser = argparse.ArgumentParser(
-        prog="uv run python -m llm_keywords_pipeline.sync.merge_master",
+        prog="uv run llm-keywords merge",
         description="Create/update master CSV",
     )
     parser.add_argument("--lang", choices=["ru", "uk"], default="ru", help="language (default ru)")
     parser.add_argument("--excel", nargs="*", type=Path, help="Excel files with frequency")
     parser.add_argument("--output", type=Path, help="Output CSV path (default: of --lang)")
     parser.add_argument("--categories", type=Path, help="Categories dir (default: of --lang)")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     uk = args.lang == "uk"
     output = args.output or (UK_OUTPUT if uk else DEFAULT_OUTPUT)
     categories_dir = args.categories or (UK_CATEGORIES_DIR if uk else CATEGORIES_DIR)

@@ -3,9 +3,9 @@
 core/synonyms.py — Unified tool for synonym analysis and cleanup.
 
 Usage:
-    uv run python -m llm_keywords_pipeline.core.synonyms report   # write the duplicates report
-    uv run python -m llm_keywords_pipeline.core.synonyms analyze  # same as report
-    uv run python -m llm_keywords_pipeline.core.synonyms cleanup  # remove the duplicates
+    uv run llm-keywords synonyms report   # write the duplicates report
+    uv run llm-keywords synonyms analyze  # same as report
+    uv run llm-keywords synonyms cleanup  # remove the duplicates
 
 Each command takes --lang ru|uk after its name (default ru).
 """
@@ -271,9 +271,9 @@ def run_cleanup(lang: str = "ru"):
 # =============================================================================
 
 
-def main():
+def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(
-        prog="uv run python -m llm_keywords_pipeline.core.synonyms",
+        prog="uv run llm-keywords synonyms",
         description="Synonym Analysis & Cleanup Tool",
     )
     lang_option = argparse.ArgumentParser(add_help=False)
@@ -295,7 +295,7 @@ def main():
         "analyze", parents=[lang_option], help="Same as report: writes the report file"
     )
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.command == "report":
         generate_report(args.lang)

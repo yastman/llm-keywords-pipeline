@@ -95,7 +95,7 @@ with translated keywords has no CSV to sync: remove the keyword from the groups 
 ```
 
 Sync keeps top-level keys it does not own, and no command reads `excluded`, so the list
-stays as written. Sync pending CSV edits before `sync.merge_master`: it overwrites the CSV.
-`sync.merge_master --lang {lang} --excel "$LLM_KEYWORDS_PROJECT_ROOT/f.xlsx"` adds
+stays as written. Sync pending CSV edits before `llm-keywords merge`: it overwrites the CSV.
+`uv run llm-keywords merge --lang {lang} --excel "$LLM_KEYWORDS_PROJECT_ROOT/f.xlsx"` adds
 every Excel keyword missing from the `_clean.json` files back to the master CSV as an `uncategorized` row (sync skips such
 rows): delete the rows of excluded keys, so none is given a category again.

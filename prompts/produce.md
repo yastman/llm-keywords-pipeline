@@ -12,7 +12,7 @@ section Why the text exists, for this page only.
 1. **Keywords and brief.** No `_clean.json` yet: do `prompts/prepare.md` first. Then
 
    ```bash
-   uv run python -m llm_keywords_pipeline.analyze.category {slug} --lang {lang}
+   uv run llm-keywords brief {slug} --lang {lang}
    ```
 
    prints the keyword groups and the coverage target. The tone is `[niche] tone` of
@@ -67,7 +67,7 @@ stands only under an H2, H4 only under an H3.
   is no minimum: do not repeat it for the count;
 - an H2 names what the buyer finds under it, with `main_keyword` only where it reads naturally;
 - secondary and supporting keys where their meaning fits. The coverage target that
-  `analyze.category` prints helps to notice a missed topic, it is not a quota: below it, look
+  `llm-keywords brief` prints helps to notice a missed topic, it is not a quota: below it, look
   at the missing keys, add a topic the buyer needs and leave out the rest;
 - the `commercial` group (`use_in: meta_only`) stays out of the text: the full output of
   `validate.content` names each exact phrase found there, take it out.
@@ -111,7 +111,7 @@ Create `{dir}/meta/{slug}_meta.json` in the shape `validate.meta` reads:
 * `description`: 100-160 chars. Contains the main keyword.
 * `title` and `description` each name a confirmed difference of this category (Facts above).
   Promise prices or availability only when `brief.md` confirms them.
-* A draft of `generate.all_meta` is raw material: rewrite it by these rules.
+* A draft of `llm-keywords meta` is raw material: rewrite it by these rules.
 * Client phrases of `project.toml` for the language: `[meta] required_phrases` (FAIL when
   missing) and `recommended_phrases` (WARNING). None listed, none needed.
 
