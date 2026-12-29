@@ -74,25 +74,8 @@ def get_categories_dir(lang: str = "ru") -> Path:
 # =============================================================================
 
 
-def load_keywords_for_slug(slug: str, lang: str = "ru") -> tuple[list[dict], str, dict | None]:
-    """
-    D+E Fallback Pattern: Load keywords from best available source.
-
-    Priority:
-    1. {slug}_clean.json — clustered (12 keywords)
-    2. {slug}.json — raw parsed (52 keywords)
-    3. CSV fallback (ru only)
-
-    Args:
-        slug: Category slug
-        lang: Language code ("ru" or "uk")
-
-    Returns:
-        Tuple[List[Dict], str, Optional[Dict]]:
-            - keywords list (normalized to {keyword, volume}; JSON entries also carry "group")
-            - source: "clean_json", "raw_json", "csv", or "none" (uk, no JSON)
-            - extra_data: name, entity_dictionary, content_rules, stats (from clean.json)
-    """
+def load_keywords_file(slug: str, lang: str) -> tuple[list[dict], str, dict | None] | None:
+    """Steps 1 and 2 of load_keywords_for_slug; None when the category has no JSON file."""
     categories_dir = get_categories_dir(lang)
     category_dir = categories_dir / slug / "data"
 
@@ -151,6 +134,32 @@ def load_keywords_for_slug(slug: str, lang: str = "ru") -> tuple[list[dict], str
                 )
 
         return keywords, "raw_json", None
+
+    return None
+
+
+def load_keywords_for_slug(slug: str, lang: str = "ru") -> tuple[list[dict], str, dict | None]:
+    """
+    D+E Fallback Pattern: Load keywords from best available source.
+
+    Priority:
+    1. {slug}_clean.json — clustered (12 keywords)
+    2. {slug}.json — raw parsed (52 keywords)
+    3. CSV fallback (ru only)
+
+    Args:
+        slug: Category slug
+        lang: Language code ("ru" or "uk")
+
+    Returns:
+        Tuple[List[Dict], str, Optional[Dict]]:
+            - keywords list (normalized to {keyword, volume}; JSON entries also carry "group")
+            - source: "clean_json", "raw_json", "csv", or "none" (uk, no JSON)
+            - extra_data: name, entity_dictionary, content_rules, stats (from clean.json)
+    """
+    loaded = load_keywords_file(slug, lang)
+    if loaded:
+        return loaded
 
     # 3. Fallback to CSV (RU only: there is no uk semantics CSV; none without the key or file)
     if lang == "uk" or SEMANTICS_CSV is None or not SEMANTICS_CSV.is_file():
@@ -287,17 +296,6 @@ def analyze_keywords(keywords: list[dict], lang: str = "ru") -> dict:
     Returns:
         Dict с метриками и рекомендациями
     """
-    if not keywords:
-        return {
-            "count": 0,
-            "total_volume": 0,
-            "semantic_depth": "empty",
-            "need_clustering": False,
-            "all_keywords": [],
-            "core_keywords": [],
-            "commercial_keywords": [],
-        }
-
     count = len(keywords)
     total_volume = sum(kw["volume"] for kw in keywords)
 
@@ -316,7 +314,9 @@ def analyze_keywords(keywords: list[dict], lang: str = "ru") -> dict:
     primary = main_keyword({"keywords": groups})
 
     # Determine semantic depth
-    if count <= 5:
+    if count == 0:
+        semantic_depth = "empty"
+    elif count <= 5:
         semantic_depth = "shallow"
     elif count <= 15:
         semantic_depth = "medium"
@@ -406,13 +406,15 @@ def analyze_category(slug: str, lang: str = "ru") -> dict:
     l3_name = category_name(slug, extra_data, slug_to_l3.get(slug, slug))
 
     data_dir = get_categories_dir(lang) / slug / "data"
-    if not keywords_raw and lang == "uk":
+    # A JSON file with no keywords is a category to group, not a missing one
+    missing = not keywords_raw and source in ["none", "csv"]
+    if missing and lang == "uk":
         return {
             "error": f"No uk keywords for slug: {slug}. Missing {data_dir / f'{slug}_clean.json'} "
             f"(or {data_dir / f'{slug}.json'})."
         }
 
-    if not keywords_raw:
+    if missing:
         return {
             "error": f"No keywords found for slug: {slug} (lang={lang}) in "
             f"{data_dir / f'{slug}_clean.json'}, {data_dir / f'{slug}.json'} "
@@ -497,17 +499,19 @@ def list_all_categories(lang: str = "ru"):
         slug_dirs = sorted(categories_dir.iterdir()) if categories_dir.is_dir() else []
         for slug_dir in slug_dirs:
             slug = slug_dir.name
-            keywords, _, extra_data = load_keywords_for_slug(slug, lang)
-            if keywords:
+            loaded = load_keywords_file(slug, lang)
+            if loaded:
+                keywords, _, extra_data = loaded
                 name = category_name(slug, extra_data, slug_to_name.get(slug, slug))
                 entries.append((slug, name, keywords))
     else:
         source = SEMANTICS_CSV
         categories = read_semantics_csv(str(SEMANTICS_CSV))
         entries = []
-        for l3_name in categories:
+        for l3_name, csv_keywords in categories.items():
             slug = slug_for(l3_name)
-            keywords, _, extra_data = load_keywords_for_slug(slug, lang)
+            loaded = load_keywords_file(slug, lang)
+            keywords, _, extra_data = loaded or (csv_keywords, "csv", None)
             name = category_name(slug, extra_data, l3_name)
             entries.append((slug, name, keywords))
 
