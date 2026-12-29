@@ -65,9 +65,8 @@ sake. The code is the source (`core/config.py`, `validate/density.py`).
 - Classic Nausea: ≤3.5 (BLOCKER >4.0)
 - Academic Nausea: ≤9.5% (share of the top lemma among repeated significant lemmas);
   a short text may go above it without spam
-- `audit-brands` reports AI clichés, banned brands and city names.
-- `validate.uniqueness` on its own compares all pages of the language; `check` counts only the
-  pairs that name `{slug}`. A conflict of two other pages does not hold this one: report it apart.
+- `validate.uniqueness` on its own compares all pages of the language; `check` only the pairs
+  that name `{slug}`. A conflict of two other pages does not hold this one.
 
 ## 3. Review
 
@@ -88,7 +87,7 @@ No check reads grammar or the meaning of a fact. The agent who reviews the text 
 | Water <40% | Join clipped phrases into normal sentences |
 | Density >3.0% of a word or stem group (SPAM) | Replace some repeats of that word with a synonym or a pronoun |
 | Nausea too high | Replace part of the repeats with synonyms |
-| Coverage below the target | Look for a missed topic among the missing keys; none missed, leave the text |
+| Coverage below the target | Look for a missed topic among the missing keys |
 | Competitor brand found | Remove it or name the kind of product |
 | Same main keyword, H1, title or description as another page | Change it on the page it fits less |
 | Leftover marker | Remove it with its unconfirmed fact, or put in the confirmed fact |
@@ -102,11 +101,12 @@ Only these may stay:
 - coverage below the target with no topic missed;
 - density of a word, water or nausea, when a fix would make the text worse;
 - a city that `brief.md` confirms;
-- a keyword shared with another page that fits both.
+- a keyword shared with another page that fits both;
+- an absent phrase of `[meta] recommended_phrases` that does not fit the description.
 
 ## 5. Report
 
-The files stay in the data folder; nothing goes into git. Report:
+The files stay in the data folder. Report:
 
 ```text
 {slug} ({lang}): done | not done
@@ -114,7 +114,7 @@ Keywords: from the {lang} export | translated from the other language, volumes e
 Checks: the table and the RESULT line of `check`
 Numbers: the `Numbers` lines of `check`
 Warnings left: check, message, reason; or none
-Other pages: conflicts between them; or none
+Other pages (line only after a separate `validate.uniqueness` run): their conflicts; or none
 Review: done
 Owner questions: list; or none
 Files: the text and the meta

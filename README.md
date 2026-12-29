@@ -50,7 +50,7 @@ uv run llm-keywords-audit-brands tests/fixtures/valid_content.md   # try a check
 3. The agent checks each page with one command; you can run it too:
 
    ```bash
-   uv run llm-keywords check <slug> --lang ru   # PASS, WARNING, FAIL
+   uv run llm-keywords check <slug> --lang ru|uk   # PASS, WARNING, FAIL
    ```
 
 4. An agent reviews every text before the hand-over, by the list in

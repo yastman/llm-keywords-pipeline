@@ -49,7 +49,7 @@ uv run llm-keywords-audit-brands tests/fixtures/valid_content.md   # пробн�
 3. Кожну сторінку агент перевіряє однією командою, її можна запустити й самому:
 
    ```bash
-   uv run llm-keywords check <slug> --lang ru   # PASS, WARNING, FAIL
+   uv run llm-keywords check <slug> --lang ru|uk   # PASS, WARNING, FAIL
    ```
 
 4. Кожен текст перед здачею перевіряє агент за списком із
