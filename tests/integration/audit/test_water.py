@@ -6,6 +6,7 @@ import pytest
 
 from llm_keywords_pipeline.audit.water import calculate_metrics_from_text, check_water
 from llm_keywords_pipeline.validate.content import check_quality
+from tests.fixtures.real_data import UK_FIXTURE_CONTENT
 
 
 class TestCalculateMetrics:
@@ -113,6 +114,14 @@ class TestUkTokenisation:
         assert result is not None
         assert result["total_words"] == 5
         assert result["most_common_lemma"] != "п"
+
+    def test_uk_water_forms_are_one_word_in_a_page(self):
+        result = calculate_metrics_from_text(
+            UK_FIXTURE_CONTENT.read_text(encoding="utf-8"), lang="uk"
+        )
+
+        assert result is not None
+        assert (result["most_common_lemma"], result["max_frequency"]) == ("вода", 7)
 
     def test_uk_runs_no_natasha_segmenter_or_tag_morph(self, monkeypatch):
         from llm_keywords_pipeline.audit import water
