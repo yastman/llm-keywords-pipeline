@@ -79,25 +79,33 @@ _HEADINGS = {
 }
 
 
+@pytest.mark.parametrize("header", ["", "---\nslug: test\n---\n\n"])
 @pytest.mark.parametrize("lang", ["ru", "uk"])
 @pytest.mark.parametrize(
     ("levels", "skipped_line"),
     [("123", None), ("12", None), ("132", 5), ("124", 9)],
 )
-def test_skipped_heading_level_is_a_warning(tmp_path, capsys, lang, levels, skipped_line) -> None:
+def test_skipped_heading_level_is_a_warning(
+    tmp_path, capsys, header, lang, levels, skipped_line
+) -> None:
     h1, h2, h3 = _HEADINGS[lang]
     title = {"1": h1, "2": h2, "3": h3, "4": h3}
     md = tmp_path / "doc.md"
-    md.write_text(
-        "\n".join(f"{'#' * int(n)} {title[n]}\n\n{h1}.\n" for n in levels), encoding="utf-8"
-    )
+    body = "\n".join(f"{'#' * int(n)} {title[n]}\n\n{h1}.\n" for n in levels)
+    md.write_text(header + body, encoding="utf-8")
 
     result = content.validate_content(str(md), h1.lower(), lang=lang)
     content.print_results(result)
 
     out = capsys.readouterr().out
     assert ("md_lint" in result["summary"]["warnings"]) is (skipped_line is not None)
-    assert re.findall(r"Line (\d+): MD001", out) == ([str(skipped_line)] if skipped_line else [])
+    shown = re.findall(r"Line (\d+): MD001 .*«#+ (.+)»$", out, re.M)
+    line = skipped_line and skipped_line + header.count("\n")
+    assert shown == ([(str(line), h3)] if skipped_line else [])
+    stored = [v for v in result["checks"]["md_lint"]["violations"] if v["rule"] == "MD001"]
+    assert [(v["line"], h3 in v["description"]) for v in stored] == (
+        [(line, True)] if skipped_line else []
+    )
 
 
 def test_skipped_heading_level_is_shown_before_other_violations(tmp_path, capsys) -> None:
@@ -106,4 +114,6 @@ def test_skipped_heading_level_is_shown_before_other_violations(tmp_path, capsys
 
     content.print_results(content.validate_content(str(md), "пена"))
 
-    assert "- Line 27: MD001" in capsys.readouterr().out
+    shown = [line for line in capsys.readouterr().out.splitlines() if "- Line " in line]
+    assert "- Line 27: MD001" in shown[0]
+    assert ["«" in line for line in shown] == [True, False, False]

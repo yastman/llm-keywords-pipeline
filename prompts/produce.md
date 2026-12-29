@@ -45,9 +45,10 @@ Terms (delivery, payment, registration, minimum order) live only on their own in
 linked from the home text. A category text carries no terms line and no link to those
 pages.
 
-**Structure (category):** this list alone defines the structure. H3 is not required: it divides
-an H2 section that holds two or more independent types or groups of the product. No heading
-level is skipped: H3 stands only under an H2, H4 only under an H3.
+**Structure (category):** this list alone defines the structure. An H3 divides
+an H2 section that holds two or more independent types or groups of the product; these product
+subsections are optional, the H3 questions of the FAQ are not. No heading level is skipped: H3
+stands only under an H2, H4 only under an H3.
 
 1. **H1:** the category name; it contains `main_keyword`.
 2. **Opening paragraph:** its first sentence holds `main_keyword` and says what the

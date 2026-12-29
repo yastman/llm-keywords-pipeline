@@ -639,14 +639,19 @@ def check_markdown_lint(file_path: str) -> dict:
         # MD001 first: print_results shows only the first 3
         failures = sorted(scan_result.scan_failures, key=lambda f: f.rule_id != "MD001")
 
+        lines = text.split("\n")
+
         # Parse violations (limit to 10)
         for failure in failures[:10]:
+            description = failure.rule_description
+            if failure.rule_id == "MD001":
+                description += f" «{lines[failure.line_number - 1].strip()}»"
             results["violations"].append(
                 {
                     "line": failure.line_number + header_lines,
                     "column": failure.column_number,
                     "rule": failure.rule_id,
-                    "description": failure.rule_description,
+                    "description": description,
                 }
             )
 
