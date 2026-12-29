@@ -56,15 +56,7 @@ def root(data_root, monkeypatch):
 @pytest.fixture
 def passing(root):
     """Files of a UK page that every check passes."""
-    files = place_category(root, "uk", SLUG)
-    _replace(files["content"], "## Як наносити\n", "## Як наносити активну піну\n")
-    return files
-
-
-def _replace(path, old, new):
-    text = path.read_text(encoding="utf-8")
-    assert old in text
-    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    return place_category(root, "uk", SLUG)
 
 
 def _check(capsys, slug=SLUG, lang="uk"):

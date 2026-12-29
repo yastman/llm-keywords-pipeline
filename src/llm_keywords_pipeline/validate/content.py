@@ -47,7 +47,6 @@ from llm_keywords_pipeline.core.keywords import (
     KeywordMatcher,
 )
 from llm_keywords_pipeline.core.project import ProjectConfigError, get_project
-from llm_keywords_pipeline.core.seo import get_adaptive_requirements
 from llm_keywords_pipeline.core.text import (
     clean_markdown,
     count_chars_no_spaces,
@@ -104,7 +103,7 @@ def check_structure(text: str) -> dict:
 
     Required:
     - H1 (one)
-    - Intro (min 30 words)
+    - Intro (not empty; its length is informational)
     - At least 1 H2
 
     Optional (warnings):
@@ -133,7 +132,7 @@ def check_structure(text: str) -> dict:
     intro = extract_intro(text)
     intro_words = count_words(intro)
     results["intro"]["words"] = intro_words
-    results["intro"]["passed"] = intro_words >= 30
+    results["intro"]["passed"] = intro_words > 0
 
     # H2s
     h2s = extract_h2s(text)
@@ -209,9 +208,7 @@ def check_primary_keyword(
     count = matcher.count_in_row(primary_keyword, text)
     results["frequency"]["count"] = count
 
-    if count < QUALITY_THRESHOLDS["keyword_freq_min"]:
-        results["frequency"]["status"] = "LOW"
-    elif count > QUALITY_THRESHOLDS["keyword_freq_max"]:
+    if count > QUALITY_THRESHOLDS["keyword_freq_max"]:
         results["frequency"]["status"] = "HIGH"
     else:
         results["frequency"]["status"] = "OK"
@@ -278,7 +275,7 @@ def check_keyword_coverage_split(
     Uses CoverageChecker with morphology-aware matching.
 
     Core keywords: target coverage applies (WARNING if below)
-    Commercial keywords: INFO only (no penalty)
+    Commercial keywords: INFO only (no penalty); the ones found are named
 
     Args:
         text: Content text
@@ -313,8 +310,7 @@ def check_keyword_coverage_split(
             "total": comm_result["total"],
             "found": comm_result["found"],
             "coverage_percent": comm_result["coverage_percent"],
-            "note": "INFO only (for meta tags)",
-            "missing_keywords": comm_result["missing_keywords"][:10],
+            "found_keywords": [kw["keyword"] for kw in comm_result["found_keywords"]],
         },
         "overall": overall,
         "passed": core_result["passed"],
@@ -478,41 +474,11 @@ def check_strict_blacklist_only(text: str, lang: str = "ru") -> dict:
     return results
 
 
-def check_length(text: str, keywords_count: int | None = None) -> dict:
-    """
-    Check content length (informational, not blocker).
-
-    Adaptive recommended range by keywords count (if available).
-    Default soft bounds (when keywords_count is unknown): 150-600 words.
-    """
-    clean_text = clean_markdown(text)
-    words = count_words(clean_text)
-    chars = count_chars_no_spaces(text)
-
-    recommended_min = QUALITY_THRESHOLDS["words_soft_min"]
-    recommended_max = QUALITY_THRESHOLDS["words_soft_max"]
-    if keywords_count is not None:
-        try:
-            adaptive = get_adaptive_requirements(int(keywords_count))
-            rec = adaptive.get("words_recommended")
-            if rec and len(rec) == 2:
-                recommended_min, recommended_max = int(rec[0]), int(rec[1])
-        except Exception:  # noqa: S110
-            pass
-
-    status = "OK"
-    if words < recommended_min:
-        status = "WARNING_SHORT"
-    elif words > recommended_max:
-        status = "WARNING_LONG"
-
+def check_length(text: str) -> dict:
+    """Content length, informational: it never changes the verdict."""
     return {
-        "words": words,
-        "chars_no_spaces": chars,
-        "status": status,
-        "keywords_count": keywords_count,
-        "recommended_words": (recommended_min, recommended_max),
-        "note": "Length is informational (adaptive by keywords_count when available).",
+        "words": count_words(clean_markdown(text)),
+        "chars_no_spaces": count_chars_no_spaces(text),
     }
 
 
@@ -740,7 +706,7 @@ def validate_content(
 
     # Run all checks
     # NOTE: In SEO mode, we keep structure output for visibility, but do not enforce
-    # intro length / H2 count as blockers (blockers are defined below).
+    # intro / H2 count as blockers (blockers are defined below).
     structure = check_structure(text)
 
     primary_kw = check_primary_keyword(text, primary_keyword, lang=lang, use_semantic=use_semantic)
@@ -764,9 +730,6 @@ def validate_content(
         if "core" in coverage:
             coverage["core"]["target"] = None
             coverage["core"]["passed"] = True
-            coverage["commercial"]["note"] = (
-                "SEO mode: commercial keywords belong to meta/structured data."
-            )
         else:
             coverage["target"] = None
             coverage["passed"] = True
@@ -784,21 +747,7 @@ def validate_content(
     else:
         quality = check_quality(text, lang=lang)
         blacklist = check_blacklist_phrases(text, lang)
-    inferred_keywords_count: int | None = None
-    if core_keywords is not None or commercial_keywords is not None:
-        inferred_keywords_count = len(set((core_keywords or []) + (commercial_keywords or [])))
-    elif all_keywords:
-        inferred_keywords_count = len(set(all_keywords))
-
-    # Tests (and some integrations) monkeypatch `check_length` with a 1-arg lambda,
-    # so keep the call signature tolerant.
-    try:
-        length = check_length(text, keywords_count=inferred_keywords_count)
-    except TypeError:
-        try:
-            length = check_length(text, inferred_keywords_count)
-        except TypeError:
-            length = check_length(text)
+    length = check_length(text)
 
     # Content standards ([content_standards] of project.toml), quality mode only
     if mode == "quality":
@@ -814,8 +763,6 @@ def validate_content(
         }
 
     if mode == "seo":
-        length["status"] = "INFO"
-        length["note"] = "SEO mode: length is informational only."
         md_lint = {
             "overall": "SKIPPED",
             "note": "SEO mode: markdown lint disabled.",
@@ -853,8 +800,6 @@ def validate_content(
             warnings.append("quality")
         if blacklist["overall"] == "WARNING":
             warnings.append("blacklist")
-        if length["status"].startswith("WARNING"):
-            warnings.append("length")
         if md_lint["overall"] == "WARNING":
             warnings.append("md_lint")
         elif md_lint["overall"] == "SKIPPED":
@@ -961,11 +906,11 @@ def print_results(results: dict, footer: bool = True):
             )
         if core["missing_keywords"]:
             print(f"   │  Missing: {', '.join(core['missing_keywords'][:5])}...")
-        print(
-            f"   └─ Commercial: {comm['found']}/{comm['total']} ({comm['coverage_percent']}%) [INFO only]"
-        )
-        if comm["missing_keywords"]:
-            print(f"      → For meta: {', '.join(comm['missing_keywords'][:3])}...")
+        print(f"   └─ Commercial: {comm['found']} of {comm['total']} in the text [INFO only]")
+        if comm["found_keywords"]:
+            print("      → Take out of the text if `use_in: meta_only`:")
+            for keyword in comm["found_keywords"]:
+                print(f"        - {keyword}")
     else:
         # Legacy format
         print(f"   Found: {cov['found']}/{cov['total']} ({cov['coverage_percent']}%)")
@@ -1016,14 +961,6 @@ def print_results(results: dict, footer: bool = True):
     print(f"{icon} LENGTH (informational):")
     print(f"   Words: {length['words']}")
     print(f"   Chars (no spaces): {length['chars_no_spaces']}")
-    if length.get("recommended_words"):
-        rec_min, rec_max = length["recommended_words"]
-        kwc = length.get("keywords_count")
-        if kwc is not None:
-            print(f"   Target (by {kwc} keywords): {rec_min}-{rec_max} words")
-        else:
-            print(f"   Target: {rec_min}-{rec_max} words")
-    print(f"   Status: {length['status']}")
     print()
 
     # Content standards
