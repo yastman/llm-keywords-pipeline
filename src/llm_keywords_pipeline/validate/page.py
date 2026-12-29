@@ -9,7 +9,7 @@ from pathlib import Path
 from llm_keywords_pipeline.analyze.category import analyze_category
 from llm_keywords_pipeline.audit import ner_brands, water
 from llm_keywords_pipeline.core import config
-from llm_keywords_pipeline.core.clean_json import keyword_entries, main_keyword, read_json
+from llm_keywords_pipeline.core.clean_json import keyword_groups, main_keyword, read_json
 from llm_keywords_pipeline.core.keywords import KeywordMatcher
 from llm_keywords_pipeline.core.project import get_project
 from llm_keywords_pipeline.core.text import strip_front_matter
@@ -76,8 +76,8 @@ def _structural(slug: str, lang: str) -> str:
     return "PASS" if result["status"] == "OK" else "FAIL"
 
 
-def _numbers(text: Path, keyword: str, meta_only: list[str], lang: str) -> str:
-    """What the page owner needs whatever the verdicts are: report values, meta_only phrases."""
+def _numbers(text: Path, keyword: str, data: dict, lang: str) -> str:
+    """What the page owner needs whatever the verdicts are: report values, commercial phrases."""
     body = strip_front_matter(text.read_text(encoding="utf-8"))
     main = density.check_keyword_density(body, keyword, lang)
     print(f"main keyword «{keyword}»: {main['exact_density']:.2f}% {main['status']}")
@@ -85,9 +85,15 @@ def _numbers(text: Path, keyword: str, meta_only: list[str], lang: str) -> str:
         print(f"water: {metrics['water_percent']:.1f}%")
         print(f"classic nausea: {metrics['classic_nausea']:.2f}")
         print(f"academic nausea: {metrics['academic_nausea']:.1f}%")
+    commercial = dict.fromkeys(
+        kw["keyword"]
+        for group, entries in keyword_groups(data).items()
+        for kw in entries
+        if group == "commercial" or kw.get("use_in") == "meta_only"
+    )
     matcher = KeywordMatcher(lang)
-    if found := [phrase for phrase in meta_only if matcher.match_exact(phrase, body)]:
-        print(f"\nTake out of the text (`use_in: meta_only`): {', '.join(found)}")
+    if found := [phrase for phrase in commercial if matcher.match_exact(phrase, body)]:
+        print(f"\nTake out of the text (`commercial` or `use_in: meta_only`): {', '.join(found)}")
     return "PASS"
 
 
@@ -106,7 +112,7 @@ def _run(check: Callable[[], str]) -> tuple[str, str]:
 
 
 def check_page(slug: str, lang: str) -> int:
-    """Print the verdicts, the numbers, meta_only phrases in the text, output of non-PASS checks."""
+    """Print the verdicts, the numbers, commercial phrases in the text, output of non-PASS checks."""
     if missing := [name for name in _libraries(lang) if find_spec(name) is None]:
         print(f"❌ Not installed: {', '.join(missing)}; run `uv sync`")
         return 2
@@ -150,14 +156,7 @@ def check_page(slug: str, lang: str) -> int:
     results = {name: _run(check) for name, check in checks.items()}
     for name, (verdict, _) in results.items():
         print(f"{name:<20} -> {verdict}")
-    _, numbers = _run(
-        lambda: _numbers(
-            text,
-            keyword,
-            [kw["keyword"] for kw in keyword_entries(data) if kw.get("use_in") == "meta_only"],
-            lang,
-        )
-    )
+    _, numbers = _run(lambda: _numbers(text, keyword, data, lang))
     print(f"\nNumbers:\n{numbers.strip()}")
     for name, (verdict, output) in results.items():
         if verdict != "PASS":
