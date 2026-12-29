@@ -6,6 +6,7 @@ import pytest
 
 from llm_keywords_pipeline.analyze import category
 from llm_keywords_pipeline.batch import generate
+from llm_keywords_pipeline.core.project import load_project
 
 SLUG = "konfety"
 WORDS = {
@@ -191,6 +192,70 @@ def test_list_without_categories_fails_naming_the_folder(root, lang):
     assert exc.value.code == (
         f"No {lang} categories with keywords in: {category.get_categories_dir(lang)}"
     )
+
+
+def test_csv_volume_with_a_space_keeps_the_keyword(root, monkeypatch, capsys):
+    csv_path = root / "structure.csv"
+    csv_path.write_text(f"L3: {SLUG},,\nконфеты,,1\u00a0900\nбез частоты,,нет\n", encoding="utf-8")
+    monkeypatch.setattr(category, "SEMANTICS_CSV", csv_path)
+
+    keywords = json.loads(brief(capsys, "ru", "--json"))["keywords"]["all_keywords"]
+    assert keywords == [{"keyword": "конфеты", "volume": 1900}]
+
+
+def list_csv(root, monkeypatch, capsys, names, folders):
+    """--list with a structure CSV of names and a _clean.json of 3 keywords in each folder."""
+    csv_path = root / "structure.csv"
+    csv_path.write_text("".join(f"L3: {n},,\n{n},,100\n" for n in names), encoding="utf-8")
+    monkeypatch.setattr(category, "SEMANTICS_CSV", csv_path)
+    for folder in folders:
+        path = root / "categories" / folder / "data" / f"{folder}_clean.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"keywords": grouped("ru")}), encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        category.main(["--list"])
+    assert exc.value.code == 0
+    return capsys.readouterr()
+
+
+@pytest.mark.parametrize(
+    ("name", "slug", "folder", "value"),
+    [
+        ("Очистители стёкол", "ochistiteli-styokol", "ochistiteli-stekol", "ochistiteli-stekol"),
+        ("Воски", "voski", "car-wax", "<folder>"),
+    ],
+)
+def test_list_names_the_slug_line_of_a_category_with_another_folder(
+    data_root, root, monkeypatch, capsys, name, slug, folder, value
+):
+    names = [name, "Конфеты"]
+    result = list_csv(root, monkeypatch, capsys, names, [folder, "konfety"])
+    assert result.err == (
+        f"⚠️  {name}: no folder {slug}. If it has another folder, "
+        f'set in [slugs.ru] of project.toml: "{name}" = "{value}"\n'
+        f"Folders with no category in the CSV: {folder}\n"
+    )
+
+    line = f'[slugs.ru]\n"{name}" = "{folder}"\n'
+    (root / "project.toml").write_text(line, encoding="utf-8")
+    load_project.cache_clear()
+    result = list_csv(root, monkeypatch, capsys, names, [])
+    assert result.err == ""
+    assert [row.split()[0] for row in result.out.splitlines() if " 960 " in row] == [
+        folder,
+        "konfety",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("names", "folders"),
+    [(["Конфеты", "Воски"], ["konfety"]), (["Конфеты"], ["konfety", "l2-hub"])],
+    ids=["no folder yet", "folder outside the CSV"],
+)
+def test_list_is_silent_when_no_folder_can_be_the_category(
+    data_root, root, monkeypatch, capsys, names, folders
+):
+    assert list_csv(root, monkeypatch, capsys, names, folders).err == ""
 
 
 def test_list_of_a_csv_without_categories_fails_naming_the_csv(root, monkeypatch):

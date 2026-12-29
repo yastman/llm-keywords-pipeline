@@ -1,9 +1,8 @@
-import json
 import re
 import sys
 from pathlib import Path
 
-from llm_keywords_pipeline.core.clean_json import keyword_entries
+from llm_keywords_pipeline.core.clean_json import keyword_entries, read_json
 from llm_keywords_pipeline.core.config import CATEGORIES_DIR
 from llm_keywords_pipeline.core.project import get_project
 from llm_keywords_pipeline.core.text import (
@@ -61,8 +60,7 @@ def check_category(slug: str, lang: str = "ru") -> dict:
         }
 
     try:
-        with open(json_path, encoding="utf-8") as f:
-            data = json.load(f)
+        data = read_json(json_path)
     except Exception as e:
         return {
             "slug": slug,

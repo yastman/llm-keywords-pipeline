@@ -22,7 +22,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from llm_keywords_pipeline.core.clean_json import main_keyword
+from llm_keywords_pipeline.core.clean_json import main_keyword, read_json
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, QUALITY_THRESHOLDS
 from llm_keywords_pipeline.core.project import load_project
 from llm_keywords_pipeline.validate.meta import validate_h1
@@ -54,8 +54,7 @@ DESCRIPTION_FILLER = {
 def load_json(filepath: Path, silent: bool = False) -> dict | None:
     """Load JSON file safely."""
     try:
-        with open(filepath, encoding="utf-8") as f:
-            return json.load(f)
+        return read_json(filepath)
     except FileNotFoundError:
         if not silent:
             print(f"  ⚠️ File not found: {filepath.name}")

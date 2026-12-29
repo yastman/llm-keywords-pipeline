@@ -12,6 +12,7 @@ from llm_keywords_pipeline.core.clean_json import (
     FLAT_GROUP,
     keyword_entries,
     keyword_groups,
+    parse_volume,
     read_json,
     refresh_stats_totals,
     set_keyword_groups,
@@ -57,7 +58,9 @@ def load_master_csv(csv_path: Path) -> list[dict]:
     with open(csv_path, encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
         for row in reader:
-            row["volume"] = int(row["volume"]) if row["volume"] else None
+            cell = row["volume"]
+            # int() raises on a cell with no number
+            row["volume"] = (parse_volume(cell) or int(cell)) if cell else None
             rows.append(row)
     return rows
 

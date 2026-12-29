@@ -5,14 +5,13 @@
 """
 
 import argparse
-import json
 import sys
 from collections import defaultdict
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
-from llm_keywords_pipeline.core.clean_json import keyword_entries
+from llm_keywords_pipeline.core.clean_json import keyword_entries, read_json
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, UK_CATEGORIES_DIR
 from llm_keywords_pipeline.core.coverage import keyword_key
 from llm_keywords_pipeline.core.project import get_project
@@ -48,8 +47,7 @@ def find_duplicates_in_keywords(keywords: list) -> list:
 
 def analyze_category(json_path: Path) -> dict | None:
     """Анализирует одну категорию на дубли."""
-    with open(json_path, encoding="utf-8") as f:
-        data = json.load(f)
+    data = read_json(json_path)
 
     keywords = keyword_entries(data)
     if not keywords:

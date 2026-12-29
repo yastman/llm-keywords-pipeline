@@ -33,7 +33,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from llm_keywords_pipeline.core.clean_json import main_keyword
+from llm_keywords_pipeline.core.clean_json import main_keyword, read_json
 from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS
 from llm_keywords_pipeline.core.keywords import KeywordMatcher, keyword_matches_text
 from llm_keywords_pipeline.core.project import exit_on_broken_project, get_project
@@ -71,12 +71,6 @@ MARKETING_FLUFF = [
 
 
 # from typing import Any
-
-
-def load_json(path: str) -> dict[str, Any]:
-    """Load JSON file."""
-    with open(path, encoding="utf-8") as f:
-        return json.load(f)
 
 
 def get_primary_keywords(keywords_data: dict[str, Any]) -> list[str]:
@@ -412,7 +406,7 @@ def validate_meta_file(
 
     # Load meta file
     try:
-        meta = load_json(meta_path)
+        meta = read_json(meta_path)
     except Exception as e:
         results["errors"].append(f"Cannot load meta file: {e}")
         return results
@@ -432,7 +426,7 @@ def validate_meta_file(
     # The keywords file when given, else keywords_in_content of the meta file
     if keywords_path is not None:
         try:
-            primary_keywords = get_primary_keywords(load_json(keywords_path))
+            primary_keywords = get_primary_keywords(read_json(keywords_path))
             if not primary_keywords:
                 results["errors"].append(f"No main keyword in keywords file: {keywords_path}")
         except Exception as e:

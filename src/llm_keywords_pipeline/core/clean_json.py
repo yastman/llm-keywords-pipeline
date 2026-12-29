@@ -17,13 +17,22 @@ from typing import Any
 FLAT_GROUP = ""
 
 
-def read_json(path: Path) -> Any:
+def read_json(path: Path | str) -> Any:
     """Parse a UTF-8 JSON file, with or without a BOM; an error names the file."""
     try:
-        return json.loads(path.read_text(encoding="utf-8-sig"))
+        with open(path, encoding="utf-8-sig") as f:
+            return json.load(f)
     except ValueError as e:
         e.add_note(f"File: {path}")
         raise
+
+
+def parse_volume(cell: Any) -> int | None:
+    """Volume of an Excel or CSV cell ("1 900" is 1900); None when it holds no number."""
+    try:
+        return int("".join(cell.split()) if isinstance(cell, str) else cell)
+    except (ValueError, TypeError):
+        return None
 
 
 def write_text_atomic(path: Path, text: str) -> None:

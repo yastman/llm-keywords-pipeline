@@ -155,6 +155,17 @@ class TestCommand:
         result = run({"cat": data}, {"a": 10}, encoding="utf-8-sig")
         assert result["cat"]["keywords"] == [{"keyword": "a", "volume": 10}]
 
+    @pytest.mark.parametrize("space", [" ", "\u00a0", "\u202f"], ids=["space", "nbsp", "narrow"])
+    def test_volume_with_a_space(self, run, space):
+        data = {"keywords": [{"keyword": "a", "volume": 1}]}
+        result = run({"cat": data}, {"a": f"1{space}900"})
+        assert result["cat"]["keywords"] == [{"keyword": "a", "volume": 1900}]
+
+    @pytest.mark.parametrize("cell", ["", "нет"])
+    def test_cell_without_a_number_stops_the_run(self, run, cell):
+        with pytest.raises(ValueError, match=f"invalid literal .*: '{cell}'"):
+            run({"cat": {"keywords": []}}, {"a": cell})
+
     def test_broken_file_stops_before_any_write(self, run, tmp_path, capsys):
         data = {"keywords": [{"keyword": "a", "volume": 1}]}
         with pytest.raises(json.JSONDecodeError):
