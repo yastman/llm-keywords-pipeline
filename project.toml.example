@@ -6,7 +6,7 @@
 
 [project]
 brand = "SweetBox"            # meta title suffix " | SweetBox"; unset = no suffix
-site = "shop.example"         # read into the config; no command uses it yet
+site = "shop.example"         # validate.sources: links to this host are internal; unset = only "/..." links
 languages = ["uk", "ru"]      # read into the config; no command uses it yet
 
 [paths]
