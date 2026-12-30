@@ -120,11 +120,15 @@ def test_info_page_home_and_external_link_are_not_reported(shop, address):
         "<A class='x' href='{}' target=_blank><b>Набори</b></A>",
         "[Набори][l]\n\n[l]: {}",
         "[Набори][L]\n\n[l]: <{}> 'Набори'",
+        "[Набори][l]\n\n[l]:\n  {}",
         "[Набори][]\n\n[набори]: {}",
         "[Набори]\n\n[набори]: {}",
         "[![Набори](/foto.jpg)]({})",
     ],
-    ids=["html", "html attributes", "reference", "title", "collapsed", "shortcut", "image"],
+    ids=[
+        *("html", "html attributes", "reference", "title", "next line", "collapsed"),
+        *("shortcut", "image"),
+    ],
 )
 def test_each_form_of_a_link_is_seen(shop, link):
     where = "WARNING uk/categories/home/content/home_uk.md:3:"
@@ -153,7 +157,10 @@ def test_generic_text_of_a_reference_and_of_an_html_link(shop, link):
     assert "home_uk.md:3: generic link text" in warnings[0]
 
 
-@pytest.mark.parametrize("link", ["[Набори]()", "[Набори](<>)", '<a href="">Набори</a>'])
+@pytest.mark.parametrize(
+    "link",
+    ["[Набори]()", "[Набори](<>)", '<a href="">Набори</a>', "[Набори][l]\n\n[l]: <>"],
+)
 def test_link_with_no_address_is_named(shop, link):
     assert shop(home=f"{BOTH}\n\n{link}\n") == (
         1,
@@ -167,9 +174,10 @@ def test_link_with_no_address_is_named(shop, link):
         "![тут][l]\n\n[l]: /foto",
         "Набір [тут] і [там][x].",
         "Вага[^1].\n\n[^1]: Вага без коробки.",
+        "Набір [там][l].\n\n[l]:\n\nВага без коробки.",
         '<a name="tut">тут</a>',
     ],
-    ids=["image", "brackets", "footnote", "anchor"],
+    ids=["image", "brackets", "footnote", "no definition", "anchor"],
 )
 def test_what_only_looks_like_a_link_is_not_reported(shop, text):
     assert shop(home=f"{BOTH}\n\n{text}\n") == (0, [])

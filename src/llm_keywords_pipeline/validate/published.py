@@ -4,7 +4,7 @@ import argparse
 import re
 import unicodedata
 import zlib
-from bisect import bisect_left, bisect_right
+from bisect import bisect_right
 from email.message import Message
 from html.parser import HTMLParser
 from http.client import HTTPException
@@ -60,7 +60,7 @@ class Page(HTMLParser):
         self.robots: list[tuple[str, str]] = []  # name of the meta tag and its content
         self.h1: list[str] = []
         self.password_form = False  # after the last H1: one above it is a login of the header
-        self.lines: list[str] = []
+        self.lines: list[str] = []  # without those of <nav>: a menu repeats headings of the text
         # Of each line: the heading above it, the cells of its table row, its links
         self.places: list[tuple[str, list[str] | None, list[str]]] = []
         self._text = ""  # of the line being read
@@ -70,6 +70,7 @@ class Page(HTMLParser):
         self._link = ("", 0)  # address and where its text starts in the line
         self._hidden = ""
         self._in_h1 = False
+        self._navs = 0  # open <nav> tags
         self.feed(html)
         self.close()
         self._end_line()
@@ -83,7 +84,9 @@ class Page(HTMLParser):
                 self.titles.append("")
         elif tag in BLOCK_TAGS:
             self._end_line()
-        if tag == "tr":
+        if tag == "nav":
+            self._navs += 1
+        elif tag == "tr":
             self._row = []
         elif tag == "a":
             self._link = (dict(attrs).get("href") or "", len(self._text))
@@ -108,7 +111,9 @@ class Page(HTMLParser):
             return
         if tag in BLOCK_TAGS:
             self._end_line()
-        if tag == "h1":
+        if tag == "nav":
+            self._navs -= 1
+        elif tag == "h1":
             self._in_h1 = False
         elif tag in ("h2", "h3", "h4", "h5", "h6") and self.lines:
             self._heading = self.lines[-1]
@@ -131,7 +136,7 @@ class Page(HTMLParser):
 
     def _end_line(self) -> None:
         self._add("\n")
-        if line := normalize(self._text):
+        if self._navs <= 0 and (line := normalize(self._text)):
             self.lines.append(line)
             self.places.append((self._heading, self._row, self._links))
             if self._row is not None:
@@ -147,33 +152,30 @@ def normalize(text: str) -> str:
 def find_blocks(blocks: list[str], text: str) -> dict[int, tuple[int, int]]:
     """Places of the blocks that stand in the lines of the page whole and in the same order.
 
-    The order keeps a word of the menu from passing for a heading of the text. Of two orders the
-    one with more text wins: a paragraph in its place, not a heading in the menu above it.
+    The order keeps a word of the menu from passing for a heading of the text.
     """
-    # Chains of blocks found in order: where each ends, its length of text, its block numbers.
-    # A chain stays only while no other one has as much text and ends as early
+    # ends[n] is the earliest end of n blocks found in order; places[n] are the places where a block
+    # is the n-th at most: start, end, number of the block
     ends: list[int] = [0]
-    sizes: list[int] = [0]
-    chains: list[tuple] = [()]
-    places = []
+    places: list[list[tuple[int, int, int]]] = [[]]
     for number, block in enumerate(blocks):
         # A site may break a line inside a block, so any space may be a line end
         pattern = r"\s".join(map(re.escape, block.split()))
-        places.append([m.span() for m in re.finditer(rf"^{pattern}$", text, re.MULTILINE)])
-        for start, end in reversed(places[-1]):
-            before = bisect_right(ends, start) - 1
-            size = sizes[before] + len(block)
-            if size > sizes[bisect_right(ends, end) - 1]:
-                worse = slice(bisect_left(ends, end), bisect_right(sizes, size))
-                chains[worse] = [(number, chains[before])]
-                ends[worse], sizes[worse] = [end], [size]
+        matches = re.finditer(rf"^{pattern}$", text, re.MULTILINE)
+        for start, end in reversed([m.span() for m in matches]):
+            n = bisect_right(ends, start)
+            if n == len(ends):
+                ends.append(end)
+                places.append([])
+            ends[n] = min(ends[n], end)
+            places[n].append((start, end, number))
     found = {}
-    chain, limit = chains[-1], ends[-1]
-    while chain:
-        number, chain = chain
+    below, limit = len(blocks), ends[-1]
+    for level in reversed(places[1:]):
         # The latest place, next to the rest of the text and not in the menu above it
-        found[number] = max(place for place in places[number] if place[1] <= limit)
-        limit = found[number][0]
+        start, end, below = max(p for p in level if p[1] <= limit and p[2] < below)
+        found[below] = (start, end)
+        limit = start
     return found
 
 
@@ -331,7 +333,7 @@ def compare(slug: str, lang: str, url: str) -> list[str]:
         found.append(differ("H1", [h1], page_h1 or [""]))
     for run, in_place in text_differences(blocks, text, places):
         rows = [differ("Text", [blocks[number] for number in run], in_place)]
-        for number in run if places else ():
+        for number in run:
             heading, cells, links = file_text.places[number]
             where = f"after the heading «{heading}»" if heading else "before the first heading"
             if cells:

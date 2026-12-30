@@ -31,8 +31,10 @@ _LINK_RE = re.compile(
     r"|<(?P<auto>https?://[^\s>]+)>",
     re.IGNORECASE | re.DOTALL,
 )
-# [ref]: address "title"
-_REF_RE = re.compile(r"^ {0,3}\[([^\]]+)\]:[ \t]*<?([^\s>]+)>?[ \t]*(?:[\"'(].*)?$", re.MULTILINE)
+# [ref]: address "title"; the address may stand on the next line
+_REF_RE = re.compile(
+    r"^ {0,3}\[([^\]]+)\]:[ \t]*\n?[ \t]*(?=\S)<?([^\s>]*)>?[ \t]*(?:[\"'(].*)?$", re.MULTILINE
+)
 # Terms and contacts stand here; the other sections cite category pages as sources of goods facts
 _FACTS_RE = re.compile(r"^## Facts[ \t]*$.*?(?=^## |\Z)", re.MULTILINE | re.DOTALL)
 _GENERIC = {
@@ -111,7 +113,8 @@ def main(argv: list[str] | None = None) -> int:
         text = _read(file, _read_text)
         body = strip_front_matter(text)
         refs = {name.lower(): address for name, address in _REF_RE.findall(body)}
-        body = _REF_RE.sub("", body)
+        # The line breaks stay: the line of a link is counted from the end
+        body = _REF_RE.sub(lambda m: "\n" * m[0].count("\n"), body)
         for m in _LINK_RE.finditer(body):
             label = m["label"] or m["html"] or ""
             targets = (m["address"], m["href"], m["auto"], refs.get((m["ref"] or label).lower()))

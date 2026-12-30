@@ -263,6 +263,36 @@ def test_heading_repeated_in_the_menu_is_the_missing_one(check):
     assert "   file: SweetBox продає" not in out
 
 
+@pytest.mark.parametrize("intro", ["Оптом.", "Цукерки."], ids=["shorter", "equal"])
+@pytest.mark.parametrize("tag", ["nav", "div"])
+def test_missing_heading_of_the_menu_after_a_short_intro(check, shop, intro, tag):
+    _write_text(shop, intro, "## Доставка", LAST)
+
+    code, out = check((INTRO, intro), ("<h2>Доставка</h2>", ""), ("nav>", f"{tag}>"))
+
+    assert (code, out.count("❌"), out.count("file: ")) == (1, 1, 1), out
+    assert "   file: Доставка\n" in out
+
+
+@pytest.mark.parametrize("home", ["SweetBox", "<nav>SweetBox</nav>"], ids=["menu", "nested menu"])
+def test_two_missing_headings_of_the_menu(check, shop, home):
+    _write_text(shop, "Оптом.", "## Доставка", "## Оплата", LAST)
+
+    code, out = check(
+        (INTRO, "Оптом."),
+        ("<h2>Доставка</h2>", ""),
+        ("Доставка</a>", "Доставка</a><p>Оплата</p>"),
+        ('<a href="/">SweetBox</a>', home),
+    )
+
+    assert (code, out.count("❌"), out.count("file: ")) == (1, 1, 2), out
+    assert "   file: Доставка\n   file: Оплата\n" in out
+
+
+def test_extra_end_tag_of_a_menu_does_not_hide_the_text(check):
+    assert check(("</nav>", "</nav></nav>"))[0] == 0
+
+
 MENU = ('<a href="/dostavka">Доставка</a>', "<p>Як обрати</p>")
 
 
@@ -286,7 +316,9 @@ def test_page_with_none_of_the_text(check, site):
 
     assert code == 1
     assert f"   file: {LAST}\n   page: (no text block matched whole)\n" in out
-    assert "where: " not in out
+    assert "table row «Велика | 1 000 г»\n" in out
+    assert "   link in the file: [Чорний шоколад](/chornyi-shokolad)\n" in out
+    assert "after the heading «Доставка», the last block of the text\n" in out
 
 
 @pytest.mark.parametrize("value", ["noindex", "NONE", "googlebot: noindex, nofollow"])
@@ -557,8 +589,9 @@ def test_broken_project_toml_is_one_line(shop, site, capsys):
         (["А", "Б", "В"], ["Б", "В", "А"], ["А"]),
         (["Да", "Б", "В"], ["Б", "В", "Да", "Да", "Да"], ["Да"]),
         (["Вага 10"], ["Вага 100"], ["Вага 10"]),
+        (["А", "А Б", "Б"], ["А", "Б"], ["А Б"]),
     ],
-    ids=["repeated", "moved", "one block used once", "part of a line"],
+    ids=["repeated", "moved", "one block used once", "part of a line", "two lines or one block"],
 )
 def test_missing_blocks(blocks, lines, missing):
     found = find_blocks(blocks, "\n".join(lines))
@@ -571,6 +604,10 @@ def test_found_blocks_stand_next_to_each_other():
     found = find_blocks(["А", "Б"], "\n".join(["А", "В", "А", "Б", "А"]))
 
     assert found == {0: (4, 5), 1: (6, 7)}
+
+
+def test_the_first_of_two_equal_blocks_is_found_above_the_next_block():
+    assert find_blocks(["А", "Б", "А"], "А\nБ") == {0: (0, 1), 1: (2, 3)}
 
 
 def test_national_domain_in_ascii():
