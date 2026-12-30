@@ -42,7 +42,9 @@ def read_csv_rows(csv_file: Path, columns: Sequence[str]) -> list[dict[str, str]
     except UnicodeDecodeError:
         print(f"❌ {csv_file}: not UTF-8; save the export as CSV in UTF-8", file=sys.stderr)
         sys.exit(2)
-    reader = csv.DictReader(io.StringIO(text))
+    readers = [csv.DictReader(io.StringIO(text), delimiter=separator) for separator in ",;"]
+    # The separator that finds more of the columns in the header; a tie is a comma
+    reader = max(readers, key=lambda r: len(set(columns) & set(r.fieldnames or [])))
     check_columns(csv_file, reader.fieldnames or [], columns)
     return list(reader)
 
