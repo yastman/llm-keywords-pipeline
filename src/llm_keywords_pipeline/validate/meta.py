@@ -621,7 +621,7 @@ def main():
     if len(sys.argv) < 2:
         print(__doc__)
         sys.exit(2)
-    if sys.argv[1] in ("-h", "--help"):
+    if "-h" in sys.argv or "--help" in sys.argv:
         print(__doc__)
         sys.exit(0)
 

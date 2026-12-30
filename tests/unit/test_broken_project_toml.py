@@ -183,15 +183,38 @@ def test_check_help_works(tmp_path, case):
     assert "Run every check of one page" in result.stdout
 
 
+# Commands that parse sys.argv by hand; the others leave the place of --help to argparse
+@pytest.mark.parametrize("body", [b"", BROKEN["invalid TOML"][0]], ids=["good", "broken"])
+@pytest.mark.parametrize("flag", ["-h", "--help"])
+@pytest.mark.parametrize(
+    ("module", "args"),
+    [
+        ("validate.meta", ["--all"]),
+        ("validate.meta", ["meta.json", "--lang", "uk"]),
+        ("validate.seo", ["text.md", "цукерки"]),
+        ("audit.ner_brands", ["text.md"]),
+    ],
+)
+def test_help_works_after_other_arguments(tmp_path, module, args, flag, body):
+    (tmp_path / "project.toml").write_bytes(body)
+
+    result = _command(tmp_path, module, *args, flag)
+
+    assert (result.returncode, result.stderr) == (0, "")
+    assert "usage" in result.stdout.lower()
+
+
+@pytest.mark.parametrize("lang", [[], ["--lang", "ru"]], ids=["", "--lang"])
 @pytest.mark.parametrize("case", BROKEN)
-def test_content_json_holds_the_reason(tmp_path, case):
+def test_content_json_holds_the_reason(tmp_path, case, lang):
     body, reason = BROKEN[case]
     (tmp_path / "project.toml").write_bytes(body)
 
-    result = _run(tmp_path, "validate.content", "python -m", "--json")
+    result = _run(tmp_path, "validate.content", "python -m", "--json", *lang)
 
     assert (result.returncode, "Traceback" in result.stderr) == (2, False)
-    output = json.loads(result.stdout)
+    [line] = result.stdout.splitlines()
+    output = json.loads(line)
     assert output["summary"]["overall"] == "FAIL"
     assert str(tmp_path / "project.toml") in output["error"]
     assert reason in output["error"]

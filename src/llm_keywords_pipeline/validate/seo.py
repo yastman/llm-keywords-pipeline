@@ -227,7 +227,7 @@ def main(argv: list[str] | None = None, footer: bool = True) -> int:
     """CLI entry point (returns exit code); footer: print the overall verdict."""
     argv = sys.argv[1:] if argv is None else argv
 
-    help_requested = bool(argv) and argv[0] in ("-h", "--help")
+    help_requested = "-h" in argv or "--help" in argv
     if help_requested or len(argv) < 2:
         print('Usage: uv run llm-keywords-check-seo <file.md> "<main_keyword>"')
         print('Example: uv run llm-keywords-check-seo content.md "активная пена"')

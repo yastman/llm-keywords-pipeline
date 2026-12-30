@@ -1015,10 +1015,10 @@ def print_results(results: dict, footer: bool = True):
 
 
 def _fail(message: str, output_json: bool) -> NoReturn:
-    """Stop with exit 2; under --json the reason is a FAIL result on stdout."""
+    """Stop with exit 2; under --json the reason is a FAIL result in one line."""
     if output_json:
         summary = {"overall": "FAIL", "blockers": ["error"], "warnings": []}
-        print(json.dumps({"error": message, "summary": summary}, ensure_ascii=False, indent=2))
+        print(json.dumps({"error": message, "summary": summary}, ensure_ascii=False))
     else:
         print(f"❌ {message}")
     sys.exit(2)
