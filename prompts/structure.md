@@ -13,7 +13,8 @@ export of each language, a file in `sources/`.
 - `structure.md`: the proposal for the owner, one for all languages;
 - `structure_keywords_{lang}.csv`: the place of each keyword of the export.
 
-After the owner's answer also the section `Categories` of `brief.md`.
+After the owner's answer also the section `Categories` of `brief.md`. Write reasons and questions in
+the owner's language; headings, actions, statuses and words in `backticks` stay as they stand here.
 **Done when:** the row counts match (section 3), and after a proposal the owner has answered on each
 row and `brief.md` holds the approved list.
 
@@ -50,8 +51,8 @@ row and `brief.md` holds the approved list.
    filter, unless the value has its own demand and its own assortment. Google sees
    [often no good reason](https://developers.google.com/crawling/docs/faceted-navigation) to let
    filtered lists be crawled.
-6. **An existing category is renamed, merged or removed only with the mark** `URL changes, redirect
-   needed: {old URL} → {new URL}` in the reason. A new label alone is `keep`, the label in the reason.
+6. **An existing category is renamed, merged or removed only with a redirect** `{old URL} → {new URL}`
+   in the reason, which says that the URL changes. A new label alone is `keep`, the label in the reason.
 
 Parent: the shop is a tree that a buyer walks
 [by links](https://developers.google.com/search/docs/specialty/ecommerce/help-google-understand-your-ecommerce-site-structure),
@@ -60,42 +61,45 @@ menu → category → subcategory → product. A top category has the parent `-`
 ## 3. Give each keyword one place
 
 Copy every row of the export, in its order, into `structure_keywords_{lang}.csv` with the columns
-`keyword,volume,place,category,reason`. The first line that applies is its place:
+`keyword,volume,place,category,counted_in,reason`. The first line that applies is its place:
 
-| `place` | When | `category` | `reason` |
-| --- | --- | --- | --- |
-| `excluded` | It repeats an earlier row | empty | `repeat` |
-| `none` | No category for it, also when `brief.md` already says so | empty | the actual one: no goods, stock not known, informational, declined by the owner |
-| `excluded` | Another rule of `brief.md` drops it | its slug | the rule |
-| `category` | It fits a category, proposed or approved | its slug | empty |
+| `place` | When | `category` | `counted_in` | `reason` |
+| --- | --- | --- | --- | --- |
+| `excluded` | The same string as an earlier row, letter case and spaces aside | empty | empty | `repeat` |
+| `none` | No goods for it, a brand or a service the shop does not sell, no goods named («робота кур'єром»), stock not known, informational, or declined by the owner and no page takes it; also when `brief.md` already says so | empty | empty | the actual one |
+| `excluded` | Another rule of `brief.md` drops it | slug of the page it fits | empty | the rule |
+| `category` | A page takes it | slug of that page | slug of its table row | empty |
 
-The slug: `AGENTS.md`, Workflow, step 2. A keyword of a merged or not created category carries the
-slug of the page that takes it.
+- A page is a category, proposed or approved, or the home page, slug `home`. Home takes the queries
+  about the shop or its goods as a whole that name no category: «магазин солодощів», «солодощі оптом».
+- A keyword of a merged, declined or not created category goes to the page that takes it, `counted_in`
+  keeps the slug of its own row. Everywhere else the two slugs are the same.
 
 Reconcile: the rows of the export = `category` + `none` + `excluded`. Count them with a command and
 write the four numbers into `structure.md`. They differ: find the row first.
 
 ## 4. Write the proposal
 
-`structure.md`, with every existing category, every new one and every candidate you turned down:
+`structure.md`, with the home page, each existing or new category and each candidate you turned down:
 
 ```markdown
 # Structure: SweetBox
 Proposed: 2026-11-18. Status: waits for the owner.
 
-| Category | Parent | Action | Main keyword | Sum of volumes | Products | Reason |
-| --- | --- | --- | --- | --- | --- | --- |
-| Шоколадні цукерки | - | keep | шоколадні цукерки | 5400 | 42 | Own intent |
-| Подарункові набори | - | create | подарункові набори цукерок | 1900 | 18 | Own demand, goods in the price list |
-| Цукерки в коробках | Шоколадні цукерки | merge | цукерки в коробках | 320 | 6 | Same intent as the parent. URL changes, redirect needed: /tsukerky-v-korobkakh → /shokoladni-tsukerky |
-| Льодяники | - | rename | льодяники на паличці | 880 | 12 | Now «Карамель на паличці», buyers search «льодяники». URL changes, redirect needed: /karamel-na-palychtsi → /lodianyky |
-| Червоні льодяники | Льодяники | do not create | червоні льодяники | 40 | 2 | Colour: a filter, keywords go to the parent |
+| Category | Slug | Parent | Action | Main keyword | Sum of volumes | Products | Reason |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Головна | home | - | keep | магазин солодощів | 900 | 72 | Запити про магазин загалом |
+| Шоколадні цукерки | shokoladni-tsukerky | - | keep | шоколадні цукерки | 5400 | 42 | Окремий намір покупця |
+| Подарункові набори | podarunkovi-nabory | - | create | подарункові набори цукерок | 1900 | 18 | Є попит, товари є в прайсі |
+| Цукерки в коробках | tsukerky-v-korobkakh | Шоколадні цукерки | merge | цукерки в коробках | 320 | 6 | Той самий намір, ключі бере «Шоколадні цукерки». URL зміниться, потрібен редирект: /tsukerky-v-korobkakh → /shokoladni-tsukerky |
+| Льодяники | karamel-na-palychtsi | - | rename | льодяники на паличці | 880 | 12 | Зараз «Карамель на паличці», шукають «льодяники». URL зміниться, потрібен редирект: /karamel-na-palychtsi → /lodianyky |
+| Червоні льодяники | chervoni-lodianyky | Льодяники | do not create | червоні льодяники | 40 | 2 | Колір: це фільтр, ключі бере «Льодяники» |
 
 ## Assortment ideas
-- «зефір»: 3 keywords, sum 700, no goods.
+- «зефір»: 3 keywords, sum 700.
 
 ## Keywords without a category
-- Informational: 14 keywords.
+- Інформаційні: 11. Марка, якої немає в продажу: 3. Немає товару: 3.
 
 ## Row count
 - uk: export 214 = category 183 + none 17 + excluded 14.
@@ -104,21 +108,23 @@ Proposed: 2026-11-18. Status: waits for the owner.
 - none
 ```
 
-- Actions: `keep`, `create`, `merge`, `rename`, `do not create`. To remove a category is `merge` into
-  the page that takes its address.
-- `merge`: the row is the page that goes, the reason names the page that takes it.
+- Actions: `keep`, `create`, `merge`, `rename`, `do not create`. To remove a category is `merge`.
+- `merge`: the row is the page that goes, the reason names the page that takes its address.
+- Slug, by `AGENTS.md`, Workflow, step 2: a new category gets it here, a renamed one keeps its own.
+- Main keyword: the most frequent of the row's keywords that a seller would write as the heading of
+  this page: «шоколадні цукерки», not «цукерки шоколад», even if the second has more volume. None
+  such: the category name; add it to the master CSV with an empty volume.
+- Sum of volumes: the CSV rows with this slug in `counted_in`, so a keyword counts in one row only.
+- Products of a parent include those of its subcategories.
 - Two exports: main keyword and sum for each, as `uk: ... / ru: ...`; never add the languages up.
-- A keyword counts in one row only: the sum of a page that goes or is not created is not repeated in
-  the row that takes it.
 
 Then **stop**: show the owner the table, the lists and the questions, and wait. Before the answer
 `brief.md`, `project.toml`, the master CSV and `categories/` stay as they are.
 
 ## 5. After the owner's answer
 
-1. Bring `structure.md` and the CSV in line with the answer: each keyword goes where the approved tree
-   puts it, and a page that stays keeps its own. Count again. Status: `approved`, with the owner's
-   words and the date.
+1. Bring `structure.md` and the CSV in line with the answer by section 3; a page that stays keeps its
+   own keywords. Count again. Status: `approved`, with the owner's words and the date.
 2. Write the approved list into `brief.md`, section `Categories`, in the form of
    `prompts/intake.md`, section Output, with the owner as the source.
    - Not yet on the site: URL `-`, status `not on the site yet`. Once created, put in its URL.

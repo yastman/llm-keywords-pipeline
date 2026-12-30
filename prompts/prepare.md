@@ -41,7 +41,7 @@ your groups.
 
 | Group | What goes there |
 | --- | --- |
-| `primary` | the main terms; the first entry is the main keyword of the page |
+| `primary` | the main terms; the first entry is the main keyword of the page, chosen by `prompts/structure.md`, section 4 |
 | `secondary` | related terms with the same intent |
 | `supporting` | long-tail and context phrases |
 | `commercial` | buy, price and order phrases, each with `"use_in": "meta_only"` |
