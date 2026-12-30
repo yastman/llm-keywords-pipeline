@@ -96,8 +96,8 @@ prompts/               пять шагов: intake, structure, prepare, produce,
 project.toml.example   все настройки магазина с комментариями
 src/llm_keywords_pipeline/
   sync/                CSV в _clean.json и обратно, частотность, чистка сырой выгрузки
-  core/                настройки, поиск ключей, морфология, чистка синонимов
-  analyze/             бриф категории, дубли ключей
+  core/                настройки, поиск ключей, морфология, дубли ключей
+  analyze/             бриф категории
   generate/            черновики meta, выгрузка в SQL
   validate/, audit/    проверки
   extract/             украинские тексты в CSV

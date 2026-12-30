@@ -75,8 +75,9 @@ uv run llm-keywords synonyms cleanup --lang {lang}   # after you checked the rep
 - Its columns are «Ключевое слово» and «Показов в месяц»; other names go into `[volumes]` of
   `project.toml`, one pair for both languages.
 - Run `merge` after `volumes`, or the next sync writes the old CSV volumes back.
-- `synonyms cleanup` removes near-duplicates, also those that differ in word order or in
-  one of the words «для», «в», «на», «под», «с», «от», in every category of the language.
-- Before it, check each `Drop` in the file that `report` names: it means the same as its `Keep`.
-  All do: run `cleanup` and answer `yes`. One does not: remove only the true duplicates by hand.
-- After `cleanup` or a removal by hand run `merge`, or the next sync adds them back.
+- `synonyms cleanup` moves near-duplicates (other word forms, word order, punctuation or
+  prepositions such as «для», «від») from the groups to the `synonyms` list, in every category of
+  the language. The main keyword stays in its place.
+- Before it, check each `Move to synonyms` in the file that `report` names: it means the same as its
+  `Keep`. All do: run `cleanup` and answer `yes`. One does not: move only the true duplicates by hand.
+- After `cleanup` or a move by hand run `merge`, or the next sync puts them back into a group.

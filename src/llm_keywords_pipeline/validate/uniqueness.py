@@ -11,8 +11,9 @@ from typing import Any
 
 from llm_keywords_pipeline.core import config
 from llm_keywords_pipeline.core.clean_json import keyword_entries, main_keyword, read_json
-from llm_keywords_pipeline.core.coverage import keyword_key, normalize_text
-from llm_keywords_pipeline.core.keywords import MorphAnalyzer, keyword_tokens
+from llm_keywords_pipeline.core.coverage import keyword_key
+from llm_keywords_pipeline.core.duplicate_key import duplicate_key
+from llm_keywords_pipeline.core.keywords import keyword_tokens
 from llm_keywords_pipeline.core.project import exit_on_broken_project
 from llm_keywords_pipeline.core.text import strip_front_matter
 
@@ -34,17 +35,15 @@ def _read(path: Path, parse: Callable[[Path], dict | set]) -> Any:
 def load_category(category: Path, lang: str) -> dict[str, Any]:
     """What the category has to compare; a missing file leaves its part empty."""
     slug = category.name
-    morph = MorphAnalyzer(lang)
-
-    def phrase_key(keyword: str) -> tuple[str, ...]:
-        return tuple(sorted(morph.normalize_phrase(normalize_text(keyword))))
 
     def keywords(path: Path) -> dict:
         data = read_json(path)
-        spellings = {phrase_key(kw["keyword"]): kw["keyword"] for kw in keyword_entries(data)}
+        spellings = {
+            duplicate_key(kw["keyword"], lang): kw["keyword"] for kw in keyword_entries(data)
+        }
         main_key = None
         if main := main_keyword(data):
-            main_key = phrase_key(main["keyword"])
+            main_key = duplicate_key(main["keyword"], lang)
             spellings[main_key] = main["keyword"]
         return {"main": main_key, "all": spellings}
 

@@ -6,30 +6,8 @@ import sys
 import pytest
 
 from llm_keywords_pipeline.core import synonyms
-from llm_keywords_pipeline.core.synonyms import analyze_category, apply_cleanup, normalize_keyword
-
-
-class TestNormalizeKeyword:
-    def test_case_yo_apostrophe_variants_equal(self):
-        assert normalize_keyword("Пам’ять Ёлки") == normalize_keyword("пам'ять елки")
-
-    def test_basic_normalization(self, ultimate_root):
-        # "автошампунь для авто" -> remove "для", "авто" -> "автошампунь"
-        kw = "автошампунь для авто"
-        assert normalize_keyword(kw) == "автошампунь"
-
-    def test_sorting(self):
-        # Words should be sorted alphabetically
-        kw = "мойка ручная"
-        assert normalize_keyword(kw) == "мойка ручная"  # м, р - sorted?
-        # "мойка" < "ручная"? yes.
-        # "ручная мойка" -> "мойка ручная"
-        assert normalize_keyword("ручная мойка") == "мойка ручная"
-
-    def test_stop_words_removal(self):
-        kw = "шампунь для бесконтактной мойки"
-        expected = "бесконтактной мойки шампунь"
-        assert normalize_keyword(kw) == expected
+from llm_keywords_pipeline.core.synonyms import analyze_category, apply_cleanup
+from llm_keywords_pipeline.sync import merge_master, semantics
 
 
 class TestAnalyzeCategory:
@@ -42,10 +20,6 @@ class TestAnalyzeCategory:
         # Create _clean.json
         clean_json = data_dir / "test-category_clean.json"
 
-        # Two keywords that should normalize to same string:
-        # "шампунь для ручной мойки" (vol 100)
-        # "шампунь ручной мойки" (vol 50) -> normalized same (remove "для")
-
         content = {
             "keywords": {
                 "primary": [
@@ -57,7 +31,7 @@ class TestAnalyzeCategory:
         clean_json.write_text(json.dumps(content), encoding="utf-8")
 
         # Run analysis
-        result = analyze_category(cat_dir)
+        result = analyze_category(cat_dir, "ru")
 
         assert result is not None
         assert len(result["changes"]) == 1
@@ -74,8 +48,13 @@ def _category(root, keywords):
     return path
 
 
+def _after_cleanup(path, lang="ru"):
+    apply_cleanup(analyze_category(path.parent.parent, lang))
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def _keywords_after_cleanup(path):
-    apply_cleanup(analyze_category(path.parent.parent))
+    apply_cleanup(analyze_category(path.parent.parent, "ru"))
     return json.loads(path.read_text(encoding="utf-8"))["keywords"]
 
 
@@ -152,7 +131,7 @@ class TestApplyCleanup:
         assert keywords == {"synonyms_base": extra, "primary": [main], "supporting": []}
         assert list(keywords) == ["synonyms_base", "primary", "supporting"]
 
-    def test_prints_each_removed_keyword(self, tmp_path, capsys):
+    def test_prints_each_moved_keyword(self, tmp_path, capsys):
         path = _category(
             tmp_path,
             {
@@ -162,11 +141,17 @@ class TestApplyCleanup:
             },
         )
 
-        apply_cleanup(analyze_category(path.parent.parent))
+        apply_cleanup(analyze_category(path.parent.parent, "ru"))
 
         out = capsys.readouterr().out
-        assert "cat: removed 'оптом конфеты' (secondary), kept 'конфеты оптом' (primary)" in out
-        assert "cat: removed 'конфеты оптом' (supporting), kept 'конфеты оптом' (primary)" in out
+        assert (
+            "cat: moved 'оптом конфеты' (secondary) to synonyms, kept 'конфеты оптом' (primary)"
+            in out
+        )
+        assert (
+            "cat: moved 'конфеты оптом' (supporting) to synonyms, kept 'конфеты оптом' (primary)"
+            in out
+        )
 
     def test_prints_changed_stats(self, tmp_path, capsys):
         entries = [{"keyword": "конфеты оптом", "volume": 9}, {"keyword": "оптом конфеты"}]
@@ -174,12 +159,12 @@ class TestApplyCleanup:
         data = {"keywords": {"primary": entries}, "stats": {"after": 2, "total_volume": 9}}
         path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
-        apply_cleanup(analyze_category(path.parent.parent))
+        apply_cleanup(analyze_category(path.parent.parent, "ru"))
 
         out = capsys.readouterr().out
         assert "stats {'after': 2, 'total_volume': 9} → {'after': 1, 'total_volume': 9}" in out
 
-    def test_unsaved_file_prints_no_removal(self, tmp_path, capsys):
+    def test_unsaved_file_prints_no_move(self, tmp_path, capsys):
         path = _category(
             tmp_path,
             {
@@ -193,10 +178,96 @@ class TestApplyCleanup:
         before = path.read_bytes()
 
         with pytest.raises(UnicodeEncodeError):
-            apply_cleanup(analyze_category(path.parent.parent))
+            apply_cleanup(analyze_category(path.parent.parent, "ru"))
 
         assert path.read_bytes() == before
-        assert "removed" not in capsys.readouterr().out
+        assert "moved" not in capsys.readouterr().out
+
+
+class TestLoserBecomesSynonym:
+    MAIN = {"keyword": "конфеты оптом", "volume": 900}
+    LOSER = {
+        "keyword": "оптом конфеты",
+        "volume": 3000,
+        "intent": "commercial",
+        "use_in": "meta_only",
+    }
+
+    def test_it_keeps_its_fields(self, tmp_path):
+        path = _category(tmp_path, {"primary": [self.MAIN], "commercial": [self.LOSER]})
+
+        data = _after_cleanup(path)
+
+        assert data["keywords"] == {"primary": [self.MAIN], "commercial": []}
+        assert data["synonyms"] == [self.LOSER]
+
+    def test_same_loser_from_two_groups_is_one_synonym(self, tmp_path):
+        small = {"keyword": "Оптом конфеты", "volume": 5}
+        path = _category(
+            tmp_path, {"primary": [self.MAIN], "secondary": [self.LOSER], "supporting": [small]}
+        )
+
+        assert _after_cleanup(path)["synonyms"] == [self.LOSER]
+
+    @pytest.mark.parametrize(
+        ("volume", "highest"), [(None, 3000), (10, 3000), (5000, 5000)], ids=["null", "low", "high"]
+    )
+    def test_a_synonym_the_file_has_is_not_repeated(self, tmp_path, volume, highest):
+        path = _category(tmp_path, {"primary": [self.MAIN], "secondary": [self.LOSER]})
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["synonyms"] = [{"keyword": "оптом конфеты", "volume": volume, "use_in": "content"}]
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+        assert _after_cleanup(path)["synonyms"] == [
+            {**self.LOSER, "volume": highest, "use_in": "content"}
+        ]
+
+    def test_flat_list_of_an_old_file(self, tmp_path, capsys):
+        """Its main keyword is the first one with the highest volume, a shorter one or not."""
+        main = {"keyword": "конфеты для оптом", "volume": 900}
+        other = {"keyword": "вафли", "volume": 10}
+        path = _category(tmp_path, [other, main, self.MAIN])
+
+        data = _after_cleanup(path)
+
+        assert (data["keywords"], data["synonyms"]) == ([other, main], [self.MAIN])
+        out = capsys.readouterr().out
+        assert "moved 'конфеты оптом' to synonyms, kept 'конфеты для оптом'\n" in out
+
+    def test_merge_and_sync_leave_it_a_synonym(self, tmp_path):
+        exact = {"keyword": "конфеты оптом", "volume": 7}
+        groups = {"primary": [self.MAIN], "secondary": [self.LOSER], "supporting": [exact]}
+        path = _category(tmp_path, groups)
+        cleaned = _after_cleanup(path)
+        assert cleaned["synonyms"] == [self.LOSER, exact]
+        csv = tmp_path / "master.csv"
+        categories = str(tmp_path / "categories")
+
+        merge_master.main(["--output", str(csv), "--categories", categories])
+        semantics.main(["--csv", str(csv), "--categories-dir", categories, "--apply"])
+
+        assert json.loads(path.read_text(encoding="utf-8")) == cleaned
+
+
+@pytest.mark.parametrize(
+    ("lang", "first", "second", "same"),
+    [
+        ("ru", "конфеты ёлка", "Конфеты  елка", True),
+        ("ru", "конфеты оптом", "конфеты оптом!", True),
+        ("ru", "шоколадная конфета", "шоколадные конфеты", True),
+        ("ru", "конфеты от кашля", "конфеты для кашля", True),
+        ("uk", "цукерки від кашлю", "цукерки для кашлю", True),
+        ("uk", "цукерки з печивом", "цукерки печивом", True),
+        ("uk", "цукерки без цукру", "цукерки цукру", False),
+        ("ru", "конфеты 5 кг 2 шт", "конфеты 2 кг 5 шт", False),
+    ],
+)
+def test_which_keywords_are_duplicates(tmp_path, lang, first, second, same):
+    path = _category(tmp_path, {"primary": [{"keyword": first}, {"keyword": second}]})
+
+    changes = analyze_category(path.parent.parent, lang)["changes"]
+
+    assert bool(changes) is same
 
 
 class TestAllCategories:
@@ -229,14 +300,14 @@ class TestAllCategories:
         with pytest.raises(json.JSONDecodeError):
             synonyms.run_cleanup()
         assert path.read_bytes() == before
-        assert "removed" not in capsys.readouterr().out
+        assert "moved" not in capsys.readouterr().out
 
     def test_report_shows_empty_volume_as_zero_and_names_a_broken_file(self, root, capsys):
         _category(root, self.DUPLICATES)
         self._broken(root)
         synonyms.generate_report()
         report = (root / "report.md").read_text(encoding="utf-8")
-        assert "**Drop**: `оптом конфеты` (0), `оптом конфеты` (0)" in report
+        assert "**Move to synonyms**: `оптом конфеты` (0), `оптом конфеты` (0)" in report
         assert f"Error reading {root / 'categories' / 'zzz'}" in capsys.readouterr().out
 
 

@@ -512,6 +512,46 @@ class TestCommand:
         _, files = run({"cat": {"keywords": entries}}, ["щетка,5,cat,keyword,"], "--apply")
         assert files["cat"]["keywords"] == entries[::-1]
 
+    SHARED = (
+        "шоколадные конфеты,9,one,keyword,",
+        "конфеты шоколадные,5,two,keyword,",
+        "вафли,1,three,keyword,",
+    )
+    SHARED_LINE = (
+        "same keyword in 2 categories: 'шоколадные конфеты' [one], 'конфеты шоколадные' [two]"
+    )
+
+    @pytest.mark.parametrize("apply", [(), ("--apply",)], ids=["dry-run", "apply"])
+    @pytest.mark.parametrize("chosen", [None, "one", "two"])
+    def test_keyword_in_two_categories_is_one_line(self, run, apply, chosen):
+        select = ("--categories", chosen) if chosen else ()
+        out, files = run({}, list(self.SHARED), *apply, *select)
+        assert out.count("same keyword in") == 1
+        assert self.SHARED_LINE in out
+        written = {chosen} if chosen else {"one", "two", "three"}
+        assert set(files) == (written if apply else set())
+
+    def test_shared_keyword_of_other_categories_is_not_shown(self, run):
+        out, _ = run({}, list(self.SHARED), "--categories", "three")
+        assert "same keyword in" not in out
+
+    @pytest.mark.parametrize(
+        "row",
+        [
+            "конфеты шоколадные,5,uncategorized,keyword,",
+            "конфеты шоколадные,5,two,synonym,",
+            "конфеты шоколадные,5,one,keyword,",
+        ],
+        ids=["uncategorized", "synonym", "same category"],
+    )
+    def test_not_a_keyword_in_two_categories(self, run, row):
+        out, _ = run({}, [self.SHARED[0], row])
+        assert "same keyword in" not in out
+
+    def test_shared_keywords_are_compared_in_the_language(self, run):
+        rows = ["цукерки з печивом,5,one,keyword,", "цукерки печивом,3,two,keyword,"]
+        assert "same keyword in 2 categories" in run({}, rows, "--lang", "uk")[0]
+
     def test_bom_in_csv_and_json_reads_the_same(self, run, tmp_path, monkeypatch, capsys):
         data = {"keywords": {"primary": [{"keyword": "a", "volume": 1, "intent": "info"}]}}
         run({"cat": data}, ["a,2,cat,keyword,"])

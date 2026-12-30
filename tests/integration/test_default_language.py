@@ -22,7 +22,6 @@ COMMANDS = {
     "synonyms report": ["cli", "synonyms", "report"],
     "synonyms cleanup": ["cli", "synonyms", "cleanup"],
     "synonyms analyze": ["cli", "synonyms", "analyze"],
-    "duplicates": ["cli", "duplicates"],
     "brief": ["cli", "brief", SLUG],
     "meta": ["cli", "meta", "--force"],
     "density": ["validate.density", TEXT, "--with-keywords", SLUG],
@@ -38,7 +37,7 @@ def _data_root(root, languages):
         place_category(root, lang, SLUG)
         clean = root / ("uk" if lang == "uk" else "") / f"categories/{SLUG}/data/{SLUG}_clean.json"
         content = json.loads(clean.read_text(encoding="utf-8"))
-        # Work for `duplicates` (letter case) and `synonyms` (word order)
+        # Work for `synonyms`: letter case and word order
         content["keywords"]["primary"] += [
             {"keyword": word, "volume": 1}
             for word in (keyword.title(), " ".join(reversed(keyword.split())))

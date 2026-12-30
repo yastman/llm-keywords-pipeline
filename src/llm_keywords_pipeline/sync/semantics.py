@@ -20,6 +20,7 @@ from llm_keywords_pipeline.core.clean_json import (
 )
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, UK_CATEGORIES_DIR
 from llm_keywords_pipeline.core.coverage import keyword_key
+from llm_keywords_pipeline.core.duplicate_key import duplicate_key
 from llm_keywords_pipeline.core.project import only_language
 
 ROOT = PROJECT_ROOT
@@ -72,6 +73,19 @@ def group_by_category(rows: list[dict]) -> dict[str, list[dict]]:
     for row in rows:
         grouped[row["category"]].append(row)
     return dict(grouped)
+
+
+def shared_keywords(rows: list[dict], lang: str) -> list[dict[str, str]]:
+    """Keywords that stand in several categories, each as {category: its spelling}.
+
+    Synonyms are not counted: they only reword a keyword.
+    """
+    found: dict[tuple[str, ...], dict[str, str]] = defaultdict(dict)
+    for row in rows:
+        if row["type"] == "keyword" and row["category"] != "uncategorized":
+            places = found[duplicate_key(row["keyword"], lang)]
+            places.setdefault(row["category"], row["keyword"])
+    return [places for places in found.values() if len(places) > 1]
 
 
 def find_clean_json_path(category: str, categories_dir: Path) -> Path | None:
@@ -361,6 +375,11 @@ def main(argv: list[str] | None = None):
             print(f"⚠️  {in_files[slug]}: bad file name, {error}; file left as is")
         else:
             print(f"⚠️  {slug}: no CSV rows, file left as is; to clear it: --categories {slug}")
+
+    for places in shared_keywords(rows, args.lang):
+        if selected is None or selected & set(places):
+            where = ", ".join(f"{keyword!r} [{slug}]" for slug, keyword in places.items())
+            print(f"⚠️  same keyword in {len(places)} categories: {where}")
 
     print(f"\n{'Would update' if dry_run else 'Updated'}: {updated} categories")
     for title, kind in (("Keywords", "keyword"), ("Synonyms", "synonym")):
