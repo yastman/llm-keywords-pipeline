@@ -39,6 +39,7 @@ class ProjectConfig:
     # Meta description regexes per language; a language not listed requires none.
     required_phrases: dict[str, tuple[str, ...]] = field(default_factory=dict)
     recommended_phrases: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    title_tail: dict[str, str] = field(default_factory=dict)
     description_template: dict[str, str] = field(default_factory=dict)
     slugs: dict[str, dict[str, str]] = field(default_factory=dict)
     commercial_markers: dict[str, tuple[str, ...]] = field(default_factory=dict)
@@ -216,6 +217,7 @@ def load_project(root: Path) -> ProjectConfig:
         semantics_csv=_str(paths, "semantics_csv", "paths", path),
         required_phrases=_lang_lists(meta, "required_phrases", "meta", path, regex=True),
         recommended_phrases=_lang_lists(meta, "recommended_phrases", "meta", path, regex=True),
+        title_tail=_str_map(meta.get("title_tail", {}), "meta.title_tail", path),
         description_template=_description_template(meta, path),
         slugs=_slugs(data, path),
         commercial_markers=_lang_lists(markers, "commercial", "markers", path),

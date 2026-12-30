@@ -18,6 +18,10 @@ semantics_csv = "data/structure.csv"
 # Regexes validate.meta looks for in the description: prompts/produce.md, section Meta.
 required_phrases = { uk = ["\\bопт(ом)?\\b"], ru = [] }
 recommended_phrases = { uk = ["роздріб"] }
+# `llm-keywords meta`: title ending per language, "{keyword} — {ending} | {brand}"; a language not
+# listed = «купить» / «купити». No colon: validate.meta fails it. Keep it short: a title over the
+# limit takes the default ending. Name prices or availability only when brief.md confirms them.
+title_tail = { uk = "купити оптом", ru = "купить оптом" }
 # `llm-keywords meta`: description per language; placeholders {keyword} {name} {types} {brand}.
 # Nothing is added to a template: its own text must reach the minimum length and hold the
 # phrases above. {types} is empty when the _clean.json lists no entities, {brand} without

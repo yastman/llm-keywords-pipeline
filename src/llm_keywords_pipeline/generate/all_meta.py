@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
 Batch generate meta tags for all categories.
-Formula: {ВЧ Ключ} — купить, цены | {brand}; brand from <data root>/project.toml
-[project] brand, none = no suffix. Description: [meta] description_template.<lang>
+Formula: {ВЧ Ключ} — {ending} | {brand}; ending from <data root>/project.toml
+[meta] title_tail.<lang>, else "купить" / "купити"; brand from its [project] brand,
+none = no suffix. Description: [meta] description_template.<lang>
 of project.toml ({keyword}, {name}, {types}, {brand}), else "{keyword}. {types}." plus a
 neutral filler up to 100 chars. Types skip [meta] type_skip_brands of project.toml.
 
@@ -32,20 +33,19 @@ TITLE_MAX_LENGTH = int(QUALITY_THRESHOLDS["title_max"])
 DESC_MIN_LENGTH = int(QUALITY_THRESHOLDS["description_min"])
 DESC_MAX_LENGTH = int(QUALITY_THRESHOLDS["description_max"])
 
-# Title tails: the usual one, a longer one for a short title, a shorter one for a long title.
-TITLE_TAILS = {
-    "ru": ("купить, цены", "купить, цены и наличие", "купить"),
-    "uk": ("купити, ціни", "купити, ціни та наявність", "купити"),
-}
+# No default text promises prices or availability: not every shop can keep that promise.
+TITLE_TAIL = {"ru": "купить", "uk": "купити"}
+# Added to the tail of a title shorter than TITLE_MIN_LENGTH.
+TITLE_FILLER = {"ru": ", виды и характеристики", "uk": ", види та характеристики"}
 
 # Neutral sentences added, in order, to a description shorter than DESC_MIN_LENGTH.
 DESCRIPTION_FILLER = {
     "ru": [
-        "Цены, наличие и характеристики товаров — в каталоге.",
+        "Виды и характеристики товаров — в каталоге.",
         "Подберите подходящий вариант по описанию и параметрам.",
     ],
     "uk": [
-        "Ціни, наявність і характеристики товарів — у каталозі.",
+        "Види та характеристики товарів — у каталозі.",
         "Оберіть відповідний варіант за описом і параметрами.",
     ],
 }
@@ -114,15 +114,18 @@ def build_h1(lang: str, primary_kw: str, name: str) -> str:
 def build_title(lang: str, primary_kw: str) -> str:
     """{kw} — {tail} | {brand} within the title limits.
 
-    A long title loses the tail, then the brand; the keyword is never cut.
+    A long title takes the default tail for the shop's own, then loses the tail, then the
+    brand; the keyword is never cut.
     """
-    brand = load_project(PROJECT_ROOT).brand
-    suffix = f" | {brand}" if brand else ""
-    usual, longer, shorter = (f"{primary_kw} — {tail}{suffix}" for tail in TITLE_TAILS[lang])
-    for title in (usual, longer, shorter, f"{primary_kw}{suffix}"):
+    project = load_project(PROJECT_ROOT)
+    suffix = f" | {project.brand}" if project.brand else ""
+    default, filler = TITLE_TAIL[lang], TITLE_FILLER[lang]
+    own = project.title_tail.get(lang) or default
+    tails = (own, own + filler, default, default + filler)
+    for title in (*(f"{primary_kw} — {tail}{suffix}" for tail in tails), f"{primary_kw}{suffix}"):
         if TITLE_MIN_LENGTH <= len(title) <= TITLE_MAX_LENGTH:
             return title
-    return longer if len(longer) < TITLE_MIN_LENGTH else primary_kw
+    return primary_kw
 
 
 def capitalize_first(text: str) -> str:

@@ -47,14 +47,17 @@ def test_existing_meta_regenerated_with_force(tree):
     generated, _, _ = all_meta.process_categories(lang="ru", force=True)
     assert generated == 1
     meta = json.loads(tree.read_text(encoding="utf-8"))
-    assert meta["meta"]["title"] == "Тест ключ — купить, цены и наличие"
+    assert meta["meta"]["title"] == "Тест ключ — купить, виды и характеристики"
     assert "производител" not in meta["meta"]["description"]
     assert "Опт" not in meta["meta"]["description"]
 
 
 @pytest.mark.parametrize(
     ("lang", "title"),
-    [("ru", "Тест ключ — купить, цены | SweetCo"), ("uk", "Тест ключ — купити, ціни | SweetCo")],
+    [
+        ("ru", "Тест ключ — купить, виды и характеристики | SweetCo"),
+        ("uk", "Тест ключ — купити, види та характеристики | SweetCo"),
+    ],
 )
 def test_brand_suffix_from_project_toml(tree, lang, title):
     root = tree.parents[3]

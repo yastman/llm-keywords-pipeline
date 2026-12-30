@@ -52,6 +52,7 @@ def test_empty_config_has_no_niche_rules(data_root):
     assert project.tone == ""
     assert project.recommended_phrases == {}
     assert project.description_template == {}
+    assert project.title_tail == {}
 
 
 def test_ultimate_fixture_parses(ultimate_root):
@@ -87,6 +88,7 @@ def test_ultimate_fixture_parses(ultimate_root):
         "[niche]\ntone = 1\n",
         '[meta]\nrecommended_phrases = { uk = ["(опт"] }\n',
         '[meta]\ndescription_template = { uk = "{nope}" }\n',
+        '[meta]\ntitle_tail = "купити"\n',
     ],
 )
 def test_wrong_niche_value_names_the_file(tmp_path, body):
