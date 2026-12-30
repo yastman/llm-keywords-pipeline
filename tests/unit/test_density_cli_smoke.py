@@ -23,13 +23,16 @@ INFLECTED = {
     "ru": "Шоколадные конфеты. Шоколадных конфет",
     "uk": "Шоколадні цукерки. Шоколадних цукерок",
 }
-# Two words with the first substring, one of them with the second too
+# Eight occurrences of the keyword that no word or stem group repeats: the RU forms have two
+# stems, a word of two letters is in no group
+ONLY_KEYWORD = {"ru": ("подарок", "Подарок. Подарки. " * 4), "uk": ("тв", "Тв. " * 8)}
+# Eight different words with the first substring, one of them with the second too
 SUBSTRINGS = {
-    "ru": ("Конфеты конфетный", '["конфет", "конфетн"]'),
-    "uk": ("Цукерки цукерковий", '["цукерк", "цукерков"]'),
+    "ru": ("конфетный " + " ".join(f"конфета{n}" for n in range(7)), '["конфет", "конфетн"]'),
+    "uk": ("цукерковий " + " ".join(f"цукерка{n}" for n in range(7)), '["цукерк", "цукерков"]'),
 }
-# Two occurrences in 45, 72 and 100 words: 4.44%, 2.78%, 2%
-VERDICTS = [(45, 2, "SPAM DETECTED"), (72, 1, "WARNING"), (100, 0, "OK")]
+# Eight occurrences in 200, 300 and 400 words: 4%, 2.67%, 2%
+VERDICTS = [(200, 2, "SPAM DETECTED"), (300, 1, "WARNING"), (400, 0, "OK")]
 
 
 @pytest.fixture
@@ -38,11 +41,11 @@ def root(data_root, monkeypatch):
     return data_root
 
 
-def _keywords_file(root, lang):
+def _keywords_file(root, lang, keyword=None):
     path = root / FOLDER[lang] / "konfety" / "data" / "konfety_clean.json"
     path.parent.mkdir(parents=True)
     keywords = {
-        "primary": [{"keyword": KEYWORD[lang]}],
+        "primary": [{"keyword": keyword or KEYWORD[lang]}],
         "commercial": [{"keyword": f"{KEYWORD[lang]} оптом", "use_in": "meta_only"}],
     }
     path.write_text(json.dumps({"keywords": keywords}, ensure_ascii=False), encoding="utf-8")
@@ -83,8 +86,9 @@ def test_missing_keywords_file_is_exit_2(root, capsys, lang, other):
 @pytest.mark.parametrize("lang", ["ru", "uk"])
 @pytest.mark.parametrize(("total", "code", "result"), VERDICTS)
 def test_keyword_density_sets_the_verdict(root, capsys, lang, total, code, result):
-    _keywords_file(root, lang)
-    page = _page(root, INFLECTED[lang], total)
+    keyword, text = ONLY_KEYWORD[lang]
+    _keywords_file(root, lang, keyword)
+    page = _page(root, text, total)
 
     assert main([page, "--lang", lang]) == 0
     capsys.readouterr()
@@ -104,11 +108,39 @@ def test_primary_substring_density_sets_the_verdict(root, capsys, lang, total, c
     page = _page(root, text, total)
 
     assert main([page, "--lang", lang, "--slug", "anti"]) == 0
-    assert "Итого anti: 2 =" in capsys.readouterr().out
+    assert "Итого anti: 8 =" in capsys.readouterr().out
     assert main([page, "--lang", lang, "--slug", "primary"]) == code
     out = capsys.readouterr().out
     assert f"RESULT: {result}" in out
-    assert "Итого primary: 2 =" in out
+    assert "Итого primary: 8 =" in out
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+@pytest.mark.parametrize(
+    ("uses", "total", "code"),
+    [
+        (4, 128, 0),  # 3.12%
+        (5, 163, 0),  # 3.07%
+        (7, 128, 0),  # 5.47%, the most that produce.md allows
+        (8, 128, 2),  # 6.25%
+        (8, 300, 1),  # 2.67%
+        (13, 400, 2),  # 3.25%
+    ],
+)
+def test_only_more_uses_than_the_limit_are_spam(root, capsys, lang, uses, total, code):
+    _keywords_file(root, lang)
+    page = _page(root, f"{KEYWORD[lang]}. " * uses, total)
+
+    assert main([page, "--lang", lang, "--with-keywords", "konfety", "--json"]) == code
+
+    result = json.loads(capsys.readouterr().out)
+    [phrase] = result["keywords_check"]
+    counted = [
+        phrase["exact_count"],
+        result["analysis"]["word_frequencies"][0]["count"],
+        result["analysis"]["stem_frequencies"][0]["count"],
+    ]
+    assert (counted, result["analysis"]["total_words"]) == ([uses] * 3, total)
 
 
 @pytest.mark.parametrize(("lang", "word"), [("ru", "конфеты"), ("uk", "цукерки")])

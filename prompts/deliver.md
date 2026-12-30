@@ -28,11 +28,11 @@ The separate commands, for the full output of one check, and the ninth check, fo
 The ranges are guardrails: a finished text stays inside them, and no word is added for their
 sake. The code is the source (`core/config.py`, `validate/density.py`).
 
-- Main keyword: density warning >2.5%, spam >3.0%. Read its line in `Numbers`: it counts the whole
-  phrase.
+- Main keyword: density warning >2.5%, spam >3.0%, both only from the 8th use.
+  Read its line in `Numbers`: it counts the whole phrase.
 - LOW, of the main or any other keyword, is information: leave the text as it is, a synonym
   stays a synonym.
-- The spam limit also holds for each single word and stem group, so a short text reaches it soon.
+- The same limit holds for each single word and stem group.
 - Water: 40-75%
 - Classic Nausea: ≤3.5 (BLOCKER >4.0)
 - Academic Nausea: ≤9.5% (share of the top lemma among repeated significant lemmas);
@@ -60,7 +60,7 @@ No check reads grammar or the meaning of a fact. The agent who reviews the text 
 |--------|-----|
 | Water >75% | Cut introductory words, shorten paragraphs |
 | Water <40% | Join clipped phrases into normal sentences |
-| Density >3.0% of a word or stem group (SPAM) | Replace some repeats of that word with a synonym or a pronoun |
+| Density >3.0% of a phrase, word or stem group used more than 7 times (SPAM) | Replace some repeats with a synonym or a pronoun |
 | Nausea too high | Replace part of the repeats with synonyms |
 | Coverage below the target | Look for a missed topic among the missing keys |
 | Competitor brand found | Remove it or name the kind of product |

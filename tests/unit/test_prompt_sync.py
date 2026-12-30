@@ -101,11 +101,18 @@ class TestPromptNumbersMatchCode:
             f"warning >{WARNING_THRESHOLD}%" in ln and f"spam >{SPAM_THRESHOLD}%" in ln
             for ln in main_kw
         )
+        assert f"from the {Q['keyword_freq_max'] + 1}th use" in main_kw[0]
+        spam = _lines("deliver.md", "(SPAM)")
+        assert f">{SPAM_THRESHOLD}%" in spam[0]
+        assert f"more than {Q['keyword_freq_max']} times" in spam[0]
 
     def test_produce_keyword_frequency(self):
         times = _lines("produce.md", "whole phrase")
         assert f"at most {Q['keyword_freq_max']} times" in times[0]
         assert f"over {Q['keyword_freq_spam']} times a FAIL" in times[0]
+        density = _lines("produce.md", "stem group")
+        assert f"more than {Q['keyword_freq_max']} times" in density[0]
+        assert f"over {SPAM_THRESHOLD}% of the words" in density[0]
 
     def test_produce_meta_lengths(self):
         title = _lines("produce.md", "`title`:")
