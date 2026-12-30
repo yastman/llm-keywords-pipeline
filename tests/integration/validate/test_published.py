@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from llm_keywords_pipeline.validate import published
-from llm_keywords_pipeline.validate.published import main, missing_blocks, request_url
+from llm_keywords_pipeline.validate.published import find_blocks, main, request_url
 
 FIXTURES = Path(__file__).parents[2] / "fixtures" / "published"
 SAME = (FIXTURES / "same.html").read_text(encoding="utf-8")
@@ -121,13 +121,19 @@ def test_foreign_title_and_noindex_are_both_named(check):
     [
         ("<META NAME", "<META ID", "Description", "Шоколадні цукерки гуртом у SweetBox", "(none)"),
         ("  оптом</h1>", " </h1>", "H1", "Шоколадні цукерки оптом", "Шоколадні цукерки"),
-        ("<h2>Доставка</h2>", "", "Text", "Доставка", "(not in its place)"),
-        ("<p>Молочний шоколад</p>", "", "Text", "Молочний шоколад", ""),
-        ("500&nbsp;г", "550 г", "Text", "500 г", "550 г"),
+        ("<h2>Доставка</h2>", "", "Text", "Доставка", "(nothing in its place)\n"),
+        ("<p>Молочний шоколад</p>", "", "Text", "Молочний шоколад", "(nothing in its place)\n"),
+        ("500&nbsp;г", "550 г", "Text", "500 г", "550 г\n"),
         ("<td>Мала</td>", "<td>мала</td>", "Text", "Мала", "мала"),
         (", а рахунок приходить на пошту.", "…", "Text", LAST, "Перевізник забирає ящики щодня..."),
-        (LAST, f"<!-- {LAST} -->", "Text", LAST, "(not in its place)"),
-        (LAST, f"<script>{LAST}</script>", "Text", LAST, "(not in its place)"),
+        (LAST, f"<!-- {LAST} -->", "Text", LAST, "(not found; next to the text: Згорнути | "),
+        (
+            LAST,
+            f"<script>{LAST}</script>",
+            "Text",
+            LAST,
+            "(not found; next to the text: Згорнути | ",
+        ),
     ],
     ids=["description", "h1", "heading", "item", "cell", "case", "cut", "comment", "script"],
 )
@@ -137,6 +143,62 @@ def test_each_difference_is_named(check, old, new, name, in_file, on_page):
     assert (code, out.count("❌")) == (1, 1), out
     assert f"❌ {name}\n   file: {in_file}" in out
     assert f"\n   page: {on_page}" in out
+
+
+GRID = ('<a href="/1">Набір</a>', '<a href="/1">Набір</a><div>150 г</div>')
+INTRO = SAME[SAME.index("<span>SweetBox продає") : SAME.index("</span></p>")]
+CUT = "Перевізник забирає ящики"
+
+
+@pytest.mark.parametrize(
+    ("replaced", "report"),
+    [
+        ([GRID, ("500&nbsp;г", "20 г")], "   file: 500 г\n   page: 20 г\n"),
+        ([GRID, ("<td>500&nbsp;г</td>", "")], "   file: 500 г\n   page: (nothing in its place)\n"),
+        (
+            [("Мала", "Міні"), ("500&nbsp;г", "20 г")],
+            "   file: Мала\n   file: 500 г\n   page: Міні\n   page: 20 г\n",
+        ),
+        ([(LAST, f"{CUT}…")], f"   file: {LAST}\n   page: {CUT}...\n"),
+        (
+            [(INTRO, "SweetBox продає шоколадні…<br>Далі")],
+            "\n   page: SweetBox продає шоколадні...\n",
+        ),
+        (
+            [(INTRO, "SweetBox продає зефір.<br>Ціни нові.")],
+            " | SweetBox продає зефір. | Ціни нові.)\n",
+        ),
+        # The menu has the first heading too: the text starts at the later one
+        (
+            [(INTRO, "SweetBox продає шоколадні…"), ('/">SweetBox', '/">Як обрати')],
+            "\n   page: SweetBox продає шоколадні...\n",
+        ),
+    ],
+    ids=["cell", "no cell", "two cells", "cut end", "cut start", "new start", "menu"],
+)
+def test_what_stands_in_the_place_of_a_block(check, replaced, report):
+    code, out = check(*replaced)
+
+    assert (code, out.count("❌")) == (1, 1), out
+    assert report in out
+
+
+def test_h1_is_not_a_cut_first_paragraph(check, shop):
+    text = shop / "uk" / "categories" / "tsukerky" / "content" / "tsukerky_uk.md"
+    start = "Шоколадні цукерки оптом SweetBox"
+    text.write_text(text.read_text("utf-8").replace("SweetBox", start, 1), encoding="utf-8")
+
+    code, out = check()
+
+    assert (code, out.count("❌")) == (1, 1), out
+    assert "\n   page: (not found; next to the text: " in out
+
+
+def test_page_with_none_of_the_text(check, site):
+    code, out = check((SAME[SAME.index("<nav>") : SAME.index("</body>")], "<p>Іграшки</p>"))
+
+    assert code == 1
+    assert f"   file: {LAST}\n   page: (not found)\n" in out
 
 
 @pytest.mark.parametrize("value", ["noindex", "NONE", "googlebot: noindex, nofollow"])
@@ -232,6 +294,39 @@ def test_password(check, site):
     site.status = 401
 
     assert f"{site.url}: the page is behind a password" in _one_line(check())
+
+
+@pytest.mark.parametrize("h1", [True, False], ids=["h1 kept", "no h1"])
+def test_password_form_in_place_of_the_category(check, site, h1):
+    html = (FIXTURES / "password.html").read_text(encoding="utf-8")
+    if not h1:
+        html = html.replace("<h1>", "<h2>").replace("</h1>", "</h2>")
+
+    out = _one_line(check((SAME, html)))
+
+    assert out == f"❌ Not checked: {site.url}: a password form stands in place of the text\n"
+
+
+FORM = '<form><input type="password"></form>'
+TEXT = SAME[SAME.index('<div class="category-description">') : SAME.index("<footer>")]
+
+
+@pytest.mark.parametrize(
+    "form",
+    [("<nav>", f"<header>{FORM}</header><nav>"), ("<footer>", f"{FORM}<footer>")],
+    ids=["header", "pop-up"],
+)
+def test_login_form_beside_the_content_does_not_stop_the_check(check, form):
+    assert check(form)[0] == 0
+
+    code, out = check((TEXT, ""), form)
+
+    assert code == 1
+    assert f"   file: {LAST}\n" in out
+
+
+def test_password_form_next_to_the_text_does_not_stop_the_check(check):
+    assert check(("</h1>", f"</h1>{FORM}"))[0] == 0
 
 
 def test_no_network(check, site):
@@ -333,7 +428,16 @@ def test_broken_project_toml_is_one_line(shop, site, capsys):
     ids=["repeated", "moved", "one block used once", "part of a line"],
 )
 def test_missing_blocks(blocks, lines, missing):
-    assert missing_blocks(blocks, lines) == missing
+    found = find_blocks(blocks, "\n".join(lines))
+
+    assert [block for number, block in enumerate(blocks) if number not in found] == missing
+
+
+def test_found_blocks_stand_next_to_each_other():
+    """An equal line above, as in a menu, or below the text is not taken."""
+    found = find_blocks(["А", "Б"], "\n".join(["А", "В", "А", "Б", "А"]))
+
+    assert found == {0: (4, 5), 1: (6, 7)}
 
 
 def test_national_domain_in_ascii():

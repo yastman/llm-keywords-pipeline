@@ -4,10 +4,10 @@ import argparse
 import re
 import unicodedata
 from bisect import bisect_right
-from difflib import get_close_matches
 from email.message import Message
 from html.parser import HTMLParser
 from http.client import HTTPException
+from itertools import groupby
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import quote, urljoin, urlsplit, urlunsplit
@@ -21,6 +21,7 @@ from llm_keywords_pipeline.generate.sql import md_to_html
 
 TIMEOUT = 20
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; llm-keywords)", "Accept": "text/html"}
+PHRASE = 3  # words; a line this long is hardly an item of a menu
 # Their content is not text of the page
 HIDDEN_TAGS = {"script", "style", "template", "noscript", "title"}
 # Tags that end a line of text; any other tag is a part of the line
@@ -50,7 +51,7 @@ class _NoRedirect(HTTPRedirectHandler):
 
 
 class Page(HTMLParser):
-    """Title, description, robots, H1 and lines of text of an HTML page."""
+    """Title, description, robots, H1, lines of text and password form of an HTML page."""
 
     def __init__(self, html: str) -> None:
         super().__init__()
@@ -58,6 +59,10 @@ class Page(HTMLParser):
         self.description = ""
         self.robots: list[str] = []
         self.h1: list[str] = []
+        # A password form with no link between it and the H1 stands in place of the content;
+        # one in the header comes before the H1, one in a pop-up after the links of the products
+        self.password_form = False
+        self._link_after_h1 = False
         self._text = ""
         self._hidden = ""
         self._in_h1 = False
@@ -77,6 +82,12 @@ class Page(HTMLParser):
         if tag == "h1":
             self._in_h1 = True
             self.h1.append("")
+            self.password_form = self._link_after_h1 = False
+        elif tag == "a" and self.h1:
+            self._link_after_h1 = True
+        elif tag == "input" and (dict(attrs).get("type") or "").lower() == "password":
+            if not self._link_after_h1:
+                self.password_form = True
         elif tag == "meta":
             values = {name: value or "" for name, value in attrs}
             name, content = values.get("name", "").strip().lower(), values.get("content", "")
@@ -112,31 +123,77 @@ def normalize(text: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", text.translate(TYPOGRAPHY)).split())
 
 
-def missing_blocks(blocks: list[str], lines: list[str]) -> list[str]:
-    """Blocks that the page lacks; the others stand in its lines whole and in the same order.
+def find_blocks(blocks: list[str], text: str) -> dict[int, tuple[int, int]]:
+    """Places of the blocks that stand in the lines of the page whole and in the same order.
 
     The order keeps a word of the menu from passing for a heading of the text.
     """
-    text = "\n".join(lines)
     # ends[n] is the earliest end of n blocks found in order, chains[n] their numbers
     ends: list[int] = [0]
     chains: list[tuple] = [()]
+    places = []
     for number, block in enumerate(blocks):
         # A site may break a line inside a block, so any space may be a line end
         pattern = r"\s".join(map(re.escape, block.split()))
-        for match in reversed(list(re.finditer(rf"^{pattern}$", text, re.MULTILINE))):
-            n = bisect_right(ends, match.start())
+        places.append([m.span() for m in re.finditer(rf"^{pattern}$", text, re.MULTILINE)])
+        for start, end in reversed(places[-1]):
+            n = bisect_right(ends, start)
             chain = (number, chains[n - 1])
             if n == len(ends):
-                ends.append(match.end())
+                ends.append(end)
                 chains.append(chain)
-            elif match.end() < ends[n]:
-                ends[n], chains[n] = match.end(), chain
-    found, chain = set(), chains[-1]
+            elif end < ends[n]:
+                ends[n], chains[n] = end, chain
+    found = {}
+    chain, limit = chains[-1], ends[-1]
     while chain:
         number, chain = chain
-        found.add(number)
-    return [block for number, block in enumerate(blocks) if number not in found]
+        # The latest place, next to the rest of the text and not in the menu above it
+        found[number] = max(place for place in places[number] if place[1] <= limit)
+        limit = found[number][0]
+    return found
+
+
+def text_differences(
+    blocks: list[str], text: str, found: dict[int, tuple[int, int]], h1: list[str]
+) -> list[tuple[list[str], list[str]]]:
+    """Blocks that the page lacks, each run of them with the lines that stand in its place."""
+    differences = []
+    for is_found, group in groupby(range(len(blocks)), found.__contains__):
+        if is_found:
+            continue
+        run = list(group)
+        before, after = found.get(run[0] - 1), found.get(run[-1] + 1)
+        gap = text[before[1] if before else 0 : after[0] if after else None].split("\n")
+        lines = [line for line in gap if line]
+        missing = [blocks[number] for number in run]
+        if before and after:
+            differences.append((missing, lines or ["(nothing in its place)"]))
+            continue
+        # At an edge of the text the lines may belong to the site: only a cut block is certain
+        lines = [line for line in lines if line not in h1]
+        if not before:
+            lines.reverse()
+        rest = []
+        for block in missing:
+            cut = next((line for line in lines if is_cut(line, block)), None)
+            if cut:
+                differences.append(([block], [cut]))
+            else:
+                rest.append(block)
+        near = lines[: len(rest) + 2] if before or after else []
+        if not before:
+            near.reverse()
+        if rest:
+            next_to = f"; next to the text: {' | '.join(near)}" if near else ""
+            differences.append((rest, [f"(not found{next_to})"]))
+    return differences
+
+
+def is_cut(line: str, block: str) -> bool:
+    """The line is the beginning of the block, longer than a usual name in a menu."""
+    start = line.rstrip(" .")
+    return len(start.split()) >= PHRASE and block.startswith(start)
 
 
 def forbids_index(directives: str) -> bool:
@@ -228,28 +285,32 @@ def compare(slug: str, lang: str, url: str) -> list[str]:
         return [*found, f"Response {status}, not 200{redirect}; the content is not compared"]
 
     page = Page(html)
+    text = "\n".join(page.lines)
+    places = find_blocks(blocks, text)
+    if page.password_form and all(len(blocks[n].split()) < PHRASE for n in places):
+        raise NotChecked(f"{url}: a password form stands in place of the text")
     found += [
         f"Closed from indexing: meta robots: {value}"
         for value in page.robots
         if forbids_index(value)
     ]
 
-    def differ(name: str, in_file: str, on_page: str) -> str:
-        return f"{name}\n   file: {in_file or '(none)'}\n   page: {on_page or '(none)'}"
+    def differ(name: str, in_file: list[str], on_page: list[str]) -> str:
+        rows = [f"file: {value or '(none)'}" for value in in_file]
+        rows += [f"page: {value or '(none)'}" for value in on_page]
+        return "\n   ".join([name, *rows])
 
     for name, in_file, on_page in (
         ("Title", title, "".join(page.titles[:1])),
         ("Description", description, page.description),
     ):
         if normalize(in_file) != normalize(on_page):
-            found.append(differ(name, in_file, normalize(on_page)))
+            found.append(differ(name, [in_file], [normalize(on_page)]))
     page_h1 = [normalize(value) for value in page.h1]
     if normalize(h1) not in (page_h1 or [""]):
-        found.append(differ("H1", h1, " | ".join(page_h1)))
-    others = [line for line in page.lines if line not in blocks]
-    for block in missing_blocks(blocks, page.lines):
-        close = get_close_matches(block, others, n=1)
-        found.append(differ("Text", block, close[0] if close else "(not in its place)"))
+        found.append(differ("H1", [h1], page_h1 or [""]))
+    for in_text, in_place in text_differences(blocks, text, places, page_h1):
+        found.append(differ("Text", in_text, in_place))
     return found
 
 
