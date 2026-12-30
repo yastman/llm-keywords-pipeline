@@ -33,36 +33,10 @@ from llm_keywords_pipeline.core.project import exit_on_broken_project
 from llm_keywords_pipeline.core.text import clean_markdown, get_stopwords, split_words
 
 try:
-    from natasha import Doc, MorphVocab, Segmenter
+    from natasha import Doc, Segmenter
 except ImportError as e:
     print(f"❌ Ошибка импорта: {e}")
     print("\nУстановите зависимости: uv sync")
-
-# Кэш для тяжёлых объектов Natasha
-_NLP_CACHE: dict = {}
-
-
-def _make_morph_vocab():
-    """MorphVocab с явным путём к словарю.
-
-    MorphVocab() ищет словарь pymorphy2 через pkg_resources, которого нет в setuptools>=81.
-    """
-    import pymorphy2_dicts_ru
-    from natasha.morph.vocab import MorphForm, PymorphyAnalyzer
-
-    vocab = MorphVocab.__new__(MorphVocab)
-    PymorphyAnalyzer.__init__(vocab, path=pymorphy2_dicts_ru.get_path(), result_type=MorphForm)
-    return vocab
-
-
-def get_nlp_pipeline():
-    """Singleton для NLP объектов Natasha."""
-    if "initialized" not in _NLP_CACHE:
-        _NLP_CACHE["segmenter"] = Segmenter()
-        _NLP_CACHE["morph_vocab"] = _make_morph_vocab()
-        _NLP_CACHE["initialized"] = True
-    return _NLP_CACHE
-
 
 # Дополнительные стоп-слова (вода) из анализа Адвего
 ADDITIONAL_STOP_WORDS = {
@@ -94,11 +68,9 @@ ADDITIONAL_STOP_WORDS = {
     "сам",
     "мочь",
     "быть",
-    "бути",
-    "могти",
-    "кожний",
     "сказать",
 }
+ADDITIONAL_STOP_WORDS_UK = {"бути", "могти", "кожний"}
 
 
 def calculate_metrics_from_text(text: str, lang: str = "ru") -> dict | None:
@@ -115,6 +87,8 @@ def calculate_metrics_from_text(text: str, lang: str = "ru") -> dict | None:
     # Загрузить стоп-слова для нужного языка
     stopwords = set(get_stopwords(lang))
     stopwords.update(ADDITIONAL_STOP_WORDS)
+    if lang == "uk":
+        stopwords.update(ADDITIONAL_STOP_WORDS_UK)
 
     morph = MorphAnalyzer(lang)
 
@@ -129,7 +103,7 @@ def calculate_metrics_from_text(text: str, lang: str = "ru") -> dict | None:
             return None
     else:
         doc = Doc(clean_text)
-        doc.segment(get_nlp_pipeline()["segmenter"])
+        doc.segment(Segmenter())
 
         if not doc.tokens:
             return None
@@ -156,15 +130,18 @@ def calculate_metrics_from_text(text: str, lang: str = "ru") -> dict | None:
     ADVEGO_MULTIPLIER = 2.4
 
     if lang == "uk":
-        stop_lemmas = stopwords
+        stop_forms = stop_lemmas = stopwords
         water_count = sum(1 for word in words_lower if word in stopwords)
     else:
-        # Леммы самих стоп-слов: «мне» → «я», «позволяет» → «позволять»
+        # Одной леммы мало: «данной» → «дать», «нем» → «немой». Одних форм тоже: «сколько» —
+        # наречие без форм, а «скольких» → «сколько»
+        forms = {form for word in stopwords for form in morph.get_all_forms(word)}
+        stop_forms = forms | {form.replace("ё", "е") for form in forms}
         stop_lemmas = {morph.get_lemma(word) for word in stopwords}
         water_count = sum(
             1
             for word, lemma in zip(words_lower, lemmas, strict=True)
-            if word in stopwords or lemma in stop_lemmas
+            if word in stop_forms or lemma in stop_lemmas
         )
     water_percent_raw = (water_count / total_words) * 100
     # Одно деление: raw * 2.4 даёт 39.99999999999999 вместо 40
@@ -176,7 +153,7 @@ def calculate_metrics_from_text(text: str, lang: str = "ru") -> dict | None:
     significant_lemma_counts = Counter(
         lemma
         for word, lemma in zip(words_lower, lemmas, strict=True)
-        if word not in stopwords and lemma not in stop_lemmas
+        if word not in stop_forms and lemma not in stop_lemmas
     )
 
     if significant_lemma_counts:

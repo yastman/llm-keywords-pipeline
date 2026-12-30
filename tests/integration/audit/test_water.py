@@ -93,12 +93,24 @@ class TestWaterCalculation:
         # All but "хорошо" and "правильно"
         assert (result["water_count"], result["total_words"]) == (11, 13)
 
+    def test_ru_form_with_a_lemma_of_its_own_is_water(self):
+        """«данной» alone gets the lemma «дать», not «данный»."""
+        result = calculate_metrics_from_text("в данной статье", lang="ru")
+
+        assert result is not None
+        assert (result["water_count"], result["total_words"]) == (2, 3)
+        assert result["most_common_lemma"] == "статья"
+
     @pytest.mark.parametrize(
         ("lang", "word", "water"),
         [
             ("ru", "нужно", 1),
             ("ru", "нужный", 0),
             ("ru", "позволяют", 1),  # the list has only the form «позволяет»
+            ("ru", "нем", 1),  # «нём» without ё; its own lemma is «немой»
+            ("ru", "скольких", 1),  # «сколько» has no forms in the dictionary
+            ("ru", "кожная", 0),  # not a form of the UK stop word «кожний»
+            ("uk", "кожний", 1),
             ("uk", "буде", 1),
             ("uk", "будуть", 0),  # UK water is counted by form only
         ],
