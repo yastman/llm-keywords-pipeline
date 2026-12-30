@@ -11,8 +11,9 @@ def test_reads_the_table_of_the_intake_example(data_root):
     example = INTAKE.read_text(encoding="utf-8").split("```markdown\n")[1].split("```")[0]
     (data_root / "brief.md").write_text(example, encoding="utf-8")
 
-    first, second = read_categories()
+    home, first, second = read_categories()
 
+    assert (home.slug, home.url) == ("home", "https://shop.example/")
     assert first._asdict() == {
         "category": "Шоколадні цукерки",
         "slug": "shokoladni-tsukerky",
