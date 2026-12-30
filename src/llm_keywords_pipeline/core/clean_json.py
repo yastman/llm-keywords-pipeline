@@ -37,6 +37,36 @@ def parse_volume(cell: Any) -> int | None:
         return None
 
 
+def read_clean_json(path: Path | str) -> dict[str, Any]:
+    """Read a ``_clean.json``; a volume written as text ("1 900") comes back as a number.
+
+    A file that would lose an entry or stop a reader is a one-line ValueError with its path.
+    """
+    try:
+        data = read_json(path)
+    except ValueError as e:
+        raise ValueError(f"{path}: {e}") from e
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: must hold a JSON object")
+    keywords = data.get("keywords", [])
+    groups = keywords if isinstance(keywords, dict) else {"keywords": keywords}
+    for name, entries in (*groups.items(), ("synonyms", data.get("synonyms", []))):
+        if not isinstance(entries, list):
+            raise ValueError(f"{path}: {name} must be a list, not {entries!r}")
+        for entry in entries:
+            if not isinstance(entry, dict) or not isinstance(entry.get("keyword"), str):
+                raise ValueError(f'{path}: {name}: must be {{"keyword": "..."}}, not {entry!r}')
+            volume = entry.get("volume")
+            if volume is None or isinstance(volume, (int, float)):
+                continue
+            entry["volume"] = parse_volume(volume)
+            if entry["volume"] is None:
+                raise ValueError(
+                    f"{path}: the volume of «{entry['keyword']}» is not a number: {volume!r}"
+                )
+    return data
+
+
 def write_text_atomic(path: Path, text: str) -> None:
     """Write ``text`` (line ends as given) to ``path``; a failed write leaves the old file whole."""
     path.parent.mkdir(parents=True, exist_ok=True)

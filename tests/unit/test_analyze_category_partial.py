@@ -88,7 +88,7 @@ def test_flat_list_prints_every_keyword_without_a_group(root, capsys, lang, name
 @both_langs
 @pytest.mark.parametrize("name", [f"{SLUG}_clean.json", f"{SLUG}.json"])
 @pytest.mark.parametrize("empty", [{"volume": None}, {}], ids=["null", "absent"])
-def test_missing_volume_counts_as_zero(root, capsys, lang, name, empty):
+def test_missing_volume_is_a_dash_and_adds_nothing(root, capsys, lang, name, empty):
     first, second, _ = WORDS[lang]
     groups = {
         "primary": [{"keyword": first, **empty}],
@@ -97,11 +97,12 @@ def test_missing_volume_counts_as_zero(root, capsys, lang, name, empty):
     write(root, lang, {"keywords": groups}, name=name)
 
     out = brief(capsys, lang)
-    assert f'Primary: "{first}" (vol: 0)' in out
+    assert f'Primary: "{first}" (vol: -)' in out
+    assert f"      - {first} (vol: -)\n" in out
     assert "Total Volume: 200\n" in out
 
     keywords = json.loads(brief(capsys, lang, "--json"))["keywords"]
-    assert keywords["primary"]["volume"] == 0
+    assert keywords["primary"]["volume"] is None
     assert keywords["total_volume"] == 200
 
 
@@ -195,11 +196,23 @@ def test_list_without_categories_fails_naming_the_folder(root, lang):
 
 def test_csv_volume_with_a_space_keeps_the_keyword(root, monkeypatch, capsys):
     csv_path = root / "structure.csv"
-    csv_path.write_text(f"L3: {SLUG},,\nконфеты,,1\u00a0900\nбез частоты,,нет\n", encoding="utf-8")
+    csv_path.write_text(
+        f"L3: {SLUG},,\nконфеты,,1\u00a0900\nвафли,,—\nбез частоты,,нет\nпусто,,\n",
+        encoding="utf-8",
+    )
     monkeypatch.setattr(category.config, "SEMANTICS_CSV", csv_path)
 
-    keywords = json.loads(brief(capsys, "ru", "--json"))["keywords"]["all_keywords"]
-    assert keywords == [{"keyword": "конфеты", "volume": 1900}]
+    category.main([SLUG, "--json"])
+    result = capsys.readouterr()
+    keywords = json.loads(result.out)["keywords"]["all_keywords"]
+    assert keywords == [
+        {"keyword": "конфеты", "volume": 1900},
+        {"keyword": "вафли", "volume": None},
+    ]
+    assert result.err == (
+        f"⚠️  {csv_path}: keywords skipped, the volume is not a number: "
+        "«без частоты» 'нет', «пусто» ''\n"
+    )
 
 
 def write_csv_and_folders(root, monkeypatch, names, folders):
@@ -430,3 +443,62 @@ def test_list_by_the_structure_csv_shows_its_keywords_without_a_file(root, monke
     monkeypatch.setattr(category.config, "SEMANTICS_CSV", csv_path)
 
     assert listing(capsys, "ru").split() == [SLUG, SLUG, "1", "100", "shallow", "no"]
+
+
+@pytest.mark.parametrize("args", [[SLUG], ["--list"]], ids=["slug", "list"])
+@pytest.mark.parametrize(
+    ("separator", "encoding", "reason"),
+    [
+        (";", "utf-8", "the separator is «;»; save it as CSV with commas"),
+        (",", "cp1251", "not UTF-8; save it as CSV in UTF-8"),
+    ],
+)
+def test_unreadable_structure_csv_is_one_line(root, monkeypatch, args, separator, encoding, reason):
+    csv_path = root / "structure.csv"
+    text = f"L1: Каталог,,\nL3: {SLUG},1,\nконфеты,,100\n"
+    csv_path.write_text(text.replace(",", separator), encoding=encoding)
+    monkeypatch.setattr(category.config, "SEMANTICS_CSV", csv_path)
+
+    with pytest.raises(SystemExit) as exc:
+        category.main(args)
+
+    assert exc.value.code == f"❌ {csv_path}: {reason}"
+
+
+def test_semicolon_in_a_name_is_not_a_separator(root, monkeypatch, capsys):
+    csv_path = root / "structure.csv"
+    csv_path.write_text(f"L1: Конфеты; вафли,,\nL3: {SLUG},,\nконфеты,,100\n", encoding="utf-8")
+    monkeypatch.setattr(category.config, "SEMANTICS_CSV", csv_path)
+
+    assert "      - конфеты (vol: 100)\n" in brief(capsys, "ru")
+
+
+def test_missing_structure_csv_is_named(root, monkeypatch, capsys):
+    csv_path = root / "structure.csv"
+    monkeypatch.setattr(category.config, "SEMANTICS_CSV", csv_path)
+    write(root, "ru", {"keywords": grouped("ru")})
+    line = f"⚠️  [paths] semantics_csv of project.toml: no file {csv_path}\n"
+
+    for args, code, err in (
+        (["--list"], 0, line),
+        (["net"], 1, line),
+        (["--list", "--lang", "uk"], 0, ""),
+    ):
+        if "uk" in args:
+            write(root, "uk", {"keywords": grouped("uk")})
+        with pytest.raises(SystemExit) as exc:
+            category.main(args)
+        assert (exc.value.code, capsys.readouterr().err) == (code, err)
+
+
+@both_langs
+@pytest.mark.parametrize("name", [f"{SLUG}_clean.json", f"{SLUG}.json"])
+@pytest.mark.parametrize("args", [[SLUG], ["--list"]], ids=["slug", "list"])
+def test_broken_json_is_one_line(root, lang, name, args):
+    write(root, lang, ["x"], name=name)
+
+    with pytest.raises(SystemExit) as exc:
+        category.main([*args, "--lang", lang])
+
+    path = category.get_categories_dir(lang) / SLUG / "data" / name
+    assert exc.value.code == f"❌ {path}: must hold a JSON object"

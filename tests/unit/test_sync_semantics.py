@@ -712,8 +712,10 @@ class TestCommand:
         broken = tmp_path / "categories" / "zzz" / "data" / "zzz_clean.json"
         broken.parent.mkdir(parents=True)
         broken.write_text("{", encoding="utf-8")
-        with pytest.raises(json.JSONDecodeError) as exc:
+        with pytest.raises(SystemExit) as exc:
             run({"cat": data}, ["a,2,cat,keyword,", "b,1,zzz,keyword,"], "--apply")
-        assert exc.value.__notes__ == [f"File: {broken}"]
+        assert exc.value.code == (
+            f"❌ {broken}: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
+        )
         path = tmp_path / "categories" / "cat" / "data" / "cat_clean.json"
         assert json.loads(path.read_text(encoding="utf-8")) == data

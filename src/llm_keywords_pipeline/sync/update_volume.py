@@ -14,7 +14,7 @@ from pathlib import Path
 from llm_keywords_pipeline.core.clean_json import (
     keyword_groups,
     parse_volume,
-    read_json,
+    read_clean_json,
     refresh_stats_totals,
     write_json_atomic,
 )
@@ -158,7 +158,7 @@ def update_category(clean_file: Path, volumes: dict[str, int]) -> tuple[dict, li
     volumes: {keyword_key: volume}, как возвращает load_csv_volumes.
     Возвращает (новые данные файла, строка вывода на каждый изменённый ключ, всего ключей).
     """
-    data = read_json(clean_file)
+    data = read_clean_json(clean_file)
     changes = []
     total = 0
 
@@ -213,10 +213,13 @@ def main(argv: Sequence[str] = ()) -> None:
     files_updated = 0
 
     # Сначала читаются все файлы: ошибка в одном останавливает запуск до первой записи
-    plans = [
-        (clean_file, *update_category(clean_file, volumes))
-        for clean_file in sorted(categories_dir.rglob("*_clean.json"))
-    ]
+    try:
+        plans = [
+            (clean_file, *update_category(clean_file, volumes))
+            for clean_file in sorted(categories_dir.rglob("*_clean.json"))
+        ]
+    except ValueError as e:
+        sys.exit(f"❌ {e}")
 
     for clean_file, data, changes, total in plans:
         total_updated += len(changes)

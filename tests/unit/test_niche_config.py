@@ -135,6 +135,7 @@ def test_removed_synonyms_section_is_named_and_the_command_goes_on(tmp_path):
     (tmp_path / "project.toml").write_text(
         '[project]\nlanguages = ["uk"]\n[synonyms]\nmap = { a = 1 }\n', encoding="utf-8"
     )
+    (tmp_path / "uk" / "categories").mkdir(parents=True)
 
     result = subprocess.run(
         [sys.executable, "-m", "llm_keywords_pipeline.cli", "synonyms", "report"],
