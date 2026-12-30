@@ -217,7 +217,9 @@ def test_empty_export_is_named_empty(root, kind, header):
     ("row", "message"),
     [
         ("вафлі,5,400", "line 3: more cells than columns: ['вафлі', '5', '400']"),
-        ('"вафлі,5', "line 3: a line break inside a cell"),
+        ("вафлі,5,", "line 3: more cells than columns: ['вафлі', '5', '']"),
+        ('"вафлі\nоптом",5', "line 3: a line break inside the cell 'Keyword'"),
+        ('"вафлі,5', "line 3: cannot read the file, is a quote not closed"),
     ],
 )
 def test_csv_row_that_would_lose_data_is_named(root, row, message):
@@ -229,6 +231,28 @@ def test_csv_row_that_would_lose_data_is_named(root, row, message):
 
     assert (result.returncode, output.exists()) == (1, False)
     assert message in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("row", "column"), [(("вафлі\nоптом", 720), "Keyword"), (("вафлі", "5\n400"), "Volume")]
+)
+def test_line_break_in_a_sheet_names_its_row(root, row, column):
+    output = root / "result.csv"
+    export = _export(root, "xlsx", [("торт", 1), row])  # row 2 of the sheet is blank
+
+    result = _clean(root, export, "--lang", "uk", "--output", output)
+
+    assert (result.returncode, output.exists()) == (1, False)
+    assert result.stderr == f"❌ {export}, row 4: a line break inside the cell '{column}'\n"
+
+
+def test_line_break_in_another_column_stays(root):
+    rows = [("торт", 1, "one\ntwo"), ("халва", 2, None)]
+    for kind in ("csv", "xlsx"):
+        result = _clean(root, _export(root, kind, rows, header=(*HEADER, "Note")), "--lang", "uk")
+
+        assert (result.returncode, result.stderr) == (0, "")
+        assert "Rows with a keyword: 2 = 2 kept" in result.stdout
 
 
 def test_ukrainian_letters_are_marked_in_a_russian_list(root):
@@ -302,6 +326,7 @@ def test_whole_float_of_excel_is_a_volume(root):
         ("no.xlsx", None, 1, "File not found"),
         ("bad.csv", "Keyword,Volume\nторт,1\n".encode("cp1251"), 2, "not UTF-8"),
         ("bad.xlsx", b"not a workbook", 1, "not a readable .xlsx file"),
+        ("empty.xlsx", b"", 1, "empty.xlsx: the file is empty"),
         ("old.xls", b"\xd0\xcf\x11\xe0", 1, "not a readable .xlsx file"),
         ("long.csv", b'Keyword,Volume\n"' + b"a" * 200_000, 1, "cannot read the file"),
     ],

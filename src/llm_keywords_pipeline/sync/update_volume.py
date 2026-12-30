@@ -53,6 +53,8 @@ def read_csv_rows(csv_file: Path, columns: Sequence[str]) -> list[dict[str, str 
     except UnicodeDecodeError:
         print(f"❌ {csv_file}: not UTF-8; save the export as CSV in UTF-8", file=sys.stderr)
         sys.exit(2)
+    # The last line may have no line end: with one, a quote open there is seen as anywhere else
+    lines = list(io.StringIO(text + "\n"))
     # The header is the row with most of the columns, then with most cells; a tie is the first one
     header: list[str] = []
     header_end, delimiter = 0, ","
@@ -60,7 +62,7 @@ def read_csv_rows(csv_file: Path, columns: Sequence[str]) -> list[dict[str, str 
     line = 1  # the first line of the row that is read
     try:
         for separator in "\t;,":
-            reader = csv.reader(io.StringIO(text), delimiter=separator)
+            reader = csv.reader(lines, delimiter=separator)
             line = 1
             for cells in islice(reader, HEADER_ROWS):
                 line = reader.line_num + 1
@@ -69,25 +71,32 @@ def read_csv_rows(csv_file: Path, columns: Sequence[str]) -> list[dict[str, str 
                     header, header_end, delimiter = cells, reader.line_num, separator
         check_columns(csv_file, header, columns)
 
-        reader = csv.reader(io.StringIO(text), delimiter=delimiter)
+        reader = csv.reader(lines, delimiter=delimiter)
         while reader.line_num < header_end:
             next(reader)
         line = header_end + 1
         for cells in reader:
             if any("\n" in cell for cell in cells):
-                sys.exit(
-                    f"❌ {csv_file}, line {line}: a line break inside a cell, a quote is not closed"
+                # A quote that is not closed takes the next rows into its cell: strict stops at it
+                list(
+                    csv.reader(lines[line - 1 : reader.line_num], delimiter=delimiter, strict=True)
                 )
-            if any(cell.strip() for cell in cells[len(header) :]):
+            if len(cells) > len(header):
                 sys.exit(
                     f"❌ {csv_file}, line {line}: more cells than columns: {cells}; "
                     "put a cell that holds the separator in quotes"
                 )
             if cells:
-                rows.append(dict(zip_longest(header, cells[: len(header)])))
+                row = dict(zip_longest(header, cells))
+                for name in columns:
+                    if "\n" in (row[name] or ""):
+                        sys.exit(
+                            f"❌ {csv_file}, line {line}: a line break inside the cell {name!r}"
+                        )
+                rows.append(row)
             line = reader.line_num + 1
     except csv.Error as exc:
-        sys.exit(f"❌ {csv_file}, line {line}: cannot read the file: {exc}")
+        sys.exit(f"❌ {csv_file}, line {line}: cannot read the file, is a quote not closed: {exc}")
     if not rows:
         sys.exit(f"❌ {csv_file}: the file is empty, no rows under the column names")
     return rows

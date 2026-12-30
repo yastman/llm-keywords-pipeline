@@ -227,11 +227,24 @@ class TestCommand:
         ("rows", "message"),
         [
             ("b,20\na,5,400\n", ", line 3: more cells than columns: ['a', '5', '400']"),
-            ('b,20\n"a,10\nc,30\n', ", line 3: a line break inside a cell"),
+            ("b,20\na,5,\n", ", line 3: more cells than columns: ['a', '5', '']"),
+            ('b,20\n"a\nc",30\n', ", line 3: a line break inside the cell 'Ключевое слово'"),
+            ('b,20\na,"5\n400"\n', ", line 3: a line break inside the cell 'Показов в месяц'"),
+            ('b,20\n"a,10\nc,30\n', ", line 3: cannot read the file, is a quote not closed"),
+            ('b,20\n"a,10', ", line 3: cannot read the file, is a quote not closed"),
             ('b,20\n"a,10\n' + "c,30\n" * 30_000, ", line 3: cannot read the file"),
             ("", ": the file is empty"),
         ],
-        ids=["extra cell", "open quote", "open quote in a big file", "header only"],
+        ids=[
+            "extra cell",
+            "extra blank cell",
+            "line break in the keyword",
+            "line break in the volume",
+            "open quote",
+            "open quote in the last line",
+            "open quote in a big file",
+            "header only",
+        ],
     )
     def test_export_with_a_lost_row_is_one_line(self, tmp_path, rows, message):
         data = {"keywords": [{"keyword": "b", "volume": 1}]}
@@ -241,9 +254,21 @@ class TestCommand:
         assert len(result.stderr.splitlines()) == 1
         assert json.loads(clean) == data
 
-    def test_blank_cells_after_the_last_column_are_no_loss(self, run):
-        data = {"keywords": [{"keyword": "a", "volume": 1}]}
-        assert run({"cat": data}, {"a": "10,, "})["cat"]["keywords"][0]["volume"] == 10
+    def test_line_break_in_another_column_is_no_loss(self, tmp_path):
+        path = tmp_path / "key_all.csv"
+        path.write_text(
+            'Ключевое слово,Показов в месяц,Note\na,10,"one\ntwo"\nb,20,\n', encoding="utf-8"
+        )
+        assert update_volume.load_csv_volumes(path) == {"a": 10, "b": 20}
+
+    @pytest.mark.parametrize("rest", ["", 'c,30,"x"\n'], ids=["to the end", "to the next quote"])
+    def test_open_quote_in_another_column_names_its_line(self, tmp_path, rest):
+        path = tmp_path / "key_all.csv"
+        path.write_text(
+            f'Ключевое слово,Показов в месяц,Note\na,10,"one\nb,20,\n{rest}', encoding="utf-8"
+        )
+        with pytest.raises(SystemExit, match="line 2: cannot read the file, is a quote not closed"):
+            update_volume.load_csv_volumes(path)
 
     @pytest.mark.parametrize("keyword", ['"сумка"', "сумка"])
     def test_keyword_in_quotes_gets_its_volume(self, run, keyword):

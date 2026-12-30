@@ -37,22 +37,35 @@ def read_excel_rows(path: Path, columns: Sequence[str]) -> list[dict[str, Any]]:
     from openpyxl import load_workbook
     from openpyxl.utils.exceptions import InvalidFileException
 
+    if not path.stat().st_size:
+        sys.exit(f"❌ {path}: the file is empty")
     try:
         sheets = load_workbook(path, data_only=True).worksheets
     except (BadZipFile, InvalidFileException, KeyError, ValueError) as exc:
         sys.exit(f"❌ {path}: not a readable .xlsx file: {exc}")
     rows, *others = (
-        [row for row in sheet.iter_rows(values_only=True) if any(cell is not None for cell in row)]
+        [
+            (number, row)
+            for number, row in enumerate(sheet.iter_rows(values_only=True), 1)
+            if any(cell is not None for cell in row)
+        ]
         for sheet in sheets
     )
     for sheet, other in zip(sheets[1:], others, strict=True):
         if other:
             print(f"⚠️  Sheet «{sheet.title}» is not read, rows in it: {len(other)}")
-    header = ["" if cell is None else str(cell) for cell in rows[0]] if rows else []
+    header = ["" if cell is None else str(cell) for cell in rows[0][1]] if rows else []
     check_columns(path, header, columns)
     if not rows[1:]:
         sys.exit(f"❌ {path}: the sheet is empty, no rows under the column names")
-    return [dict(zip(header, row, strict=True)) for row in rows[1:]]
+    result = []
+    for number, row in rows[1:]:
+        cells = dict(zip(header, row, strict=True))
+        for name in columns:
+            if "\n" in str(cells[name]):
+                sys.exit(f"❌ {path}, row {number}: a line break inside the cell {name!r}")
+        result.append(cells)
+    return result
 
 
 def load_export(path: Path) -> tuple[list[Row], int]:
