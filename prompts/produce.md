@@ -81,7 +81,7 @@ stands only under an H2, H4 only under an H3.
 
 **Home page text** (slug `home`): the same file shape (H1, opening paragraph, H2), with these rules:
 
-- written for the store's main key cluster, the broadest keys of the whole catalog;
+- written for the queries about the shop as a whole, the slug `home` of `prompts/structure.md`;
 - the opening says explicitly what the store sells and how (wholesale, retail: by
   `brief.md`);
 - every active catalog section, each with a link by item 5 above;
