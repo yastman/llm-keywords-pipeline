@@ -129,7 +129,10 @@ class MorphAnalyzer:
     # scores, so a rule like "prefer the verb parse" also flips душу/чаю/подію (437 uk words),
     # and "prefer the noun parse" flips беру/варив/загине (361 uk words).
     _LEMMA_OVERRIDE: dict[str, dict[str, str]] = {
+        "ru": {"см": "см"},  # centimetres, not «см.» (смотри)
         "uk": {
+            "діти": "дитина",  # not the verb діти (to put)
+            "солей": "сіль",  # not солея, a part of a church
             "куплю": "купити",  # not the noun купля: buy keys «куплю X» match «купити X»
             # The verb comes first, but a text nearly always means the noun
             "води": "вода",
@@ -204,7 +207,7 @@ class MorphAnalyzer:
                 non_surname = [p for p in parses if "Surn" not in p.tag]
 
                 if non_surname:
-                    return non_surname[0].normal_form
+                    return self._common_parse(word_lower, non_surname).normal_form
 
                 # Fallback if all parses are surnames
                 return parses[0].normal_form
@@ -216,6 +219,34 @@ class MorphAnalyzer:
         if len(word_lower) > 4:
             return word_lower[:-2]
         return word_lower
+
+    def _common_parse(self, word: str, parses: list):
+        """The first parse, unless it is a rare noun and the word is also a common one."""
+        first = parses[0]
+        if "Name" in first.tag:
+            # солі is сіль, not the name Сол
+            for p in parses:
+                is_common_noun = p.tag.POS == "NOUN" and not p.tag.grammemes & self._PROPER_NOUN
+                if is_common_noun and p.score >= first.score:
+                    first = p
+                    break
+        if first.tag.POS != "NOUN":
+            return first
+        for p in parses:
+            if p.tag.POS != "ADJF":
+                continue
+            if self.lang == "uk" and word.endswith(("ові", "еві")):
+                # паперові is паперовий, not the dative of папір; a possessive (братів) is rarer
+                # than the dative братові
+                if p.normal_form.endswith("ий"):
+                    return p
+            # спальные is спальный, not the room спальная: the noun has only forms of the adjective.
+            # Not so a ru neuter: мороженое and пирожное are goods.
+            elif (self.lang == "uk" or "femn" in first.tag) and (
+                {f.word for f in first.lexeme} <= {f.word for f in p.lexeme}
+            ):
+                return p
+        return first
 
     @lru_cache(maxsize=1000)  # noqa: B019 - singleton, no memory leak
     def get_all_forms(self, word: str) -> frozenset[str]:
@@ -247,7 +278,7 @@ class MorphAnalyzer:
 
     # A keyword is a product name: when its first parse is one of these and a common noun has
     # the same score, the noun is meant (ковров is ковёр, not ковровый or the town Ковров)
-    _NOUN_PREFERRED_OVER = frozenset({"ADJS", "VERB", "Name"})
+    _NOUN_PREFERRED_OVER = frozenset({"ADJS", "VERB"})
     _PROPER_NOUN = frozenset({"Name", "Geox"})
 
     @lru_cache(maxsize=1000)  # noqa: B019 - singleton, no memory leak

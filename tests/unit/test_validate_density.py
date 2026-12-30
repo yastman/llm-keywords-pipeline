@@ -111,3 +111,11 @@ def test_no_stemmer_groups_by_word_form(monkeypatch):
     groups = count_stem_frequencies(words, "ru")
 
     assert {stem: g["count"] for stem, g in groups.items()} == {"аккумулятор": 3, "конфета": 3}
+
+
+def test_uk_singular_and_plural_with_a_rare_first_parse_are_one_group():
+    words = ["сіль", "солі", "солей", "дитина", "діти", "дітей"]
+
+    groups = count_stem_frequencies(words, "uk")
+
+    assert {stem: group["count"] for stem, group in groups.items()} == {"сіль": 3, "дитина": 3}

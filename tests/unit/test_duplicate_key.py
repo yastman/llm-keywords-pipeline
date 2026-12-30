@@ -4,7 +4,7 @@ from itertools import combinations
 
 import pytest
 
-from llm_keywords_pipeline.core.duplicate_key import duplicate_key
+from llm_keywords_pipeline.core.duplicate_key import duplicate_key, main_keyword_key
 
 SAME = [
     ("uk", ["цукерки оптом", "оптом цукерки", "цукерки оптом!", "цукерка оптом", "цукерок оптом"]),
@@ -25,6 +25,13 @@ SAME = [
     ("uk", ["цукерки 500 г 10 шт", "10 шт 500 г цукерки"]),
     ("uk", ["набір 3 в 1", "3-в-1 набір", "набір 3в1"]),
     ("uk", ["вино 0,7", "0.7 вино"]),
+    # the first parse of the plural adjective is a noun: папір, спальная, столовая
+    ("uk", ["паперовий пакет", "паперові пакети"]),
+    ("uk", ["паперовий стакан", "паперові стакани"]),
+    ("ru", ["спальный мешок", "спальные мешки"]),
+    ("ru", ["столовый прибор", "столовые приборы"]),
+    # not in the dictionary, but the end of the word is
+    ("ru", ["гермомешок", "гермомешки"]),
 ]
 DIFFERENT = [
     ("uk", ["цукерки 500 г", "цукерки 1 кг", "цукерки 1,5 кг", "цукерки 15 кг", "цукерки 5,1 кг"]),
@@ -47,6 +54,8 @@ DIFFERENT = [
     ("uk", ["торт Марко", "торт Марка"]),
     ("uk", ["келих вино", "келих вина", "келих коло", "келих кола"]),
     ("ru", ["карта банка", "карта банк"]),
+    ("ru", ["термобанка", "термобанк"]),
+    ("uk", ["паперовий пакет", "папір пакет"]),
     ("ru", ["купить конфеты", "купленные конфеты", "купив конфеты"]),
     ("ru", ["лучшие конфеты", "хорошие конфеты"]),
     ("ru", ["оптовые конфеты", "конфеты оптом"]),
@@ -81,3 +90,8 @@ def test_different_keys(lang, keywords):
         if duplicate_key(a, lang) == duplicate_key(b, lang)
     ]
     assert joined == []
+
+
+@pytest.mark.parametrize(("one", "many"), [("сіль для ванн", "солі для ванн"), ("дитина", "діти")])
+def test_one_main_keyword(one, many):
+    assert main_keyword_key(one, "uk") == main_keyword_key(many, "uk")

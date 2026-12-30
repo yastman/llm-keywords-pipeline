@@ -357,7 +357,36 @@ def test_four_uses_in_a_short_text_are_no_blocker(tmp_path, capsys, lang):
     md.write_text(text, encoding="utf-8")
 
     assert check_water(md, lang=lang) == 0
-    assert "WARNING: Начинается переспам (13.3% > 9.5%)" in capsys.readouterr().out
+    assert "WARNING: Начинается переспам (13.34% > 9.5%)" in capsys.readouterr().out
+
+
+UNITS = "см мм м мл л г кг шт грн".split()
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+@pytest.mark.parametrize("unit", UNITS)
+def test_unit_is_never_the_top_word(lang, unit):
+    text = "Карамель коробка карамель коробка карамель" + f" 10 {unit}" * 9
+    metrics = calculate_metrics_from_text(text, lang)
+
+    assert metrics["most_common_lemma"] == metrics["most_common_significant"] == "карамель"
+    assert (metrics["max_frequency"], metrics["total_significant"]) == (3, 5)
+    assert metrics["total_words"] == 14
+
+
+# The share of the top word is 9.502% and 6.999%: rounded to a tenth it equals the limit
+@pytest.mark.parametrize(
+    ("top", "total", "message"),
+    [(21, 221, "9.51% > 9.5%"), (7, 100.02, "6.99% < 7.0%")],
+)
+def test_message_never_compares_equal_numbers(monkeypatch, capsys, top, total, message):
+    from llm_keywords_pipeline.audit import water
+
+    metrics = _fake_metrics(50.0) | {"academic_nausea": top / total * 100}
+    monkeypatch.setattr(water, "calculate_metrics", lambda *a, **k: metrics)
+
+    assert water.check_water("x.md") == 0
+    assert message in capsys.readouterr().out
 
 
 # 45 function words of 144 are exactly 75%, 46 of 147 are 75.1%

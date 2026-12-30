@@ -178,6 +178,30 @@ class TestKeywordMatcherUK:
         assert MorphAnalyzer("uk").get_lemma(form) == lemma
 
     @pytest.mark.parametrize(
+        ("lang", "form", "lemma"),
+        [
+            ("uk", "солі", "сіль"),  # not the name Сол
+            ("uk", "солей", "сіль"),
+            ("uk", "діти", "дитина"),
+            ("uk", "дітей", "дитина"),
+            ("ru", "мусс", "мусс"),  # not the name Мусса
+            ("ru", "рома", "рома"),  # the name is the likelier word here, not ром
+            ("ru", "см", "см"),
+            ("uk", "паперові", "паперовий"),
+            ("uk", "братові", "брат"),  # the dative, not the possessive братів
+            ("uk", "біле", "білий"),
+            ("uk", "вишні", "вишня"),  # not вишній: the noun has forms of its own
+            ("uk", "плитка", "плитка"),
+            ("ru", "спальные", "спальный"),
+            ("ru", "столовая", "столовый"),
+            ("ru", "мороженое", "мороженое"),
+            ("ru", "пирожные", "пирожное"),
+        ],
+    )
+    def test_common_word_wins_over_a_rare_noun(self, lang, form, lemma):
+        assert MorphAnalyzer(lang).get_lemma(form) == lemma
+
+    @pytest.mark.parametrize(
         ("form", "lemma"),
         [
             ("водити", "водити"),

@@ -7,10 +7,11 @@ SEO 2025 v7.3 (Shop Mode - Buying Guides)
 Рассчитывает метрики качества текста:
 - Вода (%) = (стоп-слова, для ru и их словоформы / всего слов) × 100 × 2.4 | Target: 40-75%
   2.4 — калибровка под Адвего; с порогами сравнивается уже умноженное значение
-- Классическая тошнота = √(частота самой частой леммы, кроме служебных слов) | Target: ≤3.5
-  (BLOCKER >4.0)
+- Классическая тошнота = √(частота самой частой леммы, кроме служебных слов и единиц
+  измерения) | Target: ≤3.5 (BLOCKER >4.0)
 - Академическая тошнота (доля топ-леммы) = (max_freq / total_significant) × 100,
-  где total_significant — сумма частот значимых лемм (не стоп-слова, freq>1) | Target: 7-9.5%
+  где total_significant — сумма частот значимых лемм (не стоп-слова и не единицы, freq>1) |
+  Target: 7-9.5%
   (выше — только WARNING: в коротком тексте доля высока и без переспама)
 Пороги берутся из QUALITY_THRESHOLDS (core/config.py).
 
@@ -30,7 +31,7 @@ from pathlib import Path
 from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS
 from llm_keywords_pipeline.core.keywords import MorphAnalyzer
 from llm_keywords_pipeline.core.project import exit_on_broken_project, only_language
-from llm_keywords_pipeline.core.text import clean_markdown, get_stopwords, split_words
+from llm_keywords_pipeline.core.text import UNITS, clean_markdown, get_stopwords, split_words
 
 try:
     from natasha import Doc, Segmenter
@@ -153,7 +154,7 @@ def calculate_metrics_from_text(text: str, lang: str = "ru") -> dict | None:
     significant_lemma_counts = Counter(
         lemma
         for word, lemma in zip(words_lower, lemmas, strict=True)
-        if word not in stop_forms and lemma not in stop_lemmas
+        if word not in stop_forms and lemma not in stop_lemmas and word not in UNITS
     )
 
     if significant_lemma_counts:
@@ -305,13 +306,14 @@ def water_verdict(
     if ACADEMIC_MIN <= metrics["academic_nausea"] <= ACADEMIC_MAX:
         print("   ✅ PASS")
     elif metrics["academic_nausea"] < ACADEMIC_MIN:
-        print(f'   🟦 INFO: Текст "сухой" ({metrics["academic_nausea"]:.1f}% < {ACADEMIC_MIN}%)')
+        # Rounded down here and up below: 9.502 must not read as «9.50% > 9.5%»
+        shown = math.floor(metrics["academic_nausea"] * 100) / 100
+        print(f'   🟦 INFO: Текст "сухой" ({shown:.2f}% < {ACADEMIC_MIN}%)')
     else:
         if verdict == "PASS":
             verdict = "WARNING"
-        print(
-            f"   ⚠️ WARNING: Начинается переспам ({metrics['academic_nausea']:.1f}% > {ACADEMIC_MAX}%)"
-        )
+        shown = math.ceil(metrics["academic_nausea"] * 100) / 100
+        print(f"   ⚠️ WARNING: Начинается переспам ({shown:.2f}% > {ACADEMIC_MAX}%)")
 
     print()
 
