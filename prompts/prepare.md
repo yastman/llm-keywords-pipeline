@@ -16,6 +16,9 @@ uv run llm-keywords sync --lang {lang} --categories {slug}
 uv run llm-keywords sync --lang {lang} --apply --categories {slug}
 ```
 
+- The first sync of a language goes without `--categories`: every category gets its file, also one
+  whose text comes later. After that name the categories whose rows you changed, with commas and no
+  spaces: `--categories {slug},{slug}`.
 - The CSV decides which keywords a file holds: an entry the CSV lacks is dropped, a new one
   lands in `supporting`.
 - A second spelling of a key the CSV still has stays in the file: only an edit of the JSON
@@ -47,7 +50,10 @@ your groups.
 | `primary` | the main terms; the first entry is the main keyword of the page, chosen by `prompts/structure.md`, section 4 |
 | `secondary` | related terms with the same intent |
 | `supporting` | long-tail and context phrases |
-| `commercial` | buy, price and order phrases, each with `"use_in": "meta_only"` |
+| `commercial` | buy, price and order phrases, also with «оптом», «недорогий» or a city, each with `"use_in": "meta_only"` |
+
+Not `commercial`: the main keyword, a phrase that `Page rules` of the brief put into the text, and on
+`home` the queries about the shop, «солодощі оптом».
 
 Done when `primary` is not empty and `supporting` holds only what belongs there.
 
@@ -63,8 +69,8 @@ uv run llm-keywords synonyms report --lang {lang}
 uv run llm-keywords synonyms cleanup --lang {lang}   # after you checked the report
 ```
 
-- `merge` rebuilds the master CSV from the `_clean.json` files. Sync pending CSV
-  edits first: rows not yet in a file are lost.
+- `merge` rebuilds the master CSV from the `_clean.json` files, so it loses each row not yet in a
+  file: an edit not synced, a category never synced. Sync them first.
 - Rows that `--excel` adds get the category `uncategorized`, which `sync` skips: give
   each row you keep a real category.
 - `volumes` writes the volumes of `key_all.csv` (`uk_key_all.csv` for `uk`) into the
