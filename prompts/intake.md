@@ -24,8 +24,10 @@ Gather these first, so the questions to the owner cover only what the site canno
   texts keep what is true and replace what is not.
 - **Brands:** brands the catalog actually lists.
 - **Client documents:** price lists, answers of the sales team, contracts, earlier briefs and
-  keyword exports. They lie in `sources/` of the shop folder; no command reads that folder, so
-  copy a fact you need into `brief.md`.
+  keyword exports. They lie in `sources/` of the shop folder; no command reads that folder by
+  itself, so copy a fact you need into `brief.md`. One exception to the place: a separate volume
+  export goes to the shop folder itself as `key_all.csv` (RU) or `uk_key_all.csv` (UK), see
+  `prompts/prepare.md`, section Other keyword commands.
 
 A page that needs a login or returns an error: record it as unavailable, with the URL.
 
@@ -134,8 +136,8 @@ remove the keyword from the groups of its file by hand.
 ```
 
 A keyword that fits no category of the shop has no `_clean.json`: leave it out of the master CSV and
-list it in `brief.md` under `Keyword rules`, one line per reason, without volumes. No command reads
-that list. The category `uncategorized` is no place for it: `sync` skips such a row and the next
+list it in `brief.md` under `Keyword rules`, one line per reason, without volumes. Sync
+does not apply that list. The category `uncategorized` is no place for it: `sync` skips such a row and the next
 `merge` deletes it.
 
 Sync keeps top-level keys it does not own, and no command reads `excluded`, so the list

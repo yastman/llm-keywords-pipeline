@@ -53,7 +53,7 @@ Done when `primary` is not empty and `supporting` holds only what belongs there.
 They work on the files of `--lang` only (default `ru`) and change them in place.
 
 ```bash
-uv run llm-keywords merge --lang {lang} [--excel "$LLM_KEYWORDS_PROJECT_ROOT/f.xlsx" ...]
+uv run llm-keywords merge --lang {lang} [--excel "$LLM_KEYWORDS_PROJECT_ROOT/sources/f.xlsx" ...]
 uv run llm-keywords volumes --lang {lang}
 uv run llm-keywords synonyms report --lang {lang}
 uv run llm-keywords synonyms cleanup --lang {lang}   # after you checked the report

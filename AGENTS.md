@@ -72,7 +72,7 @@ directory, not the data root.
 2. **Per-category JSON** by `prompts/prepare.md`, also for a language with no export.
 3. **Text and meta** by `prompts/produce.md`. Meta drafts from a template:
    `uv run llm-keywords meta --dry-run [--lang uk]`; without `--dry-run` it writes every missing
-   file of the language.
+   file of the language, with `--force` it also overwrites existing ones, edited or not.
 4. **Check, review and report** by `prompts/deliver.md`: it alone says how to run the checks
    and when a page is ready.
 5. **Hand over** the files under the data root. An OpenCart shop can also take them as SQL:
