@@ -24,7 +24,7 @@ page: `prompts/deliver.md`.
 - A broken `project.toml` is exit 2 in `check` and in all eight, with one line naming
   the file and the key or the parse error.
 - `validate.meta --all` scans `./categories` and `./uk/categories` of the current directory:
-  run it from the shop folder with `uv run --project <repo> ...`.
+  run it from the shop folder with `uv run --project <repo> ...`, `<repo>` as an absolute path.
 - With `[structure.l2_forbidden]` set there is a ninth command,
   `uv run python -m llm_keywords_pipeline.validate.structural`. It takes no arguments and exits
   2 only on an `L2 Forbidden` line; read its other `[X]` rows in the output.

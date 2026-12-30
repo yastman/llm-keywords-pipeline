@@ -7,7 +7,7 @@ and meta, in Russian (RU) and Ukrainian (UK), and to check them.
 
 Each shop is one folder in `shops/`, a git-ignored link to a folder outside the clone. "Work on
 SweetBox" means `shops/sweetbox/`: read its `brief.md` first, it holds every fact, condition, ban
-and the tone of the shop.
+and the tone of the shop. No category named: ask which one.
 
 - Start every shell call that runs a command, from the repo root, with this line; an export does
   not last until the next call:
@@ -71,7 +71,8 @@ directory, not the data root.
    `prompts/intake.md`, section Excluding keywords.
 2. **Per-category JSON** by `prompts/prepare.md`, also for a language with no export.
 3. **Text and meta** by `prompts/produce.md`. Meta drafts from a template:
-   `uv run llm-keywords meta --help`.
+   `uv run llm-keywords meta --dry-run [--lang uk]`; without `--dry-run` it writes every missing
+   file of the language.
 4. **Check, review and report** by `prompts/deliver.md`: it alone says how to run the checks
    and when a page is ready.
 5. **Hand over** the files under the data root. An OpenCart shop can also take them as SQL:

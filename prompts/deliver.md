@@ -46,7 +46,8 @@ No check reads grammar or the meaning of a fact. The agent who reviews the text 
 
 - **Invented or distorted fact**, or a brand the shop does not sell: apply Facts of
   `prompts/produce.md`. **Banned by `brief.md`:** compare the text and the meta with each line of
-  its section `Bans` and take out what a line bans.
+  its section `Bans` and take out what a line bans; then meet each line of `Page rules` and
+  `Required wording`.
 - **Water**, a sentence that does no job of `prompts/produce.md`: delete it.
 - **Unnatural phrase**, a forced keyword or a language error: rewrite it as a seller would say it.
 - **Repetition**, one thought twice or one word over twice in a paragraph: keep the best one.

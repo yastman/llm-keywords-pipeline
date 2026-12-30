@@ -105,7 +105,7 @@ check it:
 | --- | --- | --- |
 | A brand or phrase on every page | `[blacklist] brands` | WARNING; finds only the exact form, so list each inflected form |
 | A topic of one category | `[structure.l2_forbidden]`, lowercase regexes per slug | FAIL; reads the text and the keywords |
-| City names | `[blacklist] cities`, on when unset | WARNING |
+| City names | `[blacklist] cities`, on when unset | WARNING; only the large cities listed in `audit/ner_brands.py` |
 
 None of these checks reads the meta, and a ban with no key has no check at all: the review of
 `prompts/deliver.md` compares the page with every ban.
