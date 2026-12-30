@@ -50,7 +50,8 @@ Done when `primary` is not empty and `supporting` holds only what belongs there.
 
 ## Other keyword commands
 
-They work on the files of `--lang` only (default `ru`) and change them in place.
+They work on the files of `--lang` only (default: the only one in `[project] languages`, else
+`ru`) and change them in place.
 
 ```bash
 uv run llm-keywords merge --lang {lang} [--excel "$LLM_KEYWORDS_PROJECT_ROOT/sources/f.xlsx" ...]

@@ -7,7 +7,7 @@
 [project]
 brand = "SweetBox"            # meta title suffix " | SweetBox", unset = no suffix; validate.sources: a confirmed Latin name
 site = "shop.example"         # validate.sources: links to this host are internal; unset = only "/..." links
-languages = ["uk", "ru"]      # read into the config; no command uses it yet
+languages = ["uk", "ru"]      # one language: the default of --lang; else the default is ru, and `llm-keywords check` needs --lang
 
 [paths]
 # Structure CSV, relative to the data root. `llm-keywords brief --list` (ru) and

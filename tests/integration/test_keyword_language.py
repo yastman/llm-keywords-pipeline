@@ -1,4 +1,4 @@
-"""The keyword commands work on the files of one language: --lang ru|uk, default ru."""
+"""The keyword commands work on the files of one language: --lang ru|uk, default ru with no project.toml."""
 
 import json
 import os

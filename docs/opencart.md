@@ -20,7 +20,7 @@ only: the export covers every slug listed here, and the upload runs the whole fi
 ## Export
 
 ```bash
-uv run python -m llm_keywords_pipeline.generate.sql             # RU: content_updates.sql
+uv run python -m llm_keywords_pipeline.generate.sql --lang ru   # RU: content_updates.sql
 uv run python -m llm_keywords_pipeline.generate.sql --lang uk   # UK: content_updates_uk.sql
 ```
 

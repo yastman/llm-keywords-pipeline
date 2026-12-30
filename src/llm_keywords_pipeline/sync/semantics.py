@@ -20,6 +20,7 @@ from llm_keywords_pipeline.core.clean_json import (
 )
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, UK_CATEGORIES_DIR
 from llm_keywords_pipeline.core.coverage import keyword_key
+from llm_keywords_pipeline.core.project import only_language
 
 ROOT = PROJECT_ROOT
 DEFAULT_CSV = ROOT / "data" / "ru_semantics_master.csv"
@@ -271,7 +272,12 @@ def main(argv: list[str] | None = None):
         prog="uv run llm-keywords sync",
         description="Sync master CSV to _clean.json files",
     )
-    parser.add_argument("--lang", choices=["ru", "uk"], default="ru", help="language (default ru)")
+    parser.add_argument(
+        "--lang",
+        choices=["ru", "uk"],
+        default=only_language() or "ru",
+        help="language (default %(default)s)",
+    )
     parser.add_argument("--csv", type=Path, help="Master CSV path (default: of --lang)")
     parser.add_argument("--categories-dir", type=Path, help="Categories dir (default: of --lang)")
     parser.add_argument("--apply", action="store_true", help="Apply changes (default: dry-run)")

@@ -17,6 +17,7 @@ from llm_keywords_pipeline.core.clean_json import (
 )
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, UK_CATEGORIES_DIR
 from llm_keywords_pipeline.core.coverage import keyword_key
+from llm_keywords_pipeline.core.project import only_language
 
 ROOT = PROJECT_ROOT
 CSV_FILE = ROOT / "key_all.csv"
@@ -85,7 +86,12 @@ def main(argv: Sequence[str] = ()) -> None:
         "from key_all.csv (ru) or uk_key_all.csv (uk).",
         allow_abbrev=False,
     )
-    parser.add_argument("--lang", choices=["ru", "uk"], default="ru", help="language (default ru)")
+    parser.add_argument(
+        "--lang",
+        choices=["ru", "uk"],
+        default=only_language() or "ru",
+        help="language (default %(default)s)",
+    )
     args = parser.parse_args(argv)
     uk = args.lang == "uk"
     csv_file = UK_CSV_FILE if uk else CSV_FILE

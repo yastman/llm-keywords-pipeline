@@ -36,7 +36,11 @@ from typing import Any
 from llm_keywords_pipeline.core.clean_json import read_json
 from llm_keywords_pipeline.core.config import get_data_path
 from llm_keywords_pipeline.core.keywords import KeywordMatcher, MorphAnalyzer, significant_tokens
-from llm_keywords_pipeline.core.project import exit_on_broken_project, get_project
+from llm_keywords_pipeline.core.project import (
+    exit_on_broken_project,
+    get_project,
+    only_language,
+)
 from llm_keywords_pipeline.core.text import (
     clean_markdown,
     get_stopwords,
@@ -486,7 +490,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--json", action="store_true", help="Output as JSON")
     parser.add_argument(
-        "--lang", choices=["ru", "uk"], default="ru", help="Language: ru (default) or uk"
+        "--lang",
+        choices=["ru", "uk"],
+        default=only_language() or "ru",
+        help="Language (default: %(default)s)",
     )
     return parser
 

@@ -14,7 +14,7 @@ from pathlib import Path
 from llm_keywords_pipeline.core.clean_json import keyword_entries, read_json
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, UK_CATEGORIES_DIR
 from llm_keywords_pipeline.core.coverage import keyword_key
-from llm_keywords_pipeline.core.project import get_project
+from llm_keywords_pipeline.core.project import get_project, only_language
 
 CATEGORIES_DIR = PROJECT_ROOT / "categories"
 
@@ -71,7 +71,12 @@ def main(argv: Sequence[str] = ()) -> None:
         prog="uv run llm-keywords duplicates",
         description="Print duplicate keywords of each category.",
     )
-    parser.add_argument("--lang", choices=["ru", "uk"], default="ru", help="language (default ru)")
+    parser.add_argument(
+        "--lang",
+        choices=["ru", "uk"],
+        default=only_language() or "ru",
+        help="language (default %(default)s)",
+    )
     args = parser.parse_args(argv)
     categories_dir = UK_CATEGORIES_DIR if args.lang == "uk" else CATEGORIES_DIR
 

@@ -7,7 +7,8 @@ Usage:
     uv run llm-keywords synonyms analyze  # same as report
     uv run llm-keywords synonyms cleanup  # remove the duplicates
 
-Each command takes --lang ru|uk after its name (default ru).
+Each command takes --lang ru|uk after its name (default: the only one in
+[project] languages of project.toml, else ru).
 """
 
 import argparse
@@ -19,7 +20,7 @@ from pathlib import Path
 from llm_keywords_pipeline.core.clean_json import read_json, refresh_stats_totals, write_json_atomic
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, TASKS_DIR, UK_CATEGORIES_DIR
 from llm_keywords_pipeline.core.coverage import keyword_key
-from llm_keywords_pipeline.core.project import get_project
+from llm_keywords_pipeline.core.project import get_project, only_language
 
 # =============================================================================
 # Configuration
@@ -278,7 +279,10 @@ def main(argv: list[str] | None = None):
     )
     lang_option = argparse.ArgumentParser(add_help=False)
     lang_option.add_argument(
-        "--lang", choices=["ru", "uk"], default="ru", help="language (default ru)"
+        "--lang",
+        choices=["ru", "uk"],
+        default=only_language() or "ru",
+        help="language (default %(default)s)",
     )
     subparsers = parser.add_subparsers(dest="command", help="Command to execute")
 

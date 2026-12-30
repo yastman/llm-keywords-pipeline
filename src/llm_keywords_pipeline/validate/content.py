@@ -46,7 +46,7 @@ from llm_keywords_pipeline.core.keywords import (
     CoverageChecker,
     KeywordMatcher,
 )
-from llm_keywords_pipeline.core.project import ProjectConfigError, get_project
+from llm_keywords_pipeline.core.project import ProjectConfigError, get_project, only_language
 from llm_keywords_pipeline.core.text import (
     clean_markdown,
     count_chars_no_spaces,
@@ -1038,7 +1038,9 @@ def main():
         "--no-semantic", action="store_true", help="exact keyword form only, no inflected forms"
     )
     parser.add_argument("--mode", type=str.lower, choices=VALIDATION_MODES, default="quality")
-    parser.add_argument("--lang", type=str.lower, choices=["ru", "uk"], default="ru")
+    parser.add_argument(
+        "--lang", type=str.lower, choices=["ru", "uk"], default=only_language() or "ru"
+    )
     parser.add_argument("--json", action="store_true", help="print the results as JSON")
     args = parser.parse_args()
     output_json = args.json
