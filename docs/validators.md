@@ -15,16 +15,17 @@ page: `prompts/deliver.md`.
 | `uv run python -m llm_keywords_pipeline.validate.meta <meta.json> --keywords <_clean.json>` | H1 not empty and with the main keyword; title and description: length, main keyword, marketing words; colon in the title; client phrases in the description. Verdicts and the rules it does not check: `prompts/produce.md`, section Meta | `--lang ru\|uk`, else the meta's `"language"`, else the path, else ru |
 | `uv run python -m llm_keywords_pipeline.validate.uniqueness` | All categories of the data root against each other: same main keyword, H1, title or description (FAIL), same other keyword or similar text (WARNING) | RU and UK, each apart; `--lang ru\|uk` for one |
 | `uv run python -m llm_keywords_pipeline.validate.sources <file.md> --meta <meta.json>` | Text and meta against `brief.md`: leftover `[ПІДТВЕРДИТИ…]`, `[ПОДТВЕРДИТЬ…]` or placeholder such as `{main_keyword}` (FAIL); number, Latin word or internal link with no source (WARNING). Latin words may also come from `[project] brand`, links from the category folders of the language | from the path |
+| `uv run llm-keywords links` | All texts of one language, by the table `Categories` of `brief.md`: category no other text links to, link to a category outside the list, generic link text such as «тут» (all WARNING). Not a part of the one command for a page | `--lang ru\|uk`, default below |
 
 - `--lang` also picks the RU or UK `_clean.json`.
-- Default of `--lang` in density, audit-water and `validate.content`: the language of
+- Default of `--lang` in density, audit-water, `validate.content` and `links`: the language of
   `[project] languages` when it lists exactly one, else ru.
 - Always pass the keyword source (`--with-keywords`, `--with-analysis`, `--keywords`): without
   it coverage and the meta keyword check pass on zero keywords, and density counts no phrase.
 - Exit codes of the separate commands: 0 PASS, 1 WARNING, 2 FAIL. Exceptions:
   audit-brands exits 1 for any hit, and audit-water exits 0 on a WARNING, 1 on a BLOCKER.
-- A broken `project.toml` is exit 2 in `check` and in all eight, with one line naming
-  the file and the key or the parse error.
+- A broken `project.toml` is exit 2 in `check`, in `links` and in the eight commands of a
+  page, with one line naming the file and the key or the parse error.
 - `LLM_KEYWORDS_PROJECT_ROOT` with no folder at its path is exit 2 in every command, with one line
   naming the path.
 - `validate.meta --all` checks every meta of the shop folder, RU and UK, and prints paths relative
@@ -33,6 +34,11 @@ page: `prompts/deliver.md`.
   `uv run python -m llm_keywords_pipeline.validate.structural`. It takes no arguments.
 - Of the `[X]` rows of `validate.structural` only `L2 Forbidden` makes it exit 2: read the others
   in the output.
+- `links` tells a category by the last part of its URL, so `/ua/{slug}` and `/{slug}/` are one page.
+- `links` counts as outside the list a category with URL `-` or with a redirect waiting, and any
+  other internal address except the home page, a product page included.
+- In the home text `links` also accepts the addresses of the section `Facts` of `brief.md`: the
+  information pages.
 - `validate.sources` wants the word after a number in `brief.md` too: «500 г» has no source in
   «500 шт».
 - `validate.sources` skips the sections `Bans` and `Open questions` (names in RU and UK:
