@@ -246,6 +246,38 @@ def test_line_break_in_a_sheet_names_its_row(root, row, column):
     assert result.stderr == f"❌ {export}, row 4: a line break inside the cell '{column}'\n"
 
 
+@pytest.mark.parametrize("header", [HEADER, (*HEADER, None, " ")], ids=["short", "blank names"])
+@pytest.mark.parametrize("cell", [400, 0, "опт"])
+def test_cell_right_of_the_sheet_header_names_its_row(root, header, cell):
+    output = root / "result.csv"
+    export = _export(root, "xlsx", [("торт", 1), ("вафлі", 5, None, cell)], header=header)
+
+    result = _clean(root, export, "--lang", "uk", "--output", output)
+
+    assert (result.returncode, output.exists()) == (1, False)
+    assert result.stderr == (
+        f"❌ {export}, row 4: cells to the right of the last column name: ['{cell}']\n"
+    )
+
+
+def test_blank_cells_right_of_the_sheet_header_are_no_loss(root):
+    rows = [("торт", 1, None, " "), ("халва", 2)]
+
+    result = _clean(root, _export(root, "xlsx", rows), "--lang", "uk")
+
+    assert (result.returncode, result.stderr) == (0, "")
+    assert "Rows with a keyword: 2 = 2 kept" in result.stdout
+
+
+def test_column_without_a_name_inside_the_sheet_header_is_not_read(root):
+    export = _export(root, "xlsx", [("торт", "опт", 1)], header=("Keyword", None, "Volume"))
+
+    result = _clean(root, export, "--lang", "uk")
+
+    assert (result.returncode, result.stderr) == (0, "")
+    assert "Rows with a keyword: 1 = 1 kept" in result.stdout
+
+
 def test_line_break_in_another_column_stays(root):
     rows = [("торт", 1, "one\ntwo"), ("халва", 2, None)]
     for kind in ("csv", "xlsx"):

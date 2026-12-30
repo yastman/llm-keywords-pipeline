@@ -58,9 +58,17 @@ def read_excel_rows(path: Path, columns: Sequence[str]) -> list[dict[str, Any]]:
     check_columns(path, header, columns)
     if not rows[1:]:
         sys.exit(f"❌ {path}: the sheet is empty, no rows under the column names")
+    # openpyxl pads every row to the widest one of the sheet, the header too
+    while not header[-1].strip():
+        header.pop()
     result = []
     for number, row in rows[1:]:
-        cells = dict(zip(header, row, strict=True))
+        beyond = [str(cell) for cell in row[len(header) :] if cell is not None]
+        if any(map(str.strip, beyond)):
+            sys.exit(
+                f"❌ {path}, row {number}: cells to the right of the last column name: {beyond}"
+            )
+        cells = dict(zip(header, row, strict=False))
         for name in columns:
             if "\n" in str(cells[name]):
                 sys.exit(f"❌ {path}, row {number}: a line break inside the cell {name!r}")
