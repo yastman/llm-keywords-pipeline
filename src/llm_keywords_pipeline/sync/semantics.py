@@ -287,6 +287,9 @@ def main(argv: list[str] | None = None):
     csv_path = args.csv or (UK_CSV if uk else DEFAULT_CSV)
     categories_dir = args.categories_dir or (UK_CATEGORIES_DIR if uk else CATEGORIES_DIR)
 
+    if not csv_path.exists():
+        sys.exit(f"❌ Master CSV of --lang {args.lang} not found: {csv_path.absolute()}")
+
     dry_run = not args.apply
 
     if dry_run:
