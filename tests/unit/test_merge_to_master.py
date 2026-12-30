@@ -126,7 +126,7 @@ class TestLoadExcelKeywords:
 
         volumes = list(load_excel_keywords(excel).values())
 
-        assert volumes == [5, 12, 12, 1900, 1900, 1900, None, None]
+        assert volumes == [5, 12, None, 1900, 1900, 1900, None, None]
 
     def test_empty_row_and_empty_keyword_are_skipped(self, tmp_path):
         rows = [("а", 1), (None, None), (None, 7), ("  ", 8), ("б", 2)]

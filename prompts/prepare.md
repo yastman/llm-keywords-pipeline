@@ -71,10 +71,11 @@ uv run llm-keywords synonyms cleanup --lang {lang}   # after you checked the rep
   files. This volume export is a second file, not the keyword export in `sources/`, whose volumes are
   already in the master CSV: you need it only to refresh volumes later. It lies in the shop folder
   itself, not in `sources/`, with that name.
-- The volume export is a CSV in UTF-8 with commas or semicolons between the cells, the column names
-  in the first line and a whole number, `-` or nothing in each volume cell: convert any other file
-  first.
-- An empty volume cell or `-` means no data, and the keyword keeps its old volume: write `0` where
+- The volume export is a CSV, as the service gave it: `prompts/clean.md`, section 1. Save an Excel file
+  as CSV first.
+- A volume cell holds a whole number, a dash or nothing: replace a range («1K – 10K») or a fraction
+  with a whole number first.
+- An empty volume cell or a dash means no data, and the keyword keeps its old volume: write `0` where
   the demand is zero.
 - Its column names go into `[volumes]` of `project.toml` before each run, as in `prompts/clean.md`,
   section 1.

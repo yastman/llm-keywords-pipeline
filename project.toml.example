@@ -18,7 +18,7 @@ semantics_csv = "data/structure.csv"
 
 [volumes]                     # columns of the file the next command reads: prompts/clean.md, section 1
 keyword_column = "Keyword"    # unset = «Ключевое слово»
-volume_column = "Volume"      # unset = «Показов в месяц»
+volume_column = "Volume"      # unset = «Показов в месяц»; Google Ads: "Avg. monthly searches"
 
 [meta]
 # Regexes validate.meta looks for in the description: prompts/produce.md, section Meta.
