@@ -26,7 +26,10 @@ uv run llm-keywords sync --lang {lang} --apply --categories {slug}
 - The line `same keyword in 2 categories` names CSV rows with one key. They mean the same: choose the
   page by `prompts/structure.md`, section 3, delete the other row and sync both categories again.
   They ask for different goods («коробки для цукерок», «цукерки в коробках»): leave them.
+- An empty `volume` cell means no data: the file gets `null`, also in place of a number,
+  in every spelling of the key.
 - An empty `use_in` cell keeps the file's value; to remove `use_in`, edit the JSON.
+- `(new category)` in the output after the first sync: check the slug for a typo before `--apply`.
 - A new file gets the slug as `name`: replace it with the category name.
 - A category with no CSV rows is only reported; name it in `--categories` to clear it, before
   you run `llm-keywords merge`.

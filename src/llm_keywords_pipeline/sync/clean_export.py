@@ -33,7 +33,10 @@ class Row:
 
 
 def read_excel_rows(path: Path, columns: Sequence[str]) -> list[dict[str, Any]]:
-    """Rows of the first sheet as {column: cell}, without the empty ones; names the other sheets."""
+    """Rows of the first sheet as {column: cell}, without the empty ones; names the other sheets.
+
+    Of two columns with one name the first is read.
+    """
     from openpyxl import load_workbook
     from openpyxl.utils.exceptions import InvalidFileException
 
@@ -68,7 +71,9 @@ def read_excel_rows(path: Path, columns: Sequence[str]) -> list[dict[str, Any]]:
             sys.exit(
                 f"❌ {path}, row {number}: cells to the right of the last column name: {beyond}"
             )
-        cells = dict(zip(header, row, strict=False))
+        cells: dict[str, Any] = {}
+        for name, cell in zip(header, row, strict=False):
+            cells.setdefault(name, cell)
         for name in columns:
             if "\n" in str(cells[name]):
                 sys.exit(f"❌ {path}, row {number}: a line break inside the cell {name!r}")

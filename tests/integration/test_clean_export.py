@@ -278,6 +278,16 @@ def test_column_without_a_name_inside_the_sheet_header_is_not_read(root):
     assert "Rows with a keyword: 1 = 1 kept" in result.stdout
 
 
+def test_first_of_two_sheet_columns_with_one_name_is_read(root):
+    header = ("Keyword", "Volume", "Keyword", "Volume")
+    export = _export(root, "xlsx", [("торт", 40, "халва", 3)], header=header)
+
+    result = _clean(root, export, "--lang", "uk", "--output", root / "result.csv")
+
+    assert (result.returncode, result.stderr) == (0, "")
+    assert _read(root / "result.csv")[1:] == [["торт", "40", "kept", "", ""]]
+
+
 def test_line_break_in_another_column_stays(root):
     rows = [("торт", 1, "one\ntwo"), ("халва", 2, None)]
     for kind in ("csv", "xlsx"):

@@ -15,7 +15,7 @@ page: `prompts/deliver.md`.
 | `uv run python -m llm_keywords_pipeline.validate.meta <meta.json> --keywords <_clean.json>` | H1 not empty and with the main keyword; title and description: length, main keyword, marketing words; colon in the title; client phrases in the description; brands, cities, strict phrases and AI fluff in all three, as in the text. Verdicts and the rules it does not check: `prompts/produce.md`, section Meta | `--lang ru\|uk`, else the meta's `"language"`, else the path, else ru |
 | `uv run python -m llm_keywords_pipeline.validate.uniqueness` | All categories of the data root against each other: same main keyword, H1, title or description (FAIL), same other keyword, main keywords that differ only in a preposition such as «для», or similar text (WARNING) | RU and UK, each apart; `--lang ru\|uk` for one |
 | `uv run python -m llm_keywords_pipeline.validate.sources <file.md> --meta <meta.json>` | Text and meta against `brief.md`: leftover `[ПІДТВЕРДИТИ…]`, `[ПОДТВЕРДИТЬ…]` or placeholder such as `{main_keyword}` (FAIL); number, Latin word or internal link with no source, link with no address (WARNING). Latin words may also come from `[project] brand`, links from the category folders of the language | from the path |
-| `uv run llm-keywords links` | All texts of one language, by the table `Categories` of `brief.md`: category no other text links to, link to a category outside the list, generic link text such as «тут» (all WARNING). Not a part of the one command for a page | `--lang ru\|uk`, default below |
+| `uv run llm-keywords links` | All texts of one language, by the table `Categories` of `brief.md`: category no other text links to, link to a category outside the list, link with no address, generic link text such as «тут» (all WARNING). Not a part of the one command for a page | `--lang ru\|uk`, default below |
 
 - `--lang` also picks the RU or UK `_clean.json`.
 - Default of `--lang` in density, audit-water, `validate.content` and `links`: the language of
@@ -50,6 +50,8 @@ page: `prompts/deliver.md`.
 - Of the `[X]` rows of `validate.structural` only `L2 Forbidden` makes it exit 2: read the others
   in the output.
 - `links` tells a category by the last part of its URL, so `/ua/{slug}` and `/{slug}/` are one page.
+- For the same reason `links` accepts a relative address such as `({slug})`, though on the site it
+  may lead elsewhere: write addresses from `/`.
 - `links` counts as outside the list a category with URL `-` or with a redirect waiting, and any
   other internal address except the home page, a product page included.
 - In the home text `links` also accepts the addresses of the section `Facts` of `brief.md`: the
@@ -78,6 +80,9 @@ the files of the shop. When to run it: `prompts/deliver.md`, section Report.
   with no H1, when no text block of three or more words matched.
 - The password field rule cannot tell a page behind a password from a category with a login pop-up
   whose text is cut or absent: open the page to see which it is.
+- `where` in the output is the place in the file of the shop, not on the page.
+- `link in the file` lists the links of a block that differs, so that they are not lost when it is
+  put back; the command does not compare the addresses of links.
 - `next to the text` in the output names nearby lines, not a sure replacement: at the start and the
   end of the text the command cannot tell a rewritten block from lines of the site.
 - The table Categories of `brief.md` has one URL column and no language: check the page of the
@@ -85,6 +90,9 @@ the files of the shop. When to run it: `prompts/deliver.md`, section Report.
 - Quotes, apostrophes, dashes, spaces and HTML wrappers are no difference; letter case is.
 - Text the site adds between the blocks is not reported.
 - Text that JavaScript puts on the page counts as missing: the command reads the HTML of one GET.
-- A missing first heading passes when the menu above the text has the same line.
+- Lines inside `<nav>` and lines above the H1 of the file are not text of the page.
+- A line of a menu outside `<nav>` can pass for a missing heading when the menu is below the H1 or
+  the page lacks the H1 of the file; the output may then name the paragraph above that heading as
+  missing instead.
 - A short heading of a cut text passes as found when the footer has the same line, and the lines
   there are printed as the page value.

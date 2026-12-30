@@ -63,6 +63,8 @@ def test_home_is_a_source_of_links(shop):
     [
         f"{SITE}/shokolad",
         "https://SHOP.example/shokolad",
+        "https://www.shop.example/shokolad",
+        "shokolad",
         "/shokolad",
         "/shokolad/",
         "/ua/shokolad",
@@ -74,9 +76,19 @@ def test_each_form_of_an_address_reaches_the_category(shop, address):
     assert shop(home=f"[Цукерки](/tsukerky), [шоколад]({address})") == (0, [])
 
 
+def test_www_in_the_brief_and_none_in_the_text(shop, data_root):
+    brief = BRIEF.replace("//shop.example", "//www.shop.example")
+    (data_root / "brief.md").write_text(brief, encoding="utf-8")
+
+    assert shop(home=f"[Цукерки]({SITE}/tsukerky), [шоколад](/shokolad)") == (0, [])
+
+
 @pytest.mark.parametrize(
     "address",
-    ["/nabory", "/ua/nabory/", "/drazhe", f"{SITE}/drazhe-nove", "/iris", "/nemaye", "/arkhiv"],
+    [
+        *("/nabory", "/ua/nabory/", "/drazhe", f"{SITE}/drazhe-nove", "/iris", "/nemaye"),
+        *("/arkhiv", "https://www.shop.example/nabory", "nabory", "../nabory/"),
+    ],
 )
 def test_link_outside_the_list_is_named_with_file_and_line(shop, address):
     code, warnings = shop(home=f"---\nlang: uk\n---\n# SweetBox\n\n{BOTH}\n[Набори]({address})\n")
@@ -99,6 +111,76 @@ def test_link_outside_the_list_is_named_with_file_and_line(shop, address):
 )
 def test_info_page_home_and_external_link_are_not_reported(shop, address):
     assert shop(home=f"{BOTH} [Умови доставки]({address})") == (0, [])
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        '<a href="{}">Набори</a>',
+        "<A class='x' href='{}' target=_blank><b>Набори</b></A>",
+        "[Набори][l]\n\n[l]: {}",
+        "[Набори][L]\n\n[l]: <{}> 'Набори'",
+        "[Набори][l]\n\n[l]:\n  {}",
+        "[Набори][]\n\n[набори]: {}",
+        "[Набори]\n\n[набори]: {}",
+        "[![Набори](/foto.jpg)]({})",
+    ],
+    ids=[
+        *("html", "html attributes", "reference", "title", "next line", "collapsed"),
+        *("shortcut", "image"),
+    ],
+)
+def test_each_form_of_a_link_is_seen(shop, link):
+    where = "WARNING uk/categories/home/content/home_uk.md:3:"
+
+    assert shop(home=f"{BOTH}\n\n{link.format('/nabory')}\n") == (
+        1,
+        [f"{where} /nabory is not in the category list of brief.md"],
+    )
+    assert shop(home=f"[Цукерки](/tsukerky)\n\n{link.format('/shokolad')}\n") == (0, [])
+
+
+def test_address_in_angle_brackets_is_a_link(shop):
+    code, warnings = shop(home=f"{BOTH} <{SITE}/nabory>")
+
+    assert (code, len(warnings)) == (1, 1)
+    assert f"{SITE}/nabory is not in the category list" in warnings[0]
+
+
+@pytest.mark.parametrize(
+    "link", ["[тут][l]\n\n[l]: /shokolad", '<a href="/shokolad"><b>тут</b></a>']
+)
+def test_generic_text_of_a_reference_and_of_an_html_link(shop, link):
+    code, warnings = shop(home=f"{BOTH}\n\n{link}\n")
+
+    assert (code, len(warnings)) == (1, 1)
+    assert "home_uk.md:3: generic link text" in warnings[0]
+
+
+@pytest.mark.parametrize(
+    "link",
+    ["[Набори]()", "[Набори](<>)", '<a href="">Набори</a>', "[Набори][l]\n\n[l]: <>"],
+)
+def test_link_with_no_address_is_named(shop, link):
+    assert shop(home=f"{BOTH}\n\n{link}\n") == (
+        1,
+        ["WARNING uk/categories/home/content/home_uk.md:3: link «Набори» has no address"],
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "![тут][l]\n\n[l]: /foto",
+        "Набір [тут] і [там][x].",
+        "Вага[^1].\n\n[^1]: Вага без коробки.",
+        "Набір [там][l].\n\n[l]:\n\nВага без коробки.",
+        '<a name="tut">тут</a>',
+    ],
+    ids=["image", "brackets", "footnote", "no definition", "anchor"],
+)
+def test_what_only_looks_like_a_link_is_not_reported(shop, text):
+    assert shop(home=f"{BOTH}\n\n{text}\n") == (0, [])
 
 
 @pytest.mark.parametrize("address", ["/", SITE, "/ua/", "https://other.example/x", "#faq"])
@@ -168,6 +250,8 @@ def test_listed_address_with_a_query_on_the_root_is_not_the_home_page(shop, data
     (data_root / "brief.md").write_text(brief, encoding="utf-8")
 
     assert shop(home=f"[Цукерки]({address}), [шоколад](/shokolad)") == (0, [])
+    link = f'<a href="{address.replace("&", "&amp;")}">Цукерки</a>'
+    assert shop(home=f"{link}, [шоколад](/shokolad)") == (0, [])
 
 
 @pytest.mark.parametrize("label", ["тут", "здесь", "Детальніше", "**Подробнее** →", "читати\nдалі"])
@@ -197,8 +281,9 @@ def test_languages_are_read_apart(shop, data_root):
         (BRIEF, "No texts in"),
         ("# Brief: SweetBox\n", "no Categories table"),
         (None, "FileNotFoundError"),
+        (BRIEF.replace(" 42 | on the site |", " 42 |"), "brief.md: ValueError: line 12: "),
     ],
-    ids=["no texts", "no table", "no brief"],
+    ids=["no texts", "no table", "no brief", "short row"],
 )
 def test_failed_run_is_one_line_and_exit_2(data_root, capsys, brief, message):
     if brief:

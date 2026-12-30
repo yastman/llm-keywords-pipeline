@@ -64,7 +64,7 @@ def _content(text: Path, keyword: str, slug: str, lang: str) -> str:
         raise ValueError(results["error"])
     content.print_results(results, footer=False)
     overall = results["summary"]["overall"]
-    # validate_content passes a page whose lint or quality part broke
+    # validate_content passes a page whose quality part broke
     broken = any(
         part["overall"] == "ERROR" for part in results["checks"].values() if "overall" in part
     )

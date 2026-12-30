@@ -2,7 +2,6 @@
 """Синхронизация master CSV → _clean.json файлы."""
 
 import copy
-import csv
 import re
 import sys
 from collections import Counter, defaultdict
@@ -22,6 +21,7 @@ from llm_keywords_pipeline.core.config import PROJECT_ROOT, UK_CATEGORIES_DIR
 from llm_keywords_pipeline.core.coverage import keyword_key
 from llm_keywords_pipeline.core.duplicate_key import duplicate_key
 from llm_keywords_pipeline.core.project import exit_on_broken_project, only_language
+from llm_keywords_pipeline.sync.update_volume import read_csv_rows
 
 ROOT = PROJECT_ROOT
 DEFAULT_CSV = ROOT / "data" / "ru_semantics_master.csv"
@@ -32,6 +32,8 @@ CATEGORIES_DIR = ROOT / "categories"
 NEW_KEYWORD_GROUP = "supporting"
 
 ROW_TYPES = ("keyword", "synonym")
+# use_in may be absent: then the files keep theirs
+REQUIRED_COLUMNS = ("keyword", "volume", "category", "type")
 
 
 def slug_error(slug: str | None) -> str | None:
@@ -44,26 +46,41 @@ def slug_error(slug: str | None) -> str | None:
 
 
 def row_errors(rows: list[dict]) -> list[str]:
-    """Rows that sync cannot place: a bad category or a type other than ROW_TYPES."""
+    """Rows that sync cannot place: a bad category."""
     errors = []
     for row in rows:
         if error := slug_error(row["category"]):
             errors.append(f"{row['keyword']!r}: {error}")
-        if row["type"] not in ROW_TYPES:
-            errors.append(f"{row['keyword']!r}: type {row['type']!r} is not keyword or synonym")
     return errors
 
 
 def load_master_csv(csv_path: Path) -> list[dict]:
-    """Загружает master CSV. Пустая ячейка volume читается как None."""
-    rows = []
-    with open(csv_path, encoding="utf-8-sig") as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            cell = row["volume"]
-            # int() raises on a cell with no number
-            row["volume"] = (parse_volume(cell) or int(cell)) if cell else None
-            rows.append(row)
+    """Загружает master CSV; файл, который не прочитать целиком, — сообщение и выход.
+
+    Пустая ячейка volume читается как None, строка без ключа пропускается.
+    """
+    rows: list[dict] = []
+    errors = []
+    raw = read_csv_rows(csv_path, REQUIRED_COLUMNS, export=False)
+    for row in raw:
+        if not (row["keyword"] or "").strip():
+            continue
+        cell = (row["volume"] or "").strip()
+        volume = parse_volume(cell)
+        if cell and volume is None:
+            errors.append(
+                f"❌ {csv_path}: the volume of «{row['keyword']}» is not a number: {cell!r}"
+            )
+        elif row["type"] not in ROW_TYPES:
+            errors.append(
+                f"❌ {csv_path}: the type of «{row['keyword']}» is not keyword or synonym: "
+                f"{row['type']!r}"
+            )
+        rows.append({**row, "volume": volume, "category": (row["category"] or "").strip()})
+    if errors:
+        sys.exit("\n".join(errors))
+    if len(rows) < len(raw):
+        print(f"⚠️  {csv_path}: rows without a keyword, skipped: {len(raw) - len(rows)}")
     return rows
 
 
@@ -135,13 +152,13 @@ def merge_entries(
 
     A CSV entry matches a file entry by exact spelling first, then by keyword_key. A
     matched entry keeps its place and its other fields (intent, ...); keyword, volume and
-    a non-empty use_in come from the CSV; an empty volume cell (None) keeps a null or
-    missing volume and is 0 otherwise. A CSV entry the file lacks is appended to new_group;
-    one whose keyword_key is already used is a repeat: it only raises the volume to the
-    highest.
+    a non-empty use_in come from the CSV; an empty volume cell (None) is null, never 0. A CSV
+    entry the file lacks is appended to new_group; one whose keyword_key is already used is
+    a repeat: it only raises the volume to the highest.
 
-    A file entry the CSV lacks is dropped, but a second spelling of a used key stays as is:
-    merge_master writes one row for all spellings of a key.
+    A file entry the CSV lacks is dropped, but a second spelling of a used key stays:
+    merge_master writes one row for all spellings of a key. It stays as is, only a key with
+    no volume in the CSV loses it in every spelling, else merge_master brings it back.
 
     changes: (sign, text) with "+" added, "-" dropped, "~" changed, "=" note, no change.
     """
@@ -170,7 +187,7 @@ def merge_entries(
         if key in used:
             if row["volume"] is not None:
                 used[key]["volume"] = max(used[key]["volume"] or 0, row["volume"])
-            changes.append(("=", f"{row['keyword']!r} ({row['volume'] or 0}): repeated CSV row"))
+            changes.append(("=", f"{row['keyword']!r} ({row['volume']}): repeated CSV row"))
             continue
         used[key] = row
         if key in by_key:
@@ -186,10 +203,8 @@ def merge_entries(
             name = f"{old['keyword']!r}{where}"
             if (group, i) in matched:
                 row = matched[(group, i)]
-                if row["volume"] is None:
+                if row["volume"] is None and "volume" not in old:
                     row = {field: row[field] for field in row if field != "volume"}
-                    if old.get("volume") is not None:
-                        row["volume"] = 0
                 new = {**old, **row}
                 diff = [
                     f"{field} {old.get(field)!r} → {new.get(field)!r}"
@@ -201,13 +216,15 @@ def merge_entries(
                 result[group].append(new)
             elif keyword_key(old["keyword"]) in used and by_spelling[old["keyword"]] == (group, i):
                 changes.append(("=", f"{name}: kept, the CSV has another spelling of it"))
+                volume = old.get("volume")
+                if volume is not None and used[keyword_key(old["keyword"])]["volume"] is None:
+                    changes.append(("~", f"{name}: volume {volume} → None"))
+                    old = {**old, "volume": None}
                 result[group].append(old)
             else:
                 changes.append(("-", f"{name} ({old.get('volume')})"))
 
     if added:
-        for row in added:
-            row["volume"] = row["volume"] or 0
         result.setdefault(new_group, []).extend(added)
         where = f" [{new_group}]" if new_group else ""
         changes += [("+", f"{row['keyword']!r}{where} ({row['volume']})") for row in added]
@@ -225,9 +242,10 @@ def sync_category(category: str, rows: list[dict], categories_dir: Path) -> dict
 
     path и data в статистике: файл и его новые данные; updated: данные изменились.
 
-    changes в статистике: (sign, kind, text), знаки см. merge_entries.
+    changes в статистике: (sign, kind, text), знаки см. merge_entries; new: файла ещё нет.
     """
     clean_path = find_clean_json_path(category, categories_dir)
+    new = clean_path is None
 
     if not clean_path:
         # Create new file: keywords as a dict of groups
@@ -268,6 +286,7 @@ def sync_category(category: str, rows: list[dict], categories_dir: Path) -> dict
 
     return {
         "category": category,
+        "new": new,
         "path": clean_path,
         "data": updated,
         "keywords_before": old_kw_count,
@@ -320,26 +339,28 @@ def main(argv: list[str] | None = None):
     if args.categories is not None:
         selected = {slug.strip() for slug in args.categories.split(",")}
 
-    errors = row_errors(rows)
-    errors += [f"--categories: {error}" for slug in selected or () if (error := slug_error(slug))]
-    if errors:
-        sys.exit("Nothing written, fix the input first:\n  " + "\n  ".join(errors))
-
     grouped = group_by_category(rows)
-    print(f"Found {len(grouped)} categories\n")
-
     in_files = {
         path.name.removesuffix("_clean.json"): path for path in categories_dir.rglob("*_clean.json")
     }
+
+    errors = [f"{csv_path}: {error}" for error in row_errors(rows)]
+    for slug in sorted(selected or ()):
+        if error := slug_error(slug):
+            errors.append(f"--categories: {error}")
+        elif slug not in grouped and slug not in in_files:
+            errors.append(f"--categories: {slug}: no CSV rows and no _clean.json")
+    if errors:
+        sys.exit("Nothing written, fix the input first:\n  " + "\n  ".join(errors))
+
+    print(f"Found {len(grouped)} categories\n")
+
     # A full sync only reports these, by file name: it never reads them
     without_rows = sorted(set(in_files) - set(grouped)) if selected is None else []
 
     # Filter categories if specified; a selected file without CSV rows gets cleared
     if selected is not None:
-        for slug in sorted(selected - set(grouped) - set(in_files)):
-            print(f"⚠️  {slug}: no CSV rows and no _clean.json\n")
-        known = set(grouped) | set(in_files)
-        grouped = {slug: grouped.get(slug, []) for slug in selected & known}
+        grouped = {slug: grouped.get(slug, []) for slug in selected}
         print(f"Filtering to {len(grouped)} categories\n")
 
     # Skip uncategorized
@@ -367,6 +388,7 @@ def main(argv: list[str] | None = None):
                 f"  {stats['category']}: kw {stats['keywords_before']}→{stats['keywords_after']}, "
                 f"syn {stats['synonyms_before']}→{stats['synonyms_after']}"
                 + ("" if cat_rows else " (no CSV rows)")
+                + (" (new category)" if stats["new"] else "")
             )
             for sign, kind, text in stats["changes"]:
                 print(f"    {sign} {kind} {text}")

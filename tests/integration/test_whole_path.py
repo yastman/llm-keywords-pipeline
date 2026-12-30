@@ -180,7 +180,10 @@ def test_each_command_takes_what_the_one_before_it_wrote(tmp_path, site, lang):
         """{(slug, type, use_in, keyword): volume}"""
         rows = _rows(master)
         found = {
-            (r["category"], r["type"], r["use_in"], r["keyword"]): int(r["volume"]) for r in rows
+            (r["category"], r["type"], r["use_in"], r["keyword"]): (
+                int(r["volume"]) if r["volume"] else None
+            )
+            for r in rows
         }
         assert len(found) == len(rows)
         return found
@@ -226,7 +229,7 @@ def test_each_command_takes_what_the_one_before_it_wrote(tmp_path, site, lang):
 
     run("sync", "--apply")
     assert in_files() == {
-        (slugs[keyword], "supporting", keyword): int(volume or 0)
+        (slugs[keyword], "supporting", keyword): int(volume) if volume else None
         for keyword, volume in kept.items()
     }
 
@@ -243,7 +246,7 @@ def test_each_command_takes_what_the_one_before_it_wrote(tmp_path, site, lang):
         }
         _write_json(path, data)
     expected = {
-        (slug, group, keyword): int(kept[keyword] or 0)
+        (slug, group, keyword): int(kept[keyword]) if kept[keyword] else None
         for slug, groups in shop["places"].items()
         for group, keywords in groups.items()
         for keyword in keywords
@@ -281,7 +284,7 @@ def test_each_command_takes_what_the_one_before_it_wrote(tmp_path, site, lang):
         ("palatki", group, entry["keyword"]): entry["volume"]
         for group, entries in keywords["groups"].items()
         for entry in entries
-    } == {k: v for k, v in expected.items() if k[0] == "palatki" and k[1] != "synonyms"}
+    } == {k: v or 0 for k, v in expected.items() if k[0] == "palatki" and k[1] != "synonyms"}
     assert keywords["primary"]["keyword"] == main
     assert keywords["total_volume"] == shop["total_volume"]
     [commercial] = shop["places"]["palatki"]["commercial"]

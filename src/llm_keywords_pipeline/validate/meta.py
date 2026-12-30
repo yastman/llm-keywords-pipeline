@@ -669,7 +669,7 @@ def main():
 
     if args.all:
         # Validate all meta files
-        # Not an absolute base path: detect_language would read a uk/ above the shop folder
+        # The output shows paths from the shop folder
         os.chdir(config.PROJECT_ROOT)
         meta_files = find_all_meta_files()
 
