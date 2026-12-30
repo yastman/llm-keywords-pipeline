@@ -26,7 +26,7 @@ VALIDATORS = {
     "validate.meta": (None, "uk", []),
     "validate.sources": (None, "uk", []),
     "validate.uniqueness": (None, "uk", []),
-    "cli": ("llm-keywords", "uk", ["check", "tsukerky", "--lang", "uk"]),
+    "cli": ("llm-keywords", "uk", ["check", "tsukerky"]),
 }
 STARTS = [
     pytest.param(module, start, id=f"{module}-{start}")
@@ -76,6 +76,26 @@ def test_validator_exits_2_with_one_line(tmp_path, module, start, case):
     assert len(lines) == 1
     assert str(tmp_path / "project.toml") in lines[0]
     assert reason in lines[0]
+
+
+def test_check_with_lang_exits_2_with_one_line(tmp_path):
+    body, reason = BROKEN["wrong type"]
+    (tmp_path / "project.toml").write_bytes(body)
+
+    result = _run(tmp_path, "cli", "python -m", "--lang", "uk")
+
+    assert (result.returncode, len(result.stdout.splitlines())) == (2, 1)
+    assert reason in result.stdout
+
+
+@pytest.mark.parametrize("case", BROKEN)
+def test_check_help_works(tmp_path, case):
+    (tmp_path / "project.toml").write_bytes(BROKEN[case][0])
+
+    result = _run(tmp_path, "cli", "python -m", "--help")
+
+    assert (result.returncode, result.stderr) == (0, "")
+    assert "Run every check of one page" in result.stdout
 
 
 @pytest.mark.parametrize("case", BROKEN)
