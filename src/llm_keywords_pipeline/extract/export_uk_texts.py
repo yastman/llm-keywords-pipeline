@@ -88,21 +88,28 @@ def get_slugs_in_order() -> list[str]:
 
 
 def build_rows(slugs: list[str]) -> list[dict[str, str]]:
+    files = {
+        slug: {
+            "JSON": UK_CATEGORIES_DIR / slug / "data" / f"{slug}_clean.json",
+            "meta": UK_CATEGORIES_DIR / slug / "meta" / f"{slug}_meta.json",
+            "content": UK_CATEGORIES_DIR / slug / "content" / f"{slug}_uk.md",
+        }
+        for slug in slugs
+    }
+    # Before any file is read: a broken one stops the command
+    missing = [
+        f"Missing {name}: {path}"
+        for paths in files.values()
+        for name, path in paths.items()
+        if not path.exists()
+    ]
+    if missing:
+        raise SystemExit("\n".join([*missing, "Nothing is exported"]))
+
     rows: list[dict[str, str]] = []
-    missing: list[str] = []
-    for slug in slugs:
-        json_path = UK_CATEGORIES_DIR / slug / "data" / f"{slug}_clean.json"
-        meta_path = UK_CATEGORIES_DIR / slug / "meta" / f"{slug}_meta.json"
-        md_path = UK_CATEGORIES_DIR / slug / "content" / f"{slug}_uk.md"
-
-        files = {"JSON": json_path, "meta": meta_path, "content": md_path}
-        absent = [f"Missing {name}: {path}" for name, path in files.items() if not path.exists()]
-        if absent:
-            missing += absent
-            continue
-
-        data = _load_json(json_path)
-        meta_file = _load_json(meta_path)
+    for slug, paths in files.items():
+        data = _load_json(paths["JSON"])
+        meta_file = _load_json(paths["meta"])
         # Nested or top-level title and description, as generate.sql reads them
         meta = meta_file["meta"] if isinstance(meta_file.get("meta"), dict) else meta_file
         main = main_keyword(data)
@@ -116,11 +123,9 @@ def build_rows(slugs: list[str]) -> list[dict[str, str]]:
                 "main_keyword": (main["keyword"] if main else ""),
                 "meta_title": (meta.get("title") or ""),
                 "meta_description": (meta.get("description") or ""),
-                "text_md": _read_text(md_path),
+                "text_md": _read_text(paths["content"]),
             }
         )
-    if missing:
-        raise SystemExit("\n".join([*missing, "Nothing is exported"]))
     return rows
 
 

@@ -5,6 +5,8 @@ scripts/upload_to_db.py had a top-level `import mysql.connector`.
 Fix: defer the import to the connect() function (lazy import).
 """
 
+import os
+import subprocess
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock, PropertyMock, patch
@@ -307,3 +309,56 @@ class TestMain:
         mock_conn.commit.assert_not_called()
         mock_conn.rollback.assert_called_once()
         mock_conn.close.assert_called_once()
+
+    @pytest.mark.parametrize(
+        ("failing", "reason"),
+        [
+            (["execute", "rollback"], "lost\nin execute; rollback failed: lost\nin rollback"),
+            (["execute", "close"], "lost\nin execute; close failed: lost\nin close"),
+            (["close"], "close failed: lost\nin close"),
+        ],
+    )
+    def test_lost_connection_is_one_line_with_every_reason(self, sql_path, capsys, failing, reason):
+        conn = MagicMock(**{"cursor.return_value.rowcount": 1})
+        calls = {
+            "execute": conn.cursor.return_value.execute,
+            "rollback": conn.rollback,
+            "close": conn.close,
+        }
+        for name in failing:
+            calls[name].side_effect = OSError(f"lost\nin {name}")
+
+        with patch.object(upload_to_db, "connect", return_value=conn):
+            assert upload_to_db.main([str(sql_path)]) == 1
+
+        assert capsys.readouterr().out.splitlines()[1:] == [
+            f"❌ {sql_path} to db.example:3307, database shop: {' '.join(reason.split())}"
+        ]
+        conn.close.assert_called_once()
+
+    def test_target_reaches_a_pipe_before_the_first_statement(self, sql_path):
+        """The fake connection writes past the buffer of print, straight to the pipe."""
+        code = f"""
+import os, sys
+from unittest.mock import MagicMock
+sys.path.insert(0, {str(SCRIPTS_DIR)!r})
+import upload_to_db
+conn = MagicMock(**{{"cursor.return_value.rowcount": 1}})
+conn.cursor.return_value.execute.side_effect = lambda sql: os.write(1, b"execute\\n")
+upload_to_db.connect = lambda config: conn
+sys.exit(upload_to_db.main([{str(sql_path)!r}]))
+"""
+        # Without PYTHONUNBUFFERED, which would hide a missing flush
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONUNBUFFERED"}
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            env={**env, "PYTHONIOENCODING": "utf-8"},
+            capture_output=True,
+            encoding="utf-8",
+        )
+
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.splitlines()[:2] == [
+            f"Uploading {sql_path} to db.example:3307, database shop",
+            "execute",
+        ]

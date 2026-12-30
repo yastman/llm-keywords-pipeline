@@ -224,6 +224,26 @@ def test_every_missing_file_is_named_and_nothing_exported(tmp_path):
     assert not out.exists()
 
 
+@pytest.mark.parametrize("name", ["clean", "meta", "content"])
+def test_missing_files_are_named_when_another_file_is_broken(tmp_path, name):
+    broken = _add_category(tmp_path, "a-slug")
+    broken[name].write_bytes(b"\xff")
+    missing = _add_category(tmp_path, "b-slug")
+    for path in missing.values():
+        path.unlink()
+
+    result, out = _export(tmp_path)
+
+    assert result.returncode == 1
+    assert result.stderr.splitlines() == [
+        f"Missing JSON: {missing['clean']}",
+        f"Missing meta: {missing['meta']}",
+        f"Missing content: {missing['content']}",
+        "Nothing is exported",
+    ]
+    assert not out.exists()
+
+
 def test_top_level_meta_is_exported(tmp_path):
     files = _add_category(tmp_path, "cat")
     files["meta"].write_text('{"h1": "H", "title": "T", "description": "D"}', encoding="utf-8")

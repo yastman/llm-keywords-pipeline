@@ -107,19 +107,29 @@ def main(argv: list[str] | None = None) -> int:
 
     config = get_connection_config()
     target = f"{config['host']}:{config['port']}, database {config['database']}"
-    print(f"Uploading {sql_path} to {target}")
+    print(f"Uploading {sql_path} to {target}", flush=True)
     conn = None
+    errors = []
     try:
         conn = connect(config)
         count, changed_rows = execute_sql_file(conn, sql_path)
     except Exception as exc:
-        if conn:
-            conn.rollback()
-        print(f"❌ {sql_path} to {target}: {' '.join(str(exc).split())}")
-        return 1
+        errors.append(str(exc))
+        # After a lost connection the rollback and the close can fail too
+        try:
+            if conn:
+                conn.rollback()
+        except Exception as rollback_exc:
+            errors.append(f"rollback failed: {rollback_exc}")
     finally:
-        if conn:
-            conn.close()
+        try:
+            if conn:
+                conn.close()
+        except Exception as close_exc:
+            errors.append(f"close failed: {close_exc}")
+    if errors:
+        print(f"❌ {sql_path} to {target}: {' '.join('; '.join(errors).split())}")
+        return 1
     if not count:
         print(f"❌ No SQL statements in {sql_path}")
         return 1

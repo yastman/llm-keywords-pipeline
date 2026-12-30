@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 from html import escape, unescape
@@ -63,8 +64,8 @@ def load_slug_to_id(root: Path) -> dict[str, int]:
 
     def unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
         """A JSON object; json.loads alone keeps the last of two equal keys."""
-        keys = [key for key, _ in pairs]
-        if repeated := sorted({key for key in keys if keys.count(key) > 1}):
+        counts = Counter(key for key, _ in pairs)
+        if repeated := sorted(key for key, count in counts.items() if count > 1):
             raise ValueError(f"repeated: {', '.join(repeated)}")
         return dict(pairs)
 
@@ -98,8 +99,10 @@ def md_to_html(md_text: str) -> tuple[str, str]:
     h1 = ""
     body_lines = lines
     if lines and lines[0].startswith("# "):
-        # The added "#" closes the heading, so a "#" at the end of the name stays
-        h1 = unescape(re.sub(r"<[^>]+>", "", markdown.markdown(f"{lines[0]} #"))).strip()
+        # Python-Markdown drops every "#" at the end, also of "C#". One closing "#" of our own
+        # instead of that of the text keeps the "#" of a name.
+        heading = re.sub(r"\s+#+\s*$", "", lines[0])
+        h1 = unescape(re.sub(r"<[^>]+>", "", markdown.markdown(f"{heading} #"))).strip()
         body_lines = lines[1:]
         while body_lines and not body_lines[0].strip():
             body_lines = body_lines[1:]
