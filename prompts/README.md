@@ -1,7 +1,7 @@
 # Prompts
 
-The six steps an agent follows for a shop, in this order. `AGENTS.md` holds the data
-layout, `docs/validators.md` the full table of checks.
+Six files an agent follows for a shop, in this order. `AGENTS.md` holds the numbered steps and
+the data layout, `docs/validators.md` the full table of checks.
 
 | File | Once per |
 | --- | --- |

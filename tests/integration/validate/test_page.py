@@ -319,6 +319,33 @@ def test_uniqueness_counts_only_pairs_of_the_page(passing, root, capsys):
 
 
 @pytest.mark.parametrize(
+    ("one", "other", "verdict"),
+    [
+        ("коробки для цукерок", "цукерки в коробках", "WARNING"),
+        ("коробки для цукерок", "Для цукерок коробки", "FAIL"),
+        ("без цукру цукерки", "цукерки без цукру", "FAIL"),
+    ],
+)
+def test_main_keywords_fail_the_page_only_when_their_words_are_the_same(
+    passing, root, capsys, one, other, verdict
+):
+    def set_main(path, keyword):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        body = {"keywords": {"primary": [{"keyword": keyword}]}}
+        path.write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
+
+    set_main(passing["clean"], one)
+    set_main(root / "uk" / "categories" / "aaa" / "data" / "aaa_clean.json", other)
+
+    _, table, out = _check(capsys)
+
+    assert table["validate.uniqueness"] == verdict
+    name = "main keyword" if verdict == "FAIL" else "keyword"
+    line = f"{verdict} [uk] {SLUG} / aaa: same {name} «{one}» = «{other}»"
+    assert line in out.splitlines()
+
+
+@pytest.mark.parametrize(
     ("pattern", "verdict", "exit_code"), [("мармелад", "PASS", 0), ("піногенератор", "FAIL", 2)]
 )
 def test_structural_runs_with_l2_forbidden(passing, root, capsys, pattern, verdict, exit_code):

@@ -330,7 +330,7 @@ def test_large_raw_list_points_to_the_grouping_step(root, capsys, lang):
 
     out = brief(capsys, lang)
 
-    assert f"{SLUG}_clean.json (AGENTS.md, шаг 2)" in out
+    assert f"{SLUG}_clean.json (AGENTS.md, шаг 4)" in out
     assert f"clean {SLUG}" not in out
 
 
@@ -363,7 +363,7 @@ def test_empty_primary_is_shown_as_not_grouped(root, list_source, capsys, lang, 
 
     assert ("Clean JSON (clustered)" in out) is has_primary
     assert ("Clean JSON (not grouped yet)" in out) is not has_primary
-    assert ("(AGENTS.md, шаг 2)" in out) is not has_primary
+    assert ("(AGENTS.md, шаг 4)" in out) is not has_primary
     assert f"Need Clustering: {'No' if has_primary else 'Yes'}\n" in out
     assert result["meta"]["needs_clean"] is not has_primary
     assert result["keywords"]["need_clustering"] is not has_primary

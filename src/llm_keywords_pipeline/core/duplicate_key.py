@@ -1,4 +1,8 @@
-"""The one rule for "two keywords are duplicates": their duplicate_key is equal."""
+"""The one place that compares keywords.
+
+Two keywords are duplicates when their duplicate_key is equal. Two pages have the same main
+keyword when their main_keyword_key is equal.
+"""
 
 import re
 
@@ -99,3 +103,13 @@ def duplicate_key(keyword: str, lang: str) -> tuple[str, ...]:
                 bare.append(words.pop(i))
         words.append(" ".join(reversed(bare)))
     return tuple(sorted(words)) or (spelling,)
+
+
+def main_keyword_key(keyword: str, lang: str) -> tuple[str, ...]:
+    """Key of the main keyword of a page: its words without case, order and word forms.
+
+    «для» stays, unlike in duplicate_key: «коробки для цукерок» and «цукерки в коробках» can be
+    two goods. One- and two-letter prepositions («в», «на») do not count, nor does the order,
+    also with «без».
+    """
+    return tuple(sorted(MorphAnalyzer(lang).normalize_phrase(normalize_text(keyword))))
