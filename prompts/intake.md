@@ -35,7 +35,10 @@ A page that needs a login or returns an error: record it as unavailable, with th
 ## 2. Ask the owner
 
 Send only questions the collected facts leave open; quote what the site says and ask to
-confirm it where it is ambiguous. Each answer decides keywords or text:
+confirm it where it is ambiguous. Do not wait for the answers: write the questions into
+`Open questions` and go on. All of them, those of the cleanup too, go to the owner in one message with
+the proposal of `prompts/structure.md`; with no proposal, at the end of its section 3.
+Each answer decides keywords or text:
 
 | Question | Decides |
 | --- | --- |
@@ -76,6 +79,7 @@ Source: https://shop.example, 2026-11-17. Approved: owner, 2026-11-19, «...», 
 
 | Category | Slug | Parent | URL | Products | Status |
 | --- | --- | --- | --- | --- | --- |
+| Головна | home | - | https://shop.example/ | 72 | on the site |
 | Шоколадні цукерки | shokoladni-tsukerky | - | https://shop.example/shokoladni-tsukerky | 42 | on the site |
 | Подарункові набори | podarunkovi-nabory | - | - | 18 | not on the site yet |
 
@@ -101,22 +105,28 @@ Source: https://shop.example, 2026-11-17. Approved: owner, 2026-11-19, «...», 
 - Drop, no category sells them: «іграшки оптом», «паперові пакети».
 
 ## Open questions
-- Deferral for new clients? Asked 2026-11-17.
+- Deferral for new clients? Asked 2026-11-17. Owner, 2026-11-19: «не знаю, не вигадуйте».
 ```
 
 Write a fact in the language of the texts, its number with the unit as the page will write it:
 `validate.sources` finds no source for «1 шт» in "1 piece". With two languages, give the unit in both
 where the words differ.
 
-**Categories.** The intake lists what the site has. The line `Approved` and the categories not yet
-on the site come only after the owner's answer in `prompts/structure.md`.
+**Answers.** An answer replaces its question: the fact goes into its section, with the source `owner`,
+the date and the words. Answers that came as a file: copy it into `sources/`, the source is its path.
+«I don't know, do not invent» is no answer: the question stays, with these words and the date, its
+keywords stay `pending`, and no text mentions the subject.
+
+**Categories.** The intake lists what the site has, the home page included. The line `Approved` and the
+categories not yet on the site come only after the owner's answer in `prompts/structure.md`. A URL cell
+holds one address, of the primary language; how the other language changes it is a line of `Facts`.
 
 **Bans.** Each ban stands in `brief.md`. Repeat it in `project.toml` only where a command can
 check it:
 
 | Ban | Key | What the check does |
 | --- | --- | --- |
-| A brand or phrase on every page | `[blacklist] brands` | WARNING; finds only the exact form, so list each inflected form |
+| A brand or any phrase («найкраща ціна») on every page | `[blacklist] brands`, for phrases too | WARNING; finds only the exact form, so list each inflected form |
 | A topic of one category | `[structure.l2_forbidden]`, lowercase regexes per slug | FAIL; reads the text and the keywords |
 | City names | `[blacklist] cities`, on when unset | WARNING; only the large cities listed in `audit/ner_brands.py` |
 

@@ -5,8 +5,8 @@ Step 2 of the workflow in `AGENTS.md`. You propose, the owner approves; only the
 - The proposal: once per shop, again when a new export calls for a category the approved list lacks
   or the owner asks. Keywords already split: the categories in `brief.md` count as approved.
 - Each export: section 3, then section 5 from item 3, also when it needs no proposal. Then no
-  owner approves its `none` rows: one that `brief.md` does not settle is `pending`, ask by
-  `prompts/clean.md`, section 3.
+  owner approves its `none` rows: goods or a service that `brief.md` does not settle are `pending`,
+  ask by `prompts/clean.md`, section 3.
 
 **Input:** `brief.md` (sections `Categories`, `Assortment`, `Bans`, `Keyword rules`, `Open questions`)
 and for each export the two files of `prompts/clean.md`: `clean_keywords_{lang}.csv` with all its rows,
@@ -72,15 +72,22 @@ other row the first line that applies is its place:
 | --- | --- | --- | --- | --- |
 | `excluded` | The status `merged` | empty | empty | `repeat` |
 | `excluded` | Moved to the list of `{other}`, the other language, by `prompts/clean.md` | empty | empty | `moved to {other}` |
-| `pending` | A question in `Open questions` is about it, or stock not known | empty | empty | the question |
-| `none` | No goods for it («зефір»), a brand or a service the shop does not sell, no goods named («робота кур'єром»), informational, or declined by the owner and no page takes it; also when `brief.md` already says so | empty | empty | the actual one |
-| `excluded` | Another rule of `brief.md` drops it | slug of the page it fits | empty | the rule |
+| `pending` | The answer to a question in `Open questions` decides whether it stays | empty | empty | the question |
+| `none` | No goods for it («зефір»), a service or used goods `brief.md` does not offer, irrelevant («робота кур'єром»), informational, or declined by the owner and no page takes it; also when `brief.md` already says so | empty | empty | the actual one |
+| `excluded` | Another rule of `brief.md` drops it, or it names another brand | slug of the page it fits | empty | the rule |
 | `category` | A page takes it | slug of that page | slug of its table row | empty |
 
 - A page is a category, proposed or approved, or the home page, slug `home`. Home takes the queries
   about the shop or its goods as a whole that name no category: «магазин солодощів», «солодощі оптом».
-- A keyword that names two categories, «цукерки та печиво оптом», goes to one page: the common parent
-  of both, else the category it names first.
+- There are goods for it, so it is not `none`, when the shop sells:
+  - the same goods without its attribute (weight, size, for whom): «цукерки 5 кг», «жіночі цукерки».
+    The page of those goods takes it;
+  - the thing only as a part of other goods: their page takes it, until the owner says that it is not
+    sold on its own, then `none`;
+  - goods with zero stock in the price list: they count as sold, no question. Name them in the reason
+    of their category.
+- A keyword that names two categories or a set of two goods, «цукерки та печиво оптом», goes to one
+  page: the common parent of both, else the category it names first.
 - A keyword of a merged, declined or not created category goes to the page that takes it, `counted_in`
   keeps the slug of its own row. Everywhere else the two slugs are the same.
 - A `pending` row goes neither into the master CSV nor into a list of dropped keywords. Once the owner
@@ -110,13 +117,15 @@ Proposed: 2026-11-18. Status: waits for the owner.
 - «зефір»: 3 keywords, sum 700.
 
 ## Keywords without a category
-- Інформаційні: 11. Марка, якої немає в продажу: 3. Немає товару: 3.
+- Інформаційні, 2: «цукерки рецепт», «цукерки картинки».
+- Сторонні, 1: «робота кур'єром».
+- Немає товару, 3: «зефір», «зефір оптом», «купити зефір».
 
 ## Row count
-- uk: rows 214 = category 180 + none 17 + excluded 14 + pending 3.
+- uk: rows 203 = category 180 + none 6 + excluded 14 + pending 3.
 
 ## Questions
-- none
+- Чи є роздріб? Чекають 3: «цукерки роздріб», «шоколад роздріб», «льодяники поштучно».
 ```
 
 - Actions: `keep`, `create`, `merge`, `rename`, `do not create`. To remove a category is `merge`.
@@ -129,8 +138,8 @@ Proposed: 2026-11-18. Status: waits for the owner.
 - Products of a parent include those of its subcategories.
 - Two exports: main keyword and sum for each, as `uk: ... / ru: ...`; never add the languages up.
 
-Then **stop**: show the owner the table, the lists and the questions, and wait. Before the answer
-`brief.md`, `project.toml`, the master CSV and `categories/` stay as they are.
+Then **stop**: show the owner the table, the questions and the lists, with every `none` keyword by name,
+and wait. Before the answer `brief.md`, `project.toml`, the master CSV and `categories/` stay as they are.
 
 ## 5. After the owner's answer
 
@@ -141,6 +150,8 @@ Then **stop**: show the owner the table, the lists and the questions, and wait. 
    - Not yet on the site: URL `-`, status `not on the site yet`. Once created, put in its URL.
    - Merged or renamed: the old URL stays until the owner confirms the new one and the redirect, status
      `waits for the redirect to {new URL}`.
+   - A new label: `Category` holds it at once; with the same URL the status is
+     `on the site as «{old label}»` until the site shows the new one.
 3. Copy the reasons of `none` and `excluded` by `prompts/intake.md`, section Excluding keywords;
    a `repeat` or `moved to {other}` needs no record.
 4. Go on with `AGENTS.md`, Workflow, step 3. A master CSV that exists already is edited, not
