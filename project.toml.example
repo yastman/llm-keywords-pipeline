@@ -47,10 +47,10 @@ type_skip_brands = ["haribo"]  # `llm-keywords meta`: entities with one are not 
 [markers]
 commercial = { uk = ["оптом"], ru = ["оптом"] }  # `llm-keywords brief`: split only keywords without a group
 
-[blacklist]
-brands = ["chupa chups"]      # llm-keywords-audit-brands: competitor brands reported in the text
-cities = true                 # its city check; false = off
-phrases_allow = ["широкий асортимент"]  # strict phrases not checked
+[blacklist]                   # checks the text and the meta; [structure.l2_forbidden] does not read the meta
+brands = ["chupa chups"]      # competitor brands, only the listed form: list each inflected one
+cities = true                 # cities in any word form; false = off
+phrases_allow = ["широкий асортимент"]  # strict phrases not checked, in any word form
 
 [density.category_substrings.ru]  # llm-keywords-density (ru): substrings per slug
 shokoladnye-konfety = { primary = ["конфет", "шоколад"], anti = ["печень"] }

@@ -14,6 +14,7 @@ Usage:
 Exit codes:
     0 = PASS (no forbidden entities)
     1 = WARNING (found entities) or FAIL (strict phrases found)
+    2 = launch error: no file, more than one file or an unknown flag
 """
 
 from __future__ import annotations
@@ -201,6 +202,21 @@ def _phrase_regex(phrase: str) -> str:
     return _GAP.join(re.escape(word) for word in phrase.split())
 
 
+@lru_cache(maxsize=100)
+def _strict_regex(phrase: str, lang: str) -> str:
+    """Regex of a strict phrase in every case, number and verb form of its words.
+
+    Short and comparative adjectives stay out: "чем шире ассортимент, тем дольше выбор".
+    """
+    morph = MorphAnalyzer(lang)._morph
+    words = []
+    for word in phrase.split():
+        lexeme = morph.parse(word)[0].lexeme if morph else []
+        forms = {f.word for f in lexeme if f.tag.case or f.tag.POS == "VERB"} | {word}
+        words.append(f"(?:{'|'.join(map(re.escape, sorted(forms)))})")
+    return rf"(?<!\w){_GAP.join(words)}(?!\w)"
+
+
 def _alone_on_line(text: str, start: int, end: int) -> bool:
     """True if text[start:end] is the only word of its line ('## Рівне', '- Суми')."""
     line_start = text.rfind("\n", 0, start) + 1
@@ -373,12 +389,12 @@ def check_blacklist(text: str, lang: str = "ru") -> dict:
 
     # Проверка Strict Phrases (FAIL)
     # Варианты фразы с разными апострофами — один шаблон; entity — как написано в тексте
-    allowed = {_phrase_regex(p.translate(_APOSTROPHES)) for p in project.phrases_allow}
+    allowed = [" ".join(p.translate(_APOSTROPHES).split()) for p in project.phrases_allow]
     strict = dict.fromkeys(
-        _phrase_regex(p.translate(_APOSTROPHES)) for p in STRICT_BLACKLIST_PHRASES[lang]
+        _strict_regex(p.translate(_APOSTROPHES), lang) for p in STRICT_BLACKLIST_PHRASES[lang]
     )
     for phrase_regex in strict:
-        if phrase_regex in allowed:
+        if any(re.fullmatch(phrase_regex, phrase) for phrase in allowed):
             continue
         for match in re.finditer(phrase_regex, phrase_text):
             start = max(0, match.start() - 30)
@@ -573,16 +589,19 @@ def analyze_file(filepath: str, output_json: bool = False, footer: bool = True) 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
 
-    if len(argv) < 1 or "-h" in argv or "--help" in argv:
+    if "-h" in argv or "--help" in argv:
         print(__doc__)
         return 0
 
+    files = [arg for arg in argv if arg != "--json"]
+    if len(files) != 1 or files[0].startswith("-"):
+        print("Usage: uv run llm-keywords-audit-brands <file.md> [--json]")
+        print(f"❌ Нужен один файл, получено: {' '.join(files) or 'ничего'}")
+        return 2
+
     exit_on_broken_project()
 
-    filepath = argv[0]
-    output_json = "--json" in argv
-
-    return analyze_file(filepath, output_json)
+    return analyze_file(files[0], "--json" in argv)
 
 
 if __name__ == "__main__":

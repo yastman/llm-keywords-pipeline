@@ -1,6 +1,7 @@
 """Every check of one page of the data root, with one verdict. Read-only."""
 
 import io
+import re
 from collections.abc import Callable
 from contextlib import redirect_stderr, redirect_stdout
 from importlib.util import find_spec
@@ -12,7 +13,7 @@ from llm_keywords_pipeline.core import config
 from llm_keywords_pipeline.core.clean_json import keyword_groups, main_keyword, read_json
 from llm_keywords_pipeline.core.keywords import KeywordMatcher
 from llm_keywords_pipeline.core.project import get_project
-from llm_keywords_pipeline.core.text import strip_front_matter
+from llm_keywords_pipeline.core.text import clean_markdown, extract_h1, strip_front_matter
 from llm_keywords_pipeline.validate import (
     content,
     density,
@@ -22,13 +23,32 @@ from llm_keywords_pipeline.validate import (
     structural,
     uniqueness,
 )
+from llm_keywords_pipeline.validate.published import normalize
 
 VERDICTS = ("PASS", "WARNING", "FAIL")  # the index is the exit code
+OWN_LETTERS = {"ru": "ёъыэ", "uk": "іїєґ"}  # not in the alphabet of the other language
 
 
 def _libraries(lang: str) -> tuple[str, ...]:
     """Libraries without which a check falls back to a weaker one and can still pass."""
     return ("natasha", "pymarkdown", "pymorphy3", f"pymorphy3_dicts_{lang}", "snowballstemmer")
+
+
+def _other_language(what: str, text: str, lang: str) -> bool:
+    """True, with a message, when more words have letters of the other language than of lang.
+
+    Different words are counted: a brand such as «Світоч» in each field of a meta is one word.
+    """
+    words = set(re.findall(r"\w+", text.lower()))
+    count = {
+        name: sum(not set(letters).isdisjoint(word) for word in words)
+        for name, letters in OWN_LETTERS.items()
+    }
+    other = "ru" if lang == "uk" else "uk"
+    if count[other] <= count[lang]:
+        return False
+    print(f"⚠️  Language of the {what}: looks like {other}, the page is {lang}")
+    return True
 
 
 def _content(text: Path, keyword: str, slug: str, lang: str) -> str:
@@ -48,13 +68,24 @@ def _content(text: Path, keyword: str, slug: str, lang: str) -> str:
     broken = any(
         part["overall"] == "ERROR" for part in results["checks"].values() if "overall" in part
     )
-    return "WARNING" if broken and overall == "PASS" else overall
+    body = strip_front_matter(text.read_text(encoding="utf-8"))
+    warned = _other_language("text", body, lang) or broken
+    return "WARNING" if warned and overall == "PASS" else overall
 
 
-def _meta(meta_file: Path, clean: Path, lang: str) -> str:
+def _meta(meta_file: Path, clean: Path, text: Path, lang: str) -> str:
     results = meta.validate_meta_file(str(meta_file), str(clean), lang=lang)
     meta.print_results(results, footer=False)
-    return results["overall"]
+    if results["errors"]:
+        return results["overall"]
+    fields = [results[name]["value"] for name in ("title", "description", "h1")]
+    warned = _other_language("meta", " ".join(fields), lang)
+    h1 = extract_h1(strip_front_matter(text.read_text(encoding="utf-8")))
+    # No H1 at all is a finding of validate.content or validate.meta
+    if h1 and fields[2] and normalize(clean_markdown(h1)) != normalize(clean_markdown(fields[2])):
+        print(f"⚠️  H1 differs: meta «{fields[2]}», text «{h1}»")
+        warned = True
+    return "WARNING" if warned and results["overall"] == "PASS" else results["overall"]
 
 
 def _uniqueness(page: Path, lang: str) -> str:
@@ -144,7 +175,7 @@ def check_page(slug: str, lang: str) -> int:
         "audit-brands": lambda: VERDICTS[ner_brands.analyze_file(file, footer=False)],
         "audit-water": lambda: water.water_verdict(file, lang=lang),
         "validate.content": lambda: _content(text, keyword, slug, lang),
-        "validate.meta": lambda: _meta(meta_file, clean, lang),
+        "validate.meta": lambda: _meta(meta_file, clean, text, lang),
         "validate.uniqueness": lambda: _uniqueness(page, lang),
         "validate.sources": lambda: VERDICTS[
             sources.main([file, "--meta", str(meta_file)], footer=False)
