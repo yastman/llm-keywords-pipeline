@@ -1,7 +1,7 @@
 # Prompts
 
 The four steps an agent follows for a shop, in this order. `AGENTS.md` holds the data
-layout and the full table of checks.
+layout, `docs/validators.md` the full table of checks.
 
 | File | Once per |
 | --- | --- |

@@ -2,7 +2,7 @@
 
 **Input:** the text and meta from `prompts/produce.md`, `{dir}/data/{slug}_clean.json`,
 `{main_keyword}`.
-**Output:** checked files in the data folder and a report.
+**Output:** checked files in the shop folder and a report.
 
 ## 1. Run the checks
 
@@ -21,7 +21,7 @@ uv run llm-keywords check {slug} --lang {lang}
   with its status, water, classic and academic nausea.
 
 The separate commands, for the full output of one check, and the ninth check, for shops with
-`[structure.l2_forbidden]`: `AGENTS.md`, section Validators.
+`[structure.l2_forbidden]`: `docs/validators.md`.
 
 ## 2. Read the result
 
@@ -45,7 +45,9 @@ sake. The code is the source (`core/config.py`, `validate/density.py`).
 No check reads grammar or the meaning of a fact. The agent who reviews the text reads all of it:
 
 - **Invented or distorted fact**, or a brand the shop does not sell: apply Facts of
-  `prompts/produce.md`.
+  `prompts/produce.md`. **Banned by `brief.md`:** compare the text and the meta with each line of
+  its section `Bans` and take out what a line bans; then meet each line of `Page rules` and
+  `Required wording`.
 - **Water**, a sentence that does no job of `prompts/produce.md`: delete it.
 - **Unnatural phrase**, a forced keyword or a language error: rewrite it as a seller would say it.
 - **Repetition**, one thought twice or one word over twice in a paragraph: keep the best one.
@@ -80,7 +82,7 @@ Only these may stay:
 
 ## 5. Report
 
-The files stay in the data folder. Report:
+The files stay in the shop folder. Report:
 
 ```text
 {slug} ({lang}): done | not done
