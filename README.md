@@ -96,7 +96,7 @@ AGENTS.md              instructions for the agent: shops, data layout, workflow
 prompts/               the five steps: intake, structure, prepare, produce, deliver
 project.toml.example   every shop setting, commented
 src/llm_keywords_pipeline/
-  sync/                CSV to _clean.json and back, search volumes
+  sync/                CSV to _clean.json and back, search volumes, cleanup of a raw export
   core/                config, keyword matching, morphology, synonym cleanup
   analyze/             category brief, duplicate keywords
   generate/            meta drafts, SQL export

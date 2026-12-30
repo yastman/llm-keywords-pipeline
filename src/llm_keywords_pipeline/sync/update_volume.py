@@ -26,6 +26,27 @@ UK_CSV_FILE = ROOT / "uk_key_all.csv"
 CATEGORIES_DIR = ROOT / "categories"
 
 
+def check_columns(path: Path, header: Sequence[str], columns: Sequence[str]) -> None:
+    """Stops with a message when the export lacks a column of [volumes]."""
+    if missing := [name for name in columns if name not in header]:
+        sys.exit(
+            f"❌ {path}: no column {', '.join(map(repr, missing))}, the file has "
+            f"{', '.join(map(repr, header))}; set the names in [volumes] of project.toml"
+        )
+
+
+def read_csv_rows(csv_file: Path, columns: Sequence[str]) -> list[dict[str, str]]:
+    """Строки CSV с колонками columns; без колонки или не в UTF-8 — сообщение и выход."""
+    try:
+        text = csv_file.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        print(f"❌ {csv_file}: not UTF-8; save the export as CSV in UTF-8", file=sys.stderr)
+        sys.exit(2)
+    reader = csv.DictReader(io.StringIO(text))
+    check_columns(csv_file, reader.fieldnames or [], columns)
+    return list(reader)
+
+
 def load_csv_volumes(csv_file: Path) -> dict[str, int]:
     """Загружает keyword_key -> volume из CSV; имена колонок: [volumes] в project.toml.
 
@@ -38,19 +59,7 @@ def load_csv_volumes(csv_file: Path) -> dict[str, int]:
     volumes: dict[str, int] = {}
     spellings: dict[str, str] = {}
     skipped = 0
-    try:
-        text = csv_file.read_text(encoding="utf-8-sig")
-    except UnicodeDecodeError:
-        print(f"❌ {csv_file}: not UTF-8; save the export as CSV in UTF-8", file=sys.stderr)
-        sys.exit(2)
-    reader = csv.DictReader(io.StringIO(text))
-    header = reader.fieldnames or []
-    if missing := [name for name in columns if name not in header]:
-        sys.exit(
-            f"❌ {csv_file}: no column {', '.join(map(repr, missing))}, the file has "
-            f"{', '.join(map(repr, header))}; set the names in [volumes] of project.toml"
-        )
-    for row in reader:
+    for row in read_csv_rows(csv_file, columns):
         keyword = row[project.keyword_column].strip().strip('"')
         cell = row[project.volume_column]
         if (cell or "").strip() in ("", "-"):

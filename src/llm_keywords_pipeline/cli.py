@@ -19,6 +19,7 @@ if sys.platform == "win32":
 
 # subcommand -> (module whose main() takes the arguments after it, its line in --help)
 STEPS = {
+    "clean": ("sync.clean_export", "find duplicate keywords in a raw export"),
     "sync": ("sync.semantics", "write the master CSV into the _clean.json files"),
     "merge": ("sync.merge_master", "rebuild the master CSV from the _clean.json files"),
     "volumes": ("sync.update_volume", "update keyword volumes from the volume export"),
