@@ -16,6 +16,7 @@ from llm_keywords_pipeline.core.clean_json import (
 )
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, UK_CATEGORIES_DIR
 from llm_keywords_pipeline.core.coverage import keyword_key
+from llm_keywords_pipeline.core.project import only_language
 
 ROOT = PROJECT_ROOT
 CATEGORIES_DIR = ROOT / "categories"
@@ -212,7 +213,12 @@ def main(argv: list[str] | None = None):
         prog="uv run llm-keywords merge",
         description="Create/update master CSV",
     )
-    parser.add_argument("--lang", choices=["ru", "uk"], default="ru", help="language (default ru)")
+    parser.add_argument(
+        "--lang",
+        choices=["ru", "uk"],
+        default=only_language() or "ru",
+        help="language (default %(default)s)",
+    )
     parser.add_argument("--excel", nargs="*", type=Path, help="Excel files with frequency")
     parser.add_argument("--output", type=Path, help="Output CSV path (default: of --lang)")
     parser.add_argument("--categories", type=Path, help="Categories dir (default: of --lang)")

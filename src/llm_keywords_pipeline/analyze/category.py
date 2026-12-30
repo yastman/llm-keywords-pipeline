@@ -49,7 +49,7 @@ from llm_keywords_pipeline.core.config import (
     SEMANTICS_CSV,
     get_adaptive_coverage_target,
 )
-from llm_keywords_pipeline.core.project import get_project
+from llm_keywords_pipeline.core.project import get_project, only_language
 from llm_keywords_pipeline.core.seo import (
     get_commercial_modifiers,
     get_mappings_for_lang,
@@ -591,7 +591,12 @@ def main(argv: list[str] | None = None):
     )
     parser.add_argument("slug", nargs="?", help="category slug")
     parser.add_argument("--json", action="store_true", help="print the analysis as JSON")
-    parser.add_argument("--lang", choices=["ru", "uk"], default="ru", help="language (default ru)")
+    parser.add_argument(
+        "--lang",
+        choices=["ru", "uk"],
+        default=only_language() or "ru",
+        help="language (default %(default)s)",
+    )
     parser.add_argument(
         "--list", action="store_true", help="list all categories of --lang with analysis"
     )

@@ -252,6 +252,18 @@ def get_project() -> ProjectConfig:
     return load_project(PROJECT_ROOT)
 
 
+def only_language() -> str | None:
+    """The language of a one-language shop: the default of --lang; None = no such default.
+
+    A broken project.toml gives None: the parser is built before a command reports that file.
+    """
+    try:
+        languages = get_project().languages
+    except ProjectConfigError:
+        return None
+    return languages[0] if languages in (("ru",), ("uk",)) else None
+
+
 def exit_on_broken_project() -> None:
     """For a validator's main(): a broken project.toml is one line and exit 2, not a traceback."""
     try:

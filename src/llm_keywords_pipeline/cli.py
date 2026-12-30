@@ -4,7 +4,7 @@ import argparse
 import importlib
 import sys
 
-from llm_keywords_pipeline.core.project import exit_on_broken_project
+from llm_keywords_pipeline.core.project import exit_on_broken_project, only_language
 
 # Fix Windows encoding
 if sys.platform == "win32":
@@ -37,7 +37,14 @@ def build_parser() -> argparse.ArgumentParser:
         description="Run every check of one page. Exit codes: 0 PASS, 1 WARNING, 2 FAIL.",
     )
     check.add_argument("slug", help="Category slug")
-    check.add_argument("--lang", choices=["ru", "uk"], required=True, help="Language of the page")
+    lang = only_language()
+    check.add_argument(
+        "--lang",
+        choices=["ru", "uk"],
+        default=lang,
+        required=lang is None,
+        help="Language of the page; optional when [project] languages lists one",
+    )
     return parser
 
 

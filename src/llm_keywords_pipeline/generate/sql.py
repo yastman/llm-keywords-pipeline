@@ -7,7 +7,8 @@ This module is intentionally test-first friendly:
 - Safe SQL escaping
 - File-based orchestration in `main()`
 
-Writes the content of one language, `--lang ru` (default) or `uk`, to a file of its own.
+Writes the content of one language, `--lang ru` or `uk` (default: the only one in
+[project] languages, else ru), to a file of its own.
 Table and language id come from [opencart] of <data root>/project.toml: `table_prefix` and
 `language_ids.<lang>`; unset stops the command.
 Category ids come from `slug_to_id` of <data root>/data/opencart_mapping.json.
@@ -24,7 +25,7 @@ from pathlib import Path
 import markdown
 
 from llm_keywords_pipeline.core.config import PROJECT_ROOT
-from llm_keywords_pipeline.core.project import load_project, required
+from llm_keywords_pipeline.core.project import load_project, only_language, required
 from llm_keywords_pipeline.core.seo import parse_front_matter
 
 PROJECT_DIR = PROJECT_ROOT
@@ -203,7 +204,12 @@ def main(argv: list[str] | None = None) -> None:
         + ".",
         allow_abbrev=False,
     )
-    parser.add_argument("--lang", choices=["ru", "uk"], default="ru", help="language (default ru)")
+    parser.add_argument(
+        "--lang",
+        choices=["ru", "uk"],
+        default=only_language() or "ru",
+        help="language (default %(default)s)",
+    )
     lang = parser.parse_args(argv).lang
     output_file = OUTPUT_FILES[lang]
 

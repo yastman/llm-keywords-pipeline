@@ -29,7 +29,7 @@ from pathlib import Path
 
 from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS
 from llm_keywords_pipeline.core.keywords import MorphAnalyzer
-from llm_keywords_pipeline.core.project import exit_on_broken_project
+from llm_keywords_pipeline.core.project import exit_on_broken_project, only_language
 from llm_keywords_pipeline.core.text import clean_markdown, get_stopwords, split_words
 
 try:
@@ -350,7 +350,12 @@ def main(argv: list[str] | None = None) -> int:
         default=water_max,
         help=f"Макс. %% воды (default: {water_max:g})",
     )
-    parser.add_argument("--lang", choices=["ru", "uk"], default="ru", help="Язык (default: ru)")
+    parser.add_argument(
+        "--lang",
+        choices=["ru", "uk"],
+        default=only_language() or "ru",
+        help="Язык (default: %(default)s)",
+    )
 
     args = parser.parse_args(argv)
     exit_on_broken_project()

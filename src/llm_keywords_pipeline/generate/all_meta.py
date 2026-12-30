@@ -12,7 +12,7 @@ Usage:
 Options:
     --dry-run   Show what would be generated without writing files
     --force     Regenerate ALL meta files, even existing ones
-    --lang      Language: ru (default) or uk
+    --lang      Language: ru or uk (default: the only one in [project] languages, else ru)
 """
 
 import argparse
@@ -24,7 +24,7 @@ from pathlib import Path
 
 from llm_keywords_pipeline.core.clean_json import main_keyword, read_json
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, QUALITY_THRESHOLDS
-from llm_keywords_pipeline.core.project import load_project
+from llm_keywords_pipeline.core.project import load_project, only_language
 from llm_keywords_pipeline.validate.meta import validate_h1
 
 TITLE_MIN_LENGTH = int(QUALITY_THRESHOLDS["title_min"])
@@ -276,7 +276,12 @@ def main(argv: list[str] | None = None):
     parser.add_argument(
         "--force", action="store_true", help="regenerate all meta files, even existing ones"
     )
-    parser.add_argument("--lang", choices=["ru", "uk"], default="ru", help="language (default ru)")
+    parser.add_argument(
+        "--lang",
+        choices=["ru", "uk"],
+        default=only_language() or "ru",
+        help="language (default %(default)s)",
+    )
     # Same dest as --lang; SUPPRESS keeps an absent token from overwriting it.
     parser.add_argument(
         "lang",
