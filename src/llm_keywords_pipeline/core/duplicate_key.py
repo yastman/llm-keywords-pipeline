@@ -41,6 +41,9 @@ _TOKEN_RE = re.compile(r"[^\W\d_][^\W_]*(?:'[^\W_]+)*|\d+(?:\s*[^\w\s%]+\s*\d+)*
 
 def _word_key(token: str, morph: MorphAnalyzer) -> str:
     """The lemma of a dictionary word; any other token as written, a guess could merge brands."""
+    # The ru dictionary holds «оптом» as an adverb apart from «опт»; buyers type both for one thing
+    if token == "оптом":
+        return "опт"
     # A keyword addresses nobody, but «вино» is also the uk vocative of «вина»
     parses = [p for p in morph._non_surname_parses(token) if p.is_known and "voct" not in p.tag]
     if not parses:
