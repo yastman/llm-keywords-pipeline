@@ -21,7 +21,18 @@ from llm_keywords_pipeline.validate.sources import (
     _read_text,
 )
 
-_LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\(\s*<?([^)\s>]+)")
+# An image, which is no link; [label](address), [label][ref] or [label], where the label may
+# hold an image; <a href="address">; <address>
+_LINK_RE = re.compile(
+    r"!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])?"
+    r"|\[(?P<label>(?:!\[[^\]]*\]\([^)]*\)|[^\]])+)\]"
+    r"(?:\(\s*<?(?P<address>[^)\s>]*)|(?:\[(?P<ref>[^\]]*)\])?(?!\())"
+    r"|<a\s(?:[^>]*\s)?href\s*=\s*[\"']?(?P<href>[^\"'\s>]*)[^>]*>(?P<html>.*?)</a>"
+    r"|<(?P<auto>https?://[^\s>]+)>",
+    re.IGNORECASE | re.DOTALL,
+)
+# [ref]: address "title"
+_REF_RE = re.compile(r"^ {0,3}\[([^\]]+)\]:[ \t]*<?([^\s>]+)>?[ \t]*(?:[\"'(].*)?$", re.MULTILINE)
 # Terms and contacts stand here; the other sections cite category pages as sources of goods facts
 _FACTS_RE = re.compile(r"^## Facts[ \t]*$.*?(?=^## |\Z)", re.MULTILINE | re.DOTALL)
 _GENERIC = {
@@ -35,7 +46,8 @@ _GENERIC = {
 def _key(address: str, hosts: set[str]) -> tuple[str, str] | None:
     """Last path segment and query, without a language prefix; None for an external address."""
     parts = urlsplit(address.rstrip(".,;:!?"))
-    if parts.netloc.lower() not in hosts or not (parts.netloc or parts.path.startswith("/")):
+    host = parts.netloc.lower().removeprefix("www.")
+    if host not in hosts or (parts.scheme and not host):
         return None
     path = parts.path.rstrip("/")
     return ("" if path in ("/ru", "/ua", "/uk") else path.rsplit("/", 1)[-1], parts.query)
@@ -71,14 +83,14 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     brief_file = config.PROJECT_ROOT / "brief.md"
     brief = _read(brief_file, _read_text)
-    categories = read_categories()
+    categories = _read(brief_file, lambda _: read_categories())
     if not categories:
         print(f"❌ {brief_file}: no Categories table with the columns Category, Slug, URL, Status")
         return 2
 
     site = get_project().site
     urls = [site if "//" in site else f"//{site}", *(row.url for row in categories if row.url)]
-    hosts = {"", *(urlsplit(url).netloc.lower() for url in urls)}
+    hosts = {"", *(urlsplit(url).netloc.lower().removeprefix("www.") for url in urls)}
     listed, unlisted = {}, set()
     for row in categories:
         if not row.url:
@@ -98,12 +110,21 @@ def main(argv: list[str] | None = None) -> int:
         page = file.parents[1].name
         text = _read(file, _read_text)
         body = strip_front_matter(text)
+        refs = {name.lower(): address for name, address in _REF_RE.findall(body)}
+        body = _REF_RE.sub("", body)
         for m in _LINK_RE.finditer(body):
+            label = m["label"] or m["html"] or ""
+            targets = (m["address"], m["href"], m["auto"], refs.get((m["ref"] or label).lower()))
+            address = next((target for target in targets if target is not None), None)
+            if address is None:
+                continue  # an image or plain brackets
+            address = address.replace("&amp;", "&")
             line = text.count("\n") - body.count("\n", m.start()) + 1
             where = f"{file.relative_to(config.PROJECT_ROOT).as_posix()}:{line}"
-            label, address = m.groups()
-            if " ".join(split_words(label.lower())) in _GENERIC:
+            if " ".join(split_words(re.sub(r"<[^>]*>", " ", label.lower()))) in _GENERIC:
                 findings.append(f"{where}: generic link text «{label}»")
+            if not address:
+                findings.append(f"{where}: link «{label}» has no address")
             key = _key(address, hosts)
             if key is None:
                 continue

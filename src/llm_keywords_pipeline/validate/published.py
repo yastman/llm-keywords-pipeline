@@ -3,7 +3,8 @@
 import argparse
 import re
 import unicodedata
-from bisect import bisect_right
+import zlib
+from bisect import bisect_left, bisect_right
 from email.message import Message
 from html.parser import HTMLParser
 from http.client import HTTPException
@@ -56,15 +57,22 @@ class Page(HTMLParser):
         super().__init__()
         self.titles: list[str] = []  # the first is of the page, others are of svg icons
         self.description = ""
-        self.robots: list[str] = []
+        self.robots: list[tuple[str, str]] = []  # name of the meta tag and its content
         self.h1: list[str] = []
         self.password_form = False  # after the last H1: one above it is a login of the header
-        self._text = ""
+        self.lines: list[str] = []
+        # Of each line: the heading above it, the cells of its table row, its links
+        self.places: list[tuple[str, list[str] | None, list[str]]] = []
+        self._text = ""  # of the line being read
+        self._heading = ""
+        self._row: list[str] | None = None
+        self._links: list[str] = []
+        self._link = ("", 0)  # address and where its text starts in the line
         self._hidden = ""
         self._in_h1 = False
         self.feed(html)
         self.close()
-        self.lines = [line for part in self._text.split("\n") if (line := normalize(part))]
+        self._end_line()
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if self._hidden:
@@ -74,7 +82,11 @@ class Page(HTMLParser):
             if tag == "title":
                 self.titles.append("")
         elif tag in BLOCK_TAGS:
-            self._add("\n")
+            self._end_line()
+        if tag == "tr":
+            self._row = []
+        elif tag == "a":
+            self._link = (dict(attrs).get("href") or "", len(self._text))
         if tag == "h1":
             self._in_h1 = True
             self.h1.append("")
@@ -84,8 +96,8 @@ class Page(HTMLParser):
         elif tag == "meta":
             values = {name: value or "" for name, value in attrs}
             name, content = values.get("name", "").strip().lower(), values.get("content", "")
-            if name == "robots":
-                self.robots.append(content)
+            if name in ("robots", "googlebot"):
+                self.robots.append((name, content))
             elif name == "description":
                 self.description = content
 
@@ -95,9 +107,16 @@ class Page(HTMLParser):
                 self._hidden = ""
             return
         if tag in BLOCK_TAGS:
-            self._add("\n")
+            self._end_line()
         if tag == "h1":
             self._in_h1 = False
+        elif tag in ("h2", "h3", "h4", "h5", "h6") and self.lines:
+            self._heading = self.lines[-1]
+        elif tag == "tr":
+            self._row = None
+        elif tag == "a":
+            address, start = self._link
+            self._links.append(f"[{normalize(self._text[start:])}]({address})")
 
     def handle_data(self, data: str) -> None:
         if self._hidden == "title":
@@ -110,6 +129,15 @@ class Page(HTMLParser):
         if self._in_h1:
             self.h1[-1] += text
 
+    def _end_line(self) -> None:
+        self._add("\n")
+        if line := normalize(self._text):
+            self.lines.append(line)
+            self.places.append((self._heading, self._row, self._links))
+            if self._row is not None:
+                self._row.append(line)
+        self._text, self._links = "", []
+
 
 def normalize(text: str) -> str:
     """Text without the differences that a site's markup and typography make."""
@@ -119,10 +147,13 @@ def normalize(text: str) -> str:
 def find_blocks(blocks: list[str], text: str) -> dict[int, tuple[int, int]]:
     """Places of the blocks that stand in the lines of the page whole and in the same order.
 
-    The order keeps a word of the menu from passing for a heading of the text.
+    The order keeps a word of the menu from passing for a heading of the text. Of two orders the
+    one with more text wins: a paragraph in its place, not a heading in the menu above it.
     """
-    # ends[n] is the earliest end of n blocks found in order, chains[n] their numbers
+    # Chains of blocks found in order: where each ends, its length of text, its block numbers.
+    # A chain stays only while no other one has as much text and ends as early
     ends: list[int] = [0]
+    sizes: list[int] = [0]
     chains: list[tuple] = [()]
     places = []
     for number, block in enumerate(blocks):
@@ -130,13 +161,12 @@ def find_blocks(blocks: list[str], text: str) -> dict[int, tuple[int, int]]:
         pattern = r"\s".join(map(re.escape, block.split()))
         places.append([m.span() for m in re.finditer(rf"^{pattern}$", text, re.MULTILINE)])
         for start, end in reversed(places[-1]):
-            n = bisect_right(ends, start)
-            chain = (number, chains[n - 1])
-            if n == len(ends):
-                ends.append(end)
-                chains.append(chain)
-            elif end < ends[n]:
-                ends[n], chains[n] = end, chain
+            before = bisect_right(ends, start) - 1
+            size = sizes[before] + len(block)
+            if size > sizes[bisect_right(ends, end) - 1]:
+                worse = slice(bisect_left(ends, end), bisect_right(sizes, size))
+                chains[worse] = [(number, chains[before])]
+                ends[worse], sizes[worse] = [end], [size]
     found = {}
     chain, limit = chains[-1], ends[-1]
     while chain:
@@ -149,8 +179,8 @@ def find_blocks(blocks: list[str], text: str) -> dict[int, tuple[int, int]]:
 
 def text_differences(
     blocks: list[str], text: str, found: dict[int, tuple[int, int]]
-) -> list[tuple[list[str], list[str]]]:
-    """Blocks that the page lacks, each run of them with the lines that stand in its place."""
+) -> list[tuple[list[int], list[str]]]:
+    """Numbers of the blocks that the page lacks, each run with the lines that stand in its place."""
     differences = []
     for is_found, group in groupby(range(len(blocks)), found.__contains__):
         if is_found:
@@ -168,7 +198,7 @@ def text_differences(
             count = len(run) + 2
             near = lines[:count] if before else lines[-count:]
             lines = [f"(not found; next to the text: {' | '.join(near)})"]
-        differences.append(([blocks[number] for number in run], lines))
+        differences.append((run, lines))
     return differences
 
 
@@ -206,16 +236,22 @@ def fetch(url: str) -> tuple[int | None, Message, str]:
         with response:
             status, headers = response.status, response.headers
             body = response.read() if status == 200 else b""
+        # Some servers compress an answer that was asked for plain
+        encoding = headers.get("Content-Encoding", "identity").strip().lower()
+        if body and encoding == "gzip":
+            body = zlib.decompress(body, wbits=31)
+        elif body and encoding != "identity":
+            raise NotChecked(f"{url}: cannot read the page: it is compressed with {encoding}")
         declared = re.search(rb"<meta[^>]+charset=[\"']?([\w-]+)", body[:4096], re.IGNORECASE)
         charset = headers.get_content_charset() or (declared[1].decode() if declared else "utf-8")
         return status, headers, body.decode(charset, errors="replace")
-    except (OSError, HTTPException, LookupError) as exc:
+    except (OSError, HTTPException, LookupError, zlib.error) as exc:
         reason = getattr(exc, "reason", None) or exc
         raise NotChecked(f"{url}: cannot read the page: {reason or type(exc).__name__}") from exc
 
 
-def read_files(slug: str, lang: str) -> tuple[str, str, str, list[str]]:
-    """Title, description, H1 and blocks of text from the files of the page."""
+def read_files(slug: str, lang: str) -> tuple[str, str, str, Page]:
+    """Title, description, H1 and text from the files of the page; a line is a block of the text."""
     root = config.PROJECT_ROOT / "uk" if lang == "uk" else config.PROJECT_ROOT
     folder = root / "categories" / slug
     text_file = folder / "content" / f"{slug}_{lang}.md"
@@ -230,22 +266,27 @@ def read_files(slug: str, lang: str) -> tuple[str, str, str, list[str]]:
         reason = exc.strerror if isinstance(exc, OSError) else exc
         raise NotChecked(f"{path}: {reason}") from exc
     # A line break inside a paragraph does not split it
-    blocks = Page(re.sub(r"<br\s*/?>", " ", html)).lines
-    return str(meta.get("title") or ""), str(meta.get("description") or ""), h1, blocks
+    text = Page(re.sub(r"<br\s*/?>", " ", html))
+    return str(meta.get("title") or ""), str(meta.get("description") or ""), h1, text
 
 
 def page_url(slug: str) -> str:
     """Address of the category in the Categories table of brief.md."""
-    for row in read_categories():
+    brief = config.PROJECT_ROOT / "brief.md"
+    try:
+        categories = read_categories()
+    except (OSError, ValueError) as exc:
+        raise NotChecked(f"{brief}: {exc}") from exc
+    for row in categories:
         if row.slug == slug and row.url:
             return row.url
-    brief = config.PROJECT_ROOT / "brief.md"
     raise NotChecked(f"no address of {slug} in the Categories table of {brief}; pass --url")
 
 
 def compare(slug: str, lang: str, url: str) -> list[str]:
     """Each difference between the page and the files, and each ban on indexing."""
-    title, description, h1, blocks = read_files(slug, lang)
+    title, description, h1, file_text = read_files(slug, lang)
+    blocks = file_text.lines
     status, headers, html = fetch(url)
     if status == 401:
         raise NotChecked(f"{url}: the page is behind a password (response 401)")
@@ -269,8 +310,8 @@ def compare(slug: str, lang: str, url: str) -> list[str]:
             f"{url}: found a password field, and no text block of three or more words matched"
         )
     found += [
-        f"Closed from indexing: meta robots: {value}"
-        for value in page.robots
+        f"Closed from indexing: meta {name}: {value}"
+        for name, value in page.robots
         if forbids_index(value)
     ]
 
@@ -288,8 +329,17 @@ def compare(slug: str, lang: str, url: str) -> list[str]:
     page_h1 = [normalize(value) for value in page.h1]
     if normalize(h1) not in (page_h1 or [""]):
         found.append(differ("H1", [h1], page_h1 or [""]))
-    for in_text, in_place in text_differences(blocks, text, places):
-        found.append(differ("Text", in_text, in_place))
+    for run, in_place in text_differences(blocks, text, places):
+        rows = [differ("Text", [blocks[number] for number in run], in_place)]
+        for number in run if places else ():
+            heading, cells, links = file_text.places[number]
+            where = f"after the heading «{heading}»" if heading else "before the first heading"
+            if cells:
+                where += f", table row «{' | '.join(cells)}»"
+            if number == len(blocks) - 1:
+                where += ", the last block of the text"
+            rows += [f"where: {where}", *(f"link in the file: {link}" for link in links)]
+        found.append("\n   ".join(dict.fromkeys(rows)))
     return found
 
 

@@ -5,6 +5,7 @@ import subprocess
 import sys
 import threading
 import time
+import zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -102,6 +103,10 @@ def test_markup_and_typography_of_the_site_are_no_difference(check, site):
 
 def test_line_break_dropped_by_the_site_is_no_difference(check):
     assert check(("<br />", ""))[0] == 0
+
+
+def test_empty_heading_above_all_text_of_the_site(check):
+    assert check(("<nav>", "<h2></h2><nav>"))[0] == 0
 
 
 def test_foreign_title_and_noindex_are_both_named(check):
@@ -206,6 +211,61 @@ def test_rewritten_start_is_shown_with_and_without_a_like_product(check, shop, c
     assert "Льодяники X 15 г |" not in out
 
 
+@pytest.mark.parametrize(
+    ("replaced", "where"),
+    [
+        (
+            [("1&nbsp;000 г", "500 г")],
+            "   page: 500 г\n"
+            "   where: after the heading «Як обрати», table row «Велика | 1 000 г»\n\n",
+        ),
+        (
+            [("<h2>Доставка</h2>", "")],
+            "in its place)\n   where: after the heading «Як обрати»\n\n",
+        ),
+        ([(INTRO, "Нове.")], "Нове.)\n   where: before the first heading\n\n"),
+        (
+            [(LAST, "")],
+            ")\n   where: after the heading «Доставка», the last block of the text\n\n",
+        ),
+        (
+            [("Чорний шоколад", "Білий шоколад")],
+            "подарунків\n   where: after the heading «Як обрати»\n"
+            "   link in the file: [Чорний шоколад](/chornyi-shokolad)\n\n",
+        ),
+    ],
+    ids=["cell", "heading", "start", "last", "link"],
+)
+def test_place_of_a_difference_in_the_file(check, replaced, where):
+    code, out = check(*replaced)
+
+    assert (code, out.count("❌"), out.count("where: ")) == (1, 1, 1), out
+    assert where in out
+
+
+def test_links_of_a_missing_last_paragraph(check, shop):
+    _write_text(shop, LAST, "Додайте [прибори](/prybory) та **[стакани](/stakany)**.")
+
+    code, out = check()
+
+    assert code == 1
+    assert (
+        "   where: before the first heading, the last block of the text\n"
+        "   link in the file: [прибори](/prybory)\n   link in the file: [стакани](/stakany)\n"
+    ) in out
+
+
+def test_heading_repeated_in_the_menu_is_the_missing_one(check):
+    code, out = check(("<h2>Доставка</h2>", ""), ('<h2 id="how"><b>Як обрати</b></h2>', ""), MENU)
+
+    assert (code, out.count("❌")) == (1, 2), out
+    assert "   file: Як обрати\n   page: (nothing in its place)\n" in out
+    assert "   file: SweetBox продає" not in out
+
+
+MENU = ('<a href="/dostavka">Доставка</a>', "<p>Як обрати</p>")
+
+
 def _write_text(shop, *blocks):
     path = shop / "uk" / "categories" / "tsukerky" / "content" / "tsukerky_uk.md"
     path.write_text("\n\n".join(["# Шоколадні цукерки оптом", *blocks]), encoding="utf-8")
@@ -226,6 +286,7 @@ def test_page_with_none_of_the_text(check, site):
 
     assert code == 1
     assert f"   file: {LAST}\n   page: (no text block matched whole)\n" in out
+    assert "where: " not in out
 
 
 @pytest.mark.parametrize("value", ["noindex", "NONE", "googlebot: noindex, nofollow"])
@@ -236,6 +297,27 @@ def test_header_closes_from_indexing(check, site, value):
 
     assert (code, out.count("❌")) == (1, 1), out
     assert f"❌ Closed from indexing: X-Robots-Tag: {value}\n" in out
+
+
+def test_ban_for_googlebot_in_a_meta_tag(check):
+    code, out = check(("</head>", '<meta name="googlebot" content="noindex"></head>'))
+
+    assert (code, out.count("❌")) == (1, 1), out
+    assert "❌ Closed from indexing: meta googlebot: noindex\n" in out
+
+
+def test_gzip_nobody_asked_for_is_read(shop, site):
+    site.headers = [("Content-Encoding", "gzip")]
+    site.body = zlib.compress(SAME.encode(), wbits=31)
+
+    assert main(["tsukerky", "--lang", "uk"]) == 0
+
+
+@pytest.mark.parametrize("encoding", ["gzip", "br"], ids=["broken gzip", "other"])
+def test_compressed_answer_that_cannot_be_read(check, site, encoding):
+    site.headers = [("Content-Encoding", encoding)]
+
+    assert f"{site.url}: cannot read the page" in _one_line(check())
 
 
 @pytest.mark.parametrize("status", [404, 503])
@@ -315,6 +397,20 @@ def test_no_brief(check, shop):
     (shop / "brief.md").unlink()
 
     assert "brief.md" in _one_line(check())
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "encoding", "reason"),
+    [
+        (" 42 | on the site |", " 42 |", "utf-8", "brief.md: line 8: "),
+        ("", "", "cp1251", "brief.md: 'utf-8' codec"),
+    ],
+    ids=["short row", "cp1251"],
+)
+def test_brief_that_cannot_be_read(check, shop, old, new, encoding, reason):
+    (shop / "brief.md").write_bytes(BRIEF.replace(old, new).encode(encoding))
+
+    assert reason in _one_line(check())
 
 
 def test_password(check, site):
