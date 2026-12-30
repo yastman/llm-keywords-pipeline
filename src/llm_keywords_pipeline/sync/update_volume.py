@@ -4,6 +4,7 @@
 import argparse
 import copy
 import csv
+import io
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -29,33 +30,44 @@ def load_csv_volumes(csv_file: Path) -> dict[str, int]:
     """Загружает keyword_key -> volume из CSV; имена колонок: [volumes] в project.toml.
 
     Два написания одного ключа: берётся последнее по CSV; при разных volume печатается
-    предупреждение с обоими написаниями.
+    предупреждение с обоими написаниями. Строка с пустым volume или «-» пропускается:
+    в export нет данных, это не 0.
     """
     project = get_project()
     columns = (project.keyword_column, project.volume_column)
     volumes: dict[str, int] = {}
     spellings: dict[str, str] = {}
-    with open(csv_file, encoding="utf-8-sig") as f:
-        reader = csv.DictReader(f)
-        header = reader.fieldnames or []
-        if missing := [name for name in columns if name not in header]:
-            sys.exit(
-                f"❌ {csv_file}: no column {', '.join(map(repr, missing))}, the file has "
-                f"{', '.join(map(repr, header))}; set the names in [volumes] of project.toml"
+    skipped = 0
+    try:
+        text = csv_file.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        print(f"❌ {csv_file}: not UTF-8; save the export as CSV in UTF-8", file=sys.stderr)
+        sys.exit(2)
+    reader = csv.DictReader(io.StringIO(text))
+    header = reader.fieldnames or []
+    if missing := [name for name in columns if name not in header]:
+        sys.exit(
+            f"❌ {csv_file}: no column {', '.join(map(repr, missing))}, the file has "
+            f"{', '.join(map(repr, header))}; set the names in [volumes] of project.toml"
+        )
+    for row in reader:
+        keyword = row[project.keyword_column].strip().strip('"')
+        cell = row[project.volume_column]
+        if (cell or "").strip() in ("", "-"):
+            skipped += 1
+            continue
+        # int() raises on a cell with no number
+        volume = parse_volume(cell) or int(cell)
+        key = keyword_key(keyword)
+        if key in volumes and volumes[key] != volume:
+            print(
+                f"⚠️  Один ключ, разные volume: {spellings[key]!r} ({volumes[key]}) "
+                f"и {keyword!r} ({volume}); берётся {volume}"
             )
-        for row in reader:
-            keyword = row[project.keyword_column].strip().strip('"')
-            cell = row[project.volume_column]
-            # int() raises on a cell with no number
-            volume = parse_volume(cell) or int(cell)
-            key = keyword_key(keyword)
-            if key in volumes and volumes[key] != volume:
-                print(
-                    f"⚠️  Один ключ, разные volume: {spellings[key]!r} ({volumes[key]}) "
-                    f"и {keyword!r} ({volume}); берётся {volume}"
-                )
-            volumes[key] = volume
-            spellings[key] = keyword
+        volumes[key] = volume
+        spellings[key] = keyword
+    if skipped:
+        print(f"⚠️  Пропущено строк без частоты: {skipped}")
     return volumes
 
 

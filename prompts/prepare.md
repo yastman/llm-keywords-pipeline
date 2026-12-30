@@ -69,7 +69,9 @@ uv run llm-keywords synonyms cleanup --lang {lang}   # after you checked the rep
   already in the master CSV: you need it only to refresh volumes later. It lies in the shop folder
   itself, not in `sources/`, with that name.
 - The volume export is a CSV in UTF-8 with commas between the cells, the column names in the first
-  line and a whole number in each volume cell: convert any other file first.
+  line and a whole number, `-` or nothing in each volume cell: convert any other file first.
+- An empty volume cell or `-` means no data, and the keyword keeps its old volume: write `0` where
+  the demand is zero.
 - Its columns are «Ключевое слово» and «Показов в месяц»; other names go into `[volumes]` of
   `project.toml`, one pair for both languages.
 - Run `merge` after `volumes`, or the next sync writes the old CSV volumes back.
