@@ -9,7 +9,6 @@ from llm_keywords_pipeline.core import config
 ROOT_ATTRS = [
     ("llm_keywords_pipeline.generate.sql", "PROJECT_DIR"),
     ("llm_keywords_pipeline.generate.all_meta", "PROJECT_ROOT"),
-    ("llm_keywords_pipeline.batch.generate", "PROJECT_ROOT"),
     ("llm_keywords_pipeline.analyze.category", "PROJECT_ROOT"),
 ]
 

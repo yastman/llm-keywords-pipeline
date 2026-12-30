@@ -7,7 +7,6 @@ import sys
 import pytest
 
 from llm_keywords_pipeline.analyze import category
-from llm_keywords_pipeline.batch import generate
 from llm_keywords_pipeline.core.clean_json import main_keyword
 from llm_keywords_pipeline.extract import export_uk_texts
 from llm_keywords_pipeline.generate.all_meta import get_primary_keyword
@@ -143,28 +142,6 @@ def test_empty_primary_group_has_no_main_keyword(root, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["category", SLUG])
     category.main()
     assert "Primary: not set" in capsys.readouterr().out
-
-
-@pytest.mark.parametrize(
-    ("primary", "expected"),
-    [(WHOLESALE["keywords"]["primary"][0], "конфеты оптом"), (None, "konfety")],
-)
-def test_batch_validates_the_briefs_primary(monkeypatch, tmp_path, primary, expected):
-    text = tmp_path / SLUG / "content" / f"{SLUG}_ru.md"
-    text.parent.mkdir(parents=True)
-    text.write_text("# x\n", encoding="utf-8")
-    seen = []
-    monkeypatch.setattr(generate, "CATEGORIES_DIR", tmp_path)
-    monkeypatch.setattr(generate, "update_category_status", lambda *a, **k: None)
-    monkeypatch.setattr(
-        generate, "run_analyze", lambda slug: (True, {"keywords": {"primary": primary}})
-    )
-    monkeypatch.setattr(
-        generate, "run_validate", lambda slug, kw: seen.append(kw) or (True, {"status": "PASS"})
-    )
-
-    assert generate.process_category(SLUG, {}) == "PASS"
-    assert seen == [expected]
 
 
 def test_content_takes_primary_0_and_leaves_meta_only_out_of_coverage(root, monkeypatch, capsys):

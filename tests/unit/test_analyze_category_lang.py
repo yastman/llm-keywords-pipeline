@@ -1,13 +1,11 @@
 """analyze.category honours --lang: no RU fallback for uk, --list per lang, argparse CLI (B21)."""
 
 import json
-import subprocess
 import sys
 
 import pytest
 
 from llm_keywords_pipeline.analyze import category
-from llm_keywords_pipeline.batch import generate
 
 RU_CSV = "L3: Антибитум,,\nантибитум,,100\nочиститель битума,,50\n"
 
@@ -156,29 +154,3 @@ def test_unset_semantics_csv_slug_without_data_returns_no_keywords(project, monk
 
 def test_missing_slug_is_a_usage_error(project, monkeypatch, capsys):
     assert run_main(monkeypatch) == 2
-
-
-def test_run_analyze_call_form_still_parses(monkeypatch):
-    """batch.generate.run_analyze calls `-m ... <slug> --json`; that argv must parse."""
-    calls = []
-
-    def fake_run(cmd, **kwargs):
-        calls.append(cmd)
-        return subprocess.CompletedProcess(cmd, 0, stdout='{"meta": {}}', stderr="")
-
-    monkeypatch.setattr(generate.subprocess, "run", fake_run)
-    ok, _ = generate.run_analyze("antibitum")
-    assert ok
-
-    argv = calls[0][calls[0].index("llm_keywords_pipeline.analyze.category") + 1 :]
-    seen = {}
-    monkeypatch.setattr(
-        category,
-        "analyze_category",
-        lambda slug, lang: seen.update(slug=slug, lang=lang) or {"error": "stop"},
-    )
-    monkeypatch.setattr(sys, "argv", ["category", *argv])
-    with pytest.raises(SystemExit) as exc:
-        category.main()
-    assert exc.value.code == 1  # the fake analysis is an error
-    assert seen == {"slug": "antibitum", "lang": "ru"}

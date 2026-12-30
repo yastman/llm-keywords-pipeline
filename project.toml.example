@@ -10,8 +10,8 @@ site = "shop.example"         # validate.sources: links to this host are interna
 languages = ["uk", "ru"]      # read into the config; no command uses it yet
 
 [paths]
-# Structure CSV, relative to the data root. batch.generate needs it; `llm-keywords brief --list`
-# (ru) and extract.export_uk_texts use it when set, else the category folders.
+# Structure CSV, relative to the data root. `llm-keywords brief --list` (ru) and
+# extract.export_uk_texts use it when set, else the category folders.
 semantics_csv = "data/structure.csv"
 
 [meta]
