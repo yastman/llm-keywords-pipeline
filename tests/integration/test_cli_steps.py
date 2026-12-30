@@ -127,6 +127,20 @@ def test_sync_without_master_csv_is_one_line(tmp_path, languages, present, missi
     assert sorted(root.rglob("*")) == before
 
 
+def test_sync_names_a_missing_relative_csv_by_its_full_path(tmp_path, monkeypatch):
+    root, cwd = tmp_path / "root", tmp_path / "cwd"
+    root.mkdir()
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+
+    command = [str(Path(sys.executable).parent / "llm-keywords"), "sync"]
+    code, stdout, stderr, _ = _run(root, command, ["--lang", "uk", "--csv", "data/master.csv"])
+
+    csv_path = cwd / "data" / "master.csv"
+    assert stderr == f"❌ Master CSV of --lang uk not found: {csv_path}\n"
+    assert (code, stdout) == (1, "")
+
+
 def _cli(*args):
     return subprocess.run(
         [sys.executable, "-m", "llm_keywords_pipeline.cli", *args],
