@@ -153,6 +153,7 @@ def build_description(lang: str, primary_kw: str, name: str, types: list[str]) -
                 break
             description = f"{description} {sentence}"
     if len(description) > DESC_MAX_LENGTH:
+        print(f"  ⚠️ «{primary_kw}»: description cut from {len(description)} chars")
         description = description[: DESC_MAX_LENGTH - 3] + "..."
     return description
 
@@ -273,8 +274,6 @@ def process_categories(
         if not DESC_MIN_LENGTH <= len(description) <= DESC_MAX_LENGTH:
             limits = f"{DESC_MIN_LENGTH}-{DESC_MAX_LENGTH}"
             print(f"      ⚠️ description: {len(description)} chars, the limits are {limits}")
-        elif len(description) == DESC_MAX_LENGTH and description.endswith("..."):
-            print(f"      ⚠️ description: cut at {DESC_MAX_LENGTH} chars")
 
     if no_main_keyword:
         print(

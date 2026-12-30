@@ -229,3 +229,24 @@ def test_unreadable_file_exits_2_with_its_path(data_root, capsys, name, body):
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 1
     assert str(path) in lines[0]
+
+
+@pytest.mark.parametrize("other", [500, "500"])
+def test_main_keyword_of_a_flat_list_goes_by_the_number(data_root, capsys, other):
+    flat = [{"keyword": "вафли", "volume": other}, {"keyword": "конфеты", "volume": "1 900"}]
+    _category(data_root, "aaa", _groups("конфеты"))
+    path = _category(data_root, "bbb", _groups("вафли")) / "data" / "bbb_clean.json"
+    path.write_text(json.dumps({"keywords": flat}), encoding="utf-8")
+
+    assert _run(capsys) == (2, ["FAIL [ru] aaa / bbb: same main keyword «конфеты» = «конфеты»"])
+
+
+def test_a_volume_that_is_no_number_is_one_line_with_one_path(data_root, capsys):
+    path = _category(data_root, "aaa") / "data" / "aaa_clean.json"
+    path.write_text('{"keywords": [{"keyword": "a", "volume": "1K"}]}', encoding="utf-8")
+
+    with pytest.raises(SystemExit) as exc:
+        main([])
+
+    assert exc.value.code == 2
+    assert capsys.readouterr().out == f"❌ {path}: the volume of «a» is not a number: '1K'\n"

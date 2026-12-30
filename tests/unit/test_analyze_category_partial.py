@@ -465,12 +465,49 @@ def test_unreadable_structure_csv_is_one_line(root, monkeypatch, args, separator
     assert exc.value.code == f"❌ {csv_path}: {reason}"
 
 
-def test_semicolon_in_a_name_is_not_a_separator(root, monkeypatch, capsys):
+@pytest.mark.parametrize("args", [[SLUG], ["--list"]], ids=["slug", "list"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "L3: Конфеты, вафли;1;\nвафли;;1900\n",
+        f"L3: {SLUG}\nвафли, конфеты;;1 900\n",
+        f"L3: {SLUG}\nвафли;;—\n",
+        f'"L3: {SLUG}, вафли";;\n',
+    ],
+    ids=["comma in the category", "comma in the keyword", "dash", "header only"],
+)
+def test_semicolon_separator_is_named_whatever_commas_the_phrases_hold(
+    root, monkeypatch, capsys, args, text
+):
     csv_path = root / "structure.csv"
-    csv_path.write_text(f"L1: Конфеты; вафли,,\nL3: {SLUG},,\nконфеты,,100\n", encoding="utf-8")
+    csv_path.write_text(text, encoding="utf-8")
     monkeypatch.setattr(category.config, "SEMANTICS_CSV", csv_path)
 
-    assert "      - конфеты (vol: 100)\n" in brief(capsys, "ru")
+    with pytest.raises(SystemExit) as exc:
+        category.main(args)
+
+    assert exc.value.code == f"❌ {csv_path}: the separator is «;»; save it as CSV with commas"
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "конфеты; вафли",
+        "конфеты; 5 кг; вафли",
+        "конфеты;",
+        "конфеты;;",
+        "конфеты; 1; 5 кг",
+        "вафли; халва; 5; 7",
+    ],
+)
+def test_semicolon_in_a_phrase_is_not_a_separator(root, monkeypatch, capsys, name):
+    csv_path = root / "structure.csv"
+    text = f"L1: {name},,\nL2: {name},,\nL3: {SLUG},1,\n{name},,100\n"
+    csv_path.write_text(text, encoding="utf-8")
+    monkeypatch.setattr(category.config, "SEMANTICS_CSV", csv_path)
+
+    assert f"      - {name} (vol: 100)\n" in brief(capsys, "ru")
 
 
 def test_missing_structure_csv_is_named(root, monkeypatch, capsys):

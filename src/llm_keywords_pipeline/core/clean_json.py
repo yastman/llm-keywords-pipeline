@@ -108,7 +108,9 @@ def main_keyword(data: dict[str, Any]) -> dict | None:
     """
     groups = keyword_groups(data)
     if FLAT_GROUP in groups:
-        return max(groups[FLAT_GROUP], key=lambda kw: kw.get("volume") or 0, default=None)
+        return max(
+            groups[FLAT_GROUP], key=lambda kw: parse_volume(kw.get("volume")) or 0, default=None
+        )
     return next(iter(groups.get("primary", [])), None)
 
 

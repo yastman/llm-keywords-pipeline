@@ -202,6 +202,16 @@ def read_semantics_csv(csv_path: str) -> dict[str, list[dict]]:
         text = Path(csv_path).read_text(encoding="utf-8-sig")
     except UnicodeDecodeError as e:
         raise ValueError(f"{csv_path}: not UTF-8; save it as CSV in UTF-8") from e
+    # A row phrase;count;volume, whatever commas the phrase holds; «;» inside a phrase gives none
+    for cells in csv.reader(io.StringIO(text), delimiter=";"):
+        if len(cells) < 3:
+            continue
+        count, volume = cells[1].strip(), cells[2].strip()
+        if (not count or count.isdigit()) and (
+            volume in NO_VOLUME or parse_volume(volume) is not None
+        ):
+            raise ValueError(f"{csv_path}: the separator is «;»; save it as CSV with commas")
+
     with io.StringIO(text) as f:
         reader = csv.reader(f)
         for row in reader:
@@ -212,8 +222,6 @@ def read_semantics_csv(csv_path: str) -> dict[str, list[dict]]:
                 continue
 
             phrase = row[0].strip()
-            if len(row) == 1 and phrase.startswith(("L1:", "L2:", "L3:")) and ";" in phrase:
-                raise ValueError(f"{csv_path}: the separator is «;»; save it as CSV with commas")
             volume_str = row[2].strip() if len(row) > 2 else ""
 
             # Detect L3 category

@@ -207,11 +207,11 @@ def test_broken_clean_json_is_the_only_reason_and_the_others_are_written(
         (
             "набори цукерок",
             f'description_template = {{ uk = "{{keyword}} {"а" * 160}" }}',
-            ["description: cut at 160 chars"],
+            ["«Набори цукерок»: description cut from 175 chars"],
         ),
         (
             "набори цукерок",
-            f'description_template = {{ uk = "{{keyword}} {"а" * 145}" }}',
+            f'description_template = {{ uk = "{{keyword}} {"а" * 142}..." }}',
             [],
         ),
     ],
@@ -221,7 +221,7 @@ def test_broken_clean_json_is_the_only_reason_and_the_others_are_written(
         "long title",
         "short description",
         "cut description",
-        "160 chars",
+        "160 chars with dots",
     ],
 )
 def test_meta_that_does_not_fit_is_named(

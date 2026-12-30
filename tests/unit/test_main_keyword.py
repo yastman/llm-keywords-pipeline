@@ -253,3 +253,12 @@ def test_uk_export_main_keyword(tmp_path, monkeypatch, keywords, expected):
     [row] = export_uk_texts.build_rows([SLUG])
 
     assert row["main_keyword"] == expected
+
+
+@pytest.mark.parametrize(
+    ("volumes", "main"),
+    [(("1 900", 500), "a"), (("1 900", "500"), "a"), ((500, "1 900"), "b"), ((None, "5"), "b")],
+)
+def test_flat_list_compares_volumes_as_numbers(volumes, main):
+    entries = [{"keyword": k, "volume": v} for k, v in zip("ab", volumes, strict=True)]
+    assert main_keyword({"keywords": entries})["keyword"] == main
