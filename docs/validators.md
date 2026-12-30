@@ -59,9 +59,12 @@ the files of the shop. When to run it: `prompts/deliver.md`, section Report.
   the text, and what closes the page from indexing.
 - Exit codes: 0 the same, 1 a difference, a ban on indexing or a response other than 200, 2 not
   checked.
-- A page behind a password is not checked: response 401, or a password form in place of the text.
-- `next to the text` in the output is a guess: at the start and the end of the text the command
-  cannot tell a rewritten block from lines of the site.
+- A page behind a password is not checked: response 401, or a password field after the last H1 and no
+  block of three words or more of the text on the page.
+- So a category whose text is not on the page counts as behind a password when a login pop-up stands
+  after its H1.
+- `next to the text` in the output names nearby lines, not a sure replacement: at the start and the
+  end of the text the command cannot tell a rewritten block from lines of the site.
 - The table Categories of `brief.md` has one URL column and no language: check the page of the
   second language with `--url`.
 - Quotes, apostrophes, dashes, spaces and HTML wrappers are no difference; letter case is.

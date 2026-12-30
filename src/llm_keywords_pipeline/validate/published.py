@@ -21,7 +21,6 @@ from llm_keywords_pipeline.generate.sql import md_to_html
 
 TIMEOUT = 20
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; llm-keywords)", "Accept": "text/html"}
-PHRASE = 3  # words; a line this long is hardly an item of a menu
 # Their content is not text of the page
 HIDDEN_TAGS = {"script", "style", "template", "noscript", "title"}
 # Tags that end a line of text; any other tag is a part of the line
@@ -59,10 +58,7 @@ class Page(HTMLParser):
         self.description = ""
         self.robots: list[str] = []
         self.h1: list[str] = []
-        # A password form with no link between it and the H1 stands in place of the content;
-        # one in the header comes before the H1, one in a pop-up after the links of the products
-        self.password_form = False
-        self._link_after_h1 = False
+        self.password_form = False  # after the last H1: one above it is a login of the header
         self._text = ""
         self._hidden = ""
         self._in_h1 = False
@@ -82,12 +78,9 @@ class Page(HTMLParser):
         if tag == "h1":
             self._in_h1 = True
             self.h1.append("")
-            self.password_form = self._link_after_h1 = False
-        elif tag == "a" and self.h1:
-            self._link_after_h1 = True
+            self.password_form = False
         elif tag == "input" and (dict(attrs).get("type") or "").lower() == "password":
-            if not self._link_after_h1:
-                self.password_form = True
+            self.password_form = True
         elif tag == "meta":
             values = {name: value or "" for name, value in attrs}
             name, content = values.get("name", "").strip().lower(), values.get("content", "")
@@ -155,7 +148,7 @@ def find_blocks(blocks: list[str], text: str) -> dict[int, tuple[int, int]]:
 
 
 def text_differences(
-    blocks: list[str], text: str, found: dict[int, tuple[int, int]], h1: list[str]
+    blocks: list[str], text: str, found: dict[int, tuple[int, int]]
 ) -> list[tuple[list[str], list[str]]]:
     """Blocks that the page lacks, each run of them with the lines that stand in its place."""
     differences = []
@@ -166,34 +159,17 @@ def text_differences(
         before, after = found.get(run[0] - 1), found.get(run[-1] + 1)
         gap = text[before[1] if before else 0 : after[0] if after else None].split("\n")
         lines = [line for line in gap if line]
-        missing = [blocks[number] for number in run]
-        if before and after:
-            differences.append((missing, lines or ["(nothing in its place)"]))
-            continue
-        # At an edge of the text the lines may belong to the site: only a cut block is certain
-        lines = [line for line in lines if line not in h1]
-        if not before:
-            lines.reverse()
-        rest = []
-        for block in missing:
-            cut = next((line for line in lines if is_cut(line, block)), None)
-            if cut:
-                differences.append(([block], [cut]))
-            else:
-                rest.append(block)
-        near = lines[: len(rest) + 2] if before or after else []
-        if not before:
-            near.reverse()
-        if rest:
-            next_to = f"; next to the text: {' | '.join(near)}" if near else ""
-            differences.append((rest, [f"(not found{next_to})"]))
+        if not found:
+            lines = ["(none of the text is on the page)"]
+        elif not lines:
+            lines = ["(nothing in its place)"]
+        elif not (before and after):
+            # At an edge of the text these may be lines of the site
+            count = len(run) + 2
+            near = lines[:count] if before else lines[-count:]
+            lines = [f"(not found; next to the text: {' | '.join(near)})"]
+        differences.append(([blocks[number] for number in run], lines))
     return differences
-
-
-def is_cut(line: str, block: str) -> bool:
-    """The line is the beginning of the block, longer than a usual name in a menu."""
-    start = line.rstrip(" .")
-    return len(start.split()) >= PHRASE and block.startswith(start)
 
 
 def forbids_index(directives: str) -> bool:
@@ -287,8 +263,9 @@ def compare(slug: str, lang: str, url: str) -> list[str]:
     page = Page(html)
     text = "\n".join(page.lines)
     places = find_blocks(blocks, text)
-    if page.password_form and all(len(blocks[n].split()) < PHRASE for n in places):
-        raise NotChecked(f"{url}: a password form stands in place of the text")
+    # A menu may hold a heading of one or two words
+    if page.password_form and all(len(blocks[n].split()) < 3 for n in places):
+        raise NotChecked(f"{url}: the page has a password form and none of the text")
     found += [
         f"Closed from indexing: meta robots: {value}"
         for value in page.robots
@@ -309,7 +286,7 @@ def compare(slug: str, lang: str, url: str) -> list[str]:
     page_h1 = [normalize(value) for value in page.h1]
     if normalize(h1) not in (page_h1 or [""]):
         found.append(differ("H1", [h1], page_h1 or [""]))
-    for in_text, in_place in text_differences(blocks, text, places, page_h1):
+    for in_text, in_place in text_differences(blocks, text, places):
         found.append(differ("Text", in_text, in_place))
     return found
 
