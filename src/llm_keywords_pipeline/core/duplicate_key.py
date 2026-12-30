@@ -56,7 +56,7 @@ def _word_key(token: str, morph: MorphAnalyzer) -> str:
         for p in morph._non_surname_parses(token)[:1]:
             tail = p.methods_stack[0][1]
             is_known = any(t.is_known for t in morph._non_surname_parses(tail))
-            if len(tail) > 3 and token.endswith(tail) and is_known:
+            if 3 < len(tail) < len(token) and token.endswith(tail) and is_known:
                 return token.removesuffix(tail) + _word_key(tail, morph)
         return token
     lemma = morph._keyword_lemma(token)

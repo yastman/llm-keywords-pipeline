@@ -374,15 +374,51 @@ def test_unit_is_never_the_top_word(lang, unit):
     assert metrics["total_words"] == 14
 
 
-# The share of the top word is 9.502% and 6.999%: rounded to a tenth it equals the limit
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+@pytest.mark.parametrize("unit", UNITS)
+def test_text_of_sizes_only_has_no_top_word(tmp_path, capsys, lang, unit):
+    md = tmp_path / "page.md"
+    md.write_text(", ".join(f"{n} {unit}" for n in range(5, 90, 5)), encoding="utf-8")
+    metrics = calculate_metrics_from_text(md.read_text(encoding="utf-8"), lang)
+
+    assert (metrics["most_common_lemma"], metrics["max_frequency"]) == (None, 0)
+    assert metrics["classic_nausea"] == metrics["academic_nausea"] == 0
+    assert check_water(md, lang=lang) == 0
+    out = capsys.readouterr().out
+    assert "Нет значимых слов" in out
+    assert '"сухой" (0.00% < 7.0%)' in out
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+def test_function_word_next_to_sizes_is_no_top_word(lang):
+    metrics = calculate_metrics_from_text("10 см на 15 см на 20 см", lang)
+    assert (metrics["most_common_lemma"], metrics["max_frequency"]) == (None, 0)
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+def test_function_words_alone_still_have_a_top_word(lang):
+    metrics = calculate_metrics_from_text("на на для", lang)
+    assert (metrics["most_common_lemma"], metrics["max_frequency"]) == ("на", 2)
+
+
+# 9.502% and 6.999% rounded to a tenth equal the limit; 14% and 3.6% are exact
 @pytest.mark.parametrize(
     ("top", "total", "message"),
-    [(21, 221, "9.51% > 9.5%"), (7, 100.02, "6.99% < 7.0%")],
+    [
+        (21, 221, "9.51% > 9.5%"),
+        (350, 5001, "6.99% < 7.0%"),
+        (7, 50, "14.00% > 9.5%"),
+        (9, 250, "3.60% < 7.0%"),
+    ],
 )
-def test_message_never_compares_equal_numbers(monkeypatch, capsys, top, total, message):
+def test_message_rounds_the_share_away_from_the_limit(monkeypatch, capsys, top, total, message):
     from llm_keywords_pipeline.audit import water
 
-    metrics = _fake_metrics(50.0) | {"academic_nausea": top / total * 100}
+    metrics = _fake_metrics(50.0) | {
+        "academic_nausea": top / total * 100,
+        "max_freq_significant": top,
+        "total_significant": total,
+    }
     monkeypatch.setattr(water, "calculate_metrics", lambda *a, **k: metrics)
 
     assert water.check_water("x.md") == 0

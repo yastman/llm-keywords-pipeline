@@ -159,8 +159,10 @@ def calculate_metrics_from_text(text: str, lang: str = "ru") -> dict | None:
 
     if significant_lemma_counts:
         most_common_lemma, max_frequency = max(significant_lemma_counts.items(), key=lambda x: x[1])
-    else:
+    elif UNITS.isdisjoint(words_lower):
         most_common_lemma, max_frequency = lemma_counts.most_common(1)[0]
+    else:
+        most_common_lemma, max_frequency = None, 0
 
     classic_nausea = math.sqrt(max_frequency)
 
@@ -268,9 +270,12 @@ def water_verdict(
 
     # 2. КЛАССИЧЕСКАЯ ТОШНОТА
     print(f"🤢 КЛАССИЧЕСКАЯ ТОШНОТА: {metrics['classic_nausea']:.2f}")
-    print(
-        f"   Самое частое слово: '{metrics['most_common_lemma']}' ({metrics['max_frequency']} раз)"
-    )
+    if metrics["most_common_lemma"]:
+        print(
+            f"   Самое частое слово: '{metrics['most_common_lemma']}' ({metrics['max_frequency']} раз)"
+        )
+    else:
+        print("   Нет значимых слов")
     classic_target = QUALITY_THRESHOLDS["nausea_classic_target"]
     classic_blocker = QUALITY_THRESHOLDS["nausea_classic_blocker"]
     print(f"   Цель: ≤{classic_target:g} (BLOCKER >{classic_blocker:g})")
@@ -303,16 +308,18 @@ def water_verdict(
 
     print(f"   Цель: {ACADEMIC_MIN:g}-{ACADEMIC_MAX:g}%")
 
+    # The share in hundredths of a percent, from the counts: as a float 7 of 50 is above 14%
+    top, total = metrics["max_freq_significant"] * 10000, metrics["total_significant"] or 1
     if ACADEMIC_MIN <= metrics["academic_nausea"] <= ACADEMIC_MAX:
         print("   ✅ PASS")
     elif metrics["academic_nausea"] < ACADEMIC_MIN:
         # Rounded down here and up below: 9.502 must not read as «9.50% > 9.5%»
-        shown = math.floor(metrics["academic_nausea"] * 100) / 100
+        shown = top // total / 100
         print(f'   🟦 INFO: Текст "сухой" ({shown:.2f}% < {ACADEMIC_MIN}%)')
     else:
         if verdict == "PASS":
             verdict = "WARNING"
-        shown = math.ceil(metrics["academic_nausea"] * 100) / 100
+        shown = -(-top // total) / 100
         print(f"   ⚠️ WARNING: Начинается переспам ({shown:.2f}% > {ACADEMIC_MAX}%)")
 
     print()

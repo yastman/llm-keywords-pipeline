@@ -92,6 +92,14 @@ def test_different_keys(lang, keywords):
     assert joined == []
 
 
+# The only parse of the word is a vocative, so its known end is the word itself
+@pytest.mark.parametrize("word", ["мамо", "друже"])
+def test_vocative_stays_as_written(word):
+    assert duplicate_key(f"шоколад дякую {word}", "uk") == tuple(
+        sorted(["шоколад", "дякувати", word])
+    )
+
+
 @pytest.mark.parametrize(("one", "many"), [("сіль для ванн", "солі для ванн"), ("дитина", "діти")])
 def test_one_main_keyword(one, many):
     assert main_keyword_key(one, "uk") == main_keyword_key(many, "uk")
