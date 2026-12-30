@@ -28,7 +28,7 @@ def _uk_dirs(root, *slugs):
 
 
 def test_unset_semantics_csv_falls_back_to_uk_folders(tmp_path, monkeypatch):
-    monkeypatch.setattr(export_uk_texts, "SEMANTICS_CSV", None)
+    monkeypatch.setattr(export_uk_texts.config, "SEMANTICS_CSV", None)
     monkeypatch.setattr(
         export_uk_texts, "UK_CATEGORIES_DIR", _uk_dirs(tmp_path, "b-slug", "a-slug")
     )
@@ -39,7 +39,7 @@ def test_unset_semantics_csv_falls_back_to_uk_folders(tmp_path, monkeypatch):
 def test_semantics_csv_sets_slug_order(tmp_path, monkeypatch):
     csv_path = tmp_path / "structure.csv"
     csv_path.write_text("L3: b-slug,,\nkw,,1\nL3: a-slug,,\n", encoding="utf-8")
-    monkeypatch.setattr(export_uk_texts, "SEMANTICS_CSV", csv_path)
+    monkeypatch.setattr(export_uk_texts.config, "SEMANTICS_CSV", csv_path)
     monkeypatch.setattr(
         export_uk_texts, "UK_CATEGORIES_DIR", _uk_dirs(tmp_path, "a-slug", "b-slug")
     )

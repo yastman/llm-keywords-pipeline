@@ -25,7 +25,12 @@ from pathlib import Path
 import markdown
 
 from llm_keywords_pipeline.core.config import PROJECT_ROOT
-from llm_keywords_pipeline.core.project import load_project, only_language, required
+from llm_keywords_pipeline.core.project import (
+    exit_on_broken_project,
+    load_project,
+    only_language,
+    required,
+)
 from llm_keywords_pipeline.core.seo import parse_front_matter
 
 PROJECT_DIR = PROJECT_ROOT
@@ -211,6 +216,7 @@ def main(argv: list[str] | None = None) -> None:
         help="language (default %(default)s)",
     )
     lang = parser.parse_args(argv).lang
+    exit_on_broken_project()
     output_file = OUTPUT_FILES[lang]
 
     # Check [opencart] before writing anything, even with no category to update

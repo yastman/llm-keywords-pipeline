@@ -153,15 +153,14 @@ def test_project_toml_example_passes_validate_meta(tmp_path, monkeypatch):
         ("validate.links", "llm-keywords links"),
         ("validate.meta", None),
         ("validate.sources", None),
+        ("validate.structural", None),
         ("validate.uniqueness", None),
     ],
 )
 def test_usage_names_a_runnable_command(module, command, monkeypatch, capsys):
     """Usage text shows the `uv run` command and no removed script or option."""
     main = importlib.import_module(f"llm_keywords_pipeline.{module}").main
-    # validate.meta prints usage only without arguments
-    args = [] if module == "validate.meta" else ["--help"]
-    monkeypatch.setattr(sys, "argv", [module, *args])
+    monkeypatch.setattr(sys, "argv", [module, "--help"])
     try:
         main()
     except SystemExit:

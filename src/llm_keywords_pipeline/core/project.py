@@ -17,10 +17,39 @@ from typing import Any
 PROJECT_FILE = "project.toml"
 CONTENT_STANDARD_KEYS = ("safety_block", "howto_steps", "evergreen_math", "warnings")
 DESCRIPTION_FIELDS = {"keyword": "", "name": "", "types": "", "brand": ""}
+LANGUAGES = ("ru", "uk")
+# Table ("" = the whole file) -> its keys. Tables not listed have free keys or their own check.
+KNOWN_KEYS = {
+    "": (
+        *("project", "paths", "volumes", "meta", "slugs", "markers", "blacklist", "density"),
+        *("structure", "content_standards", "niche", "opencart"),
+        "synonyms",  # removed: load_project says so and goes on
+    ),
+    "project": ("brand", "site", "languages"),
+    "paths": ("semantics_csv",),
+    "volumes": ("keyword_column", "volume_column"),
+    "meta": (
+        *("required_phrases", "recommended_phrases", "title_tail", "description_template"),
+        "type_skip_brands",
+    ),
+    "meta.required_phrases": LANGUAGES,
+    "meta.recommended_phrases": LANGUAGES,
+    "meta.title_tail": LANGUAGES,
+    "meta.description_template": LANGUAGES,
+    "slugs": LANGUAGES,
+    "markers": ("commercial",),
+    "markers.commercial": LANGUAGES,
+    "blacklist": ("brands", "cities", "phrases_allow"),
+    "density": ("category_substrings",),
+    "density.category_substrings": LANGUAGES,
+    "structure": ("l2_forbidden",),
+    "niche": ("tone",),
+    "opencart": ("table_prefix", "language_ids"),
+}
 
 
 class ProjectConfigError(ValueError):
-    """project.toml exists but cannot be parsed."""
+    """project.toml exists but is broken."""
 
 
 def required[T](value: T | None, root: Path, key: str) -> T:
@@ -146,6 +175,10 @@ def _category_substrings(
         for slug, entry in slugs.items():
             if not isinstance(entry, dict):
                 raise ProjectConfigError(f"{path}: {where}.{slug} must be {{primary, anti}}")
+            if unknown := sorted(entry.keys() - {"primary", "anti"}):
+                raise ProjectConfigError(
+                    f"{path}: unknown key {where}.{slug}.{unknown[0]}; known: primary, anti"
+                )
             result[lang][slug] = (
                 _str_list(entry.get("primary", []), f"{where}.{slug}.primary", path),
                 _str_list(entry.get("anti", []), f"{where}.{slug}.anti", path),
@@ -195,7 +228,7 @@ def load_project(root: Path) -> ProjectConfig:
     if not path.is_file():
         return ProjectConfig()
     try:
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
+        data = tomllib.loads(path.read_text(encoding="utf-8-sig"))
     except UnicodeDecodeError as exc:
         raise ProjectConfigError(f"{path}: not UTF-8: {exc}") from exc
     except tomllib.TOMLDecodeError as exc:
@@ -245,6 +278,19 @@ def load_project(root: Path) -> ProjectConfig:
         opencart_table_prefix=_str(opencart, "table_prefix", "opencart", path),
         opencart_language_ids=_language_ids(opencart, path),
     )
+    # After the types: every table on the way to a listed one is a table
+    for where, known in KNOWN_KEYS.items():
+        table = data
+        for part in where.split(".") if where else ():
+            table = table.get(part, {})
+        if unknown := sorted(table.keys() - set(known)):
+            name = f"{where}.{unknown[0]}" if where else unknown[0]
+            raise ProjectConfigError(f"{path}: unknown key {name}; known: {', '.join(known)}")
+    if unknown := sorted(set(config.languages) - set(LANGUAGES)):
+        raise ProjectConfigError(
+            f"{path}: project.languages: unknown language {unknown[0]!r}; "
+            f"known: {', '.join(LANGUAGES)}"
+        )
     if "synonyms" in data:
         print(
             f"⚠️  {path}: [synonyms] is not read any more, delete it: duplicate keywords are found "
@@ -275,7 +321,7 @@ def only_language() -> str | None:
 
 
 def exit_on_broken_project() -> None:
-    """For a validator's main(): a broken project.toml is one line and exit 2, not a traceback."""
+    """For a main(), after its --help: a broken project.toml is one line and exit 2."""
     try:
         get_project()
     except ProjectConfigError as exc:

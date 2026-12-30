@@ -621,6 +621,9 @@ def main():
     if len(sys.argv) < 2:
         print(__doc__)
         sys.exit(2)
+    if sys.argv[1] in ("-h", "--help"):
+        print(__doc__)
+        sys.exit(0)
 
     output_json = "--json" in sys.argv
     validate_all = "--all" in sys.argv

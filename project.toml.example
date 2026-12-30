@@ -1,6 +1,7 @@
 # Shop settings, with an invented sweets shop as the example.
 # Copy the keys you need to project.toml in the shop folder ($LLM_KEYWORDS_PROJECT_ROOT).
 # Every key is optional: without it the rule is off, except the city check, which stays on.
+# A key not in this file, such as a misspelled one, stops every command.
 # A command that cannot run without a key stops before it writes anything and names the key.
 # A full example of another niche: tests/fixtures/project_ultimate.toml
 

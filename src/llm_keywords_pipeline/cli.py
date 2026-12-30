@@ -63,12 +63,11 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int | None:
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] in STEPS:
-        # Imported here: the modules read project.toml and the data root at import
+        # Imported here: the modules read the data root at import
         module = importlib.import_module(f"llm_keywords_pipeline.{STEPS[argv[0]][0]}")
         return module.main(argv[1:])
     args = build_parser().parse_args(argv)
     exit_on_broken_project()
-    # analyze.category reads project.toml at import
     from llm_keywords_pipeline.validate.page import check_page
 
     return check_page(args.slug, args.lang)

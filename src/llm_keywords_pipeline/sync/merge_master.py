@@ -16,7 +16,7 @@ from llm_keywords_pipeline.core.clean_json import (
 )
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, UK_CATEGORIES_DIR
 from llm_keywords_pipeline.core.coverage import keyword_key
-from llm_keywords_pipeline.core.project import only_language
+from llm_keywords_pipeline.core.project import exit_on_broken_project, only_language
 
 ROOT = PROJECT_ROOT
 CATEGORIES_DIR = ROOT / "categories"
@@ -223,6 +223,7 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--output", type=Path, help="Output CSV path (default: of --lang)")
     parser.add_argument("--categories", type=Path, help="Categories dir (default: of --lang)")
     args = parser.parse_args(argv)
+    exit_on_broken_project()
     uk = args.lang == "uk"
     output = args.output or (UK_OUTPUT if uk else DEFAULT_OUTPUT)
     categories_dir = args.categories or (UK_CATEGORIES_DIR if uk else CATEGORIES_DIR)

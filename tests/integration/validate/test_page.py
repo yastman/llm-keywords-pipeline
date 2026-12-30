@@ -46,7 +46,6 @@ CHECKS = [
 @pytest.fixture
 def root(data_root, monkeypatch):
     monkeypatch.setattr(category, "PROJECT_ROOT", data_root)
-    monkeypatch.setattr(category, "SEMANTICS_CSV", None)
     monkeypatch.setattr(config, "CATEGORIES_DIR", data_root / "categories")
     monkeypatch.setattr(structural, "CATEGORIES_DIR", data_root / "categories")
     (data_root / "brief.md").write_text("pH\n", encoding="utf-8")

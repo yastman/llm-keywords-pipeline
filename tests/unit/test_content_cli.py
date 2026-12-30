@@ -45,7 +45,7 @@ def without_keyword(lang):
 def run(data_root, monkeypatch, capsys):
     """Write the text, run main(), return (exit code, stdout)."""
     monkeypatch.setattr(category, "PROJECT_ROOT", data_root)
-    monkeypatch.setattr(category, "SEMANTICS_CSV", None)
+    monkeypatch.setattr(category.config, "SEMANTICS_CSV", None)
 
     def _run(text, *args):
         md = data_root / "page.md"

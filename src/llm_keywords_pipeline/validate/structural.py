@@ -1,10 +1,11 @@
+import argparse
 import re
 import sys
 from pathlib import Path
 
 from llm_keywords_pipeline.core.clean_json import keyword_entries, read_json
 from llm_keywords_pipeline.core.config import CATEGORIES_DIR
-from llm_keywords_pipeline.core.project import get_project
+from llm_keywords_pipeline.core.project import exit_on_broken_project, get_project
 from llm_keywords_pipeline.core.text import (
     _BARE_TABLE_RE,
     _TABLE_ROW_RE,
@@ -93,7 +94,13 @@ def check_category(slug: str, lang: str = "ru") -> dict:
     }
 
 
-def main():
+def main(argv: list[str] | None = None) -> None:
+    argparse.ArgumentParser(
+        prog="uv run python -m llm_keywords_pipeline.validate.structural",
+        description="Look for the [structure] l2_forbidden patterns of project.toml in the texts "
+        "and keywords of every category, RU and UK. Exit code 2: a pattern is found.",
+    ).parse_args(argv)
+    exit_on_broken_project()
     trees = [(lang, _categories_dir(lang)) for lang in ("ru", "uk")]
     if not any(tree.is_dir() for _, tree in trees):
         sys.exit(f"❌ Directory not found: {CATEGORIES_DIR}")

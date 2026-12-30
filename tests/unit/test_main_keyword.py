@@ -30,7 +30,7 @@ WHOLESALE = {
 @pytest.fixture
 def root(tmp_path, monkeypatch):
     monkeypatch.setattr(category, "PROJECT_ROOT", tmp_path)
-    monkeypatch.setattr(category, "SEMANTICS_CSV", None)
+    monkeypatch.setattr(category.config, "SEMANTICS_CSV", None)
     return tmp_path
 
 
@@ -101,7 +101,7 @@ def test_flat_list_goes_by_volume_and_marker_words(root, name):
 def test_csv_rows_go_by_volume(root, monkeypatch):
     csv_path = root / "structure.csv"
     csv_path.write_text(f"L3: {SLUG},,\nкарамель,,50\nконфеты,,100\n", encoding="utf-8")
-    monkeypatch.setattr(category, "SEMANTICS_CSV", csv_path)
+    monkeypatch.setattr(category.config, "SEMANTICS_CSV", csv_path)
 
     assert category.analyze_category(SLUG)["keywords"]["primary"]["keyword"] == "конфеты"
 
