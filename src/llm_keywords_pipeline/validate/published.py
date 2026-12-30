@@ -160,7 +160,7 @@ def text_differences(
         gap = text[before[1] if before else 0 : after[0] if after else None].split("\n")
         lines = [line for line in gap if line]
         if not found:
-            lines = ["(none of the text is on the page)"]
+            lines = ["(no text block matched whole)"]
         elif not lines:
             lines = ["(nothing in its place)"]
         elif not (before and after):
@@ -265,7 +265,9 @@ def compare(slug: str, lang: str, url: str) -> list[str]:
     places = find_blocks(blocks, text)
     # A menu may hold a heading of one or two words
     if page.password_form and all(len(blocks[n].split()) < 3 for n in places):
-        raise NotChecked(f"{url}: the page has a password form and none of the text")
+        raise NotChecked(
+            f"{url}: found a password field, and no text block of three or more words matched"
+        )
     found += [
         f"Closed from indexing: meta robots: {value}"
         for value in page.robots

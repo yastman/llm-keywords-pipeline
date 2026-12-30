@@ -206,11 +206,26 @@ def test_rewritten_start_is_shown_with_and_without_a_like_product(check, shop, c
     assert "Льодяники X 15 г |" not in out
 
 
+def _write_text(shop, *blocks):
+    path = shop / "uk" / "categories" / "tsukerky" / "content" / "tsukerky_uk.md"
+    path.write_text("\n\n".join(["# Шоколадні цукерки оптом", *blocks]), encoding="utf-8")
+
+
+def test_half_of_the_only_paragraph_is_not_called_absent(check, shop):
+    _write_text(shop, f"{LAST} Відділення працює щодня.")
+
+    code, out = check()
+
+    assert code == 1
+    assert out.count("page: ") == 1
+    assert "   page: (no text block matched whole)\n" in out
+
+
 def test_page_with_none_of_the_text(check, site):
     code, out = check((SAME[SAME.index("<nav>") : SAME.index("</body>")], "<p>Іграшки</p>"))
 
     assert code == 1
-    assert f"   file: {LAST}\n   page: (none of the text is on the page)\n" in out
+    assert f"   file: {LAST}\n   page: (no text block matched whole)\n" in out
 
 
 @pytest.mark.parametrize("value", ["noindex", "NONE", "googlebot: noindex, nofollow"])
@@ -314,7 +329,8 @@ def test_password_form_in_place_of_the_category(check, site, tag):
 
     out = _one_line(check((SAME, html)))
 
-    assert out == f"❌ Not checked: {site.url}: the page has a password form and none of the text\n"
+    reason = "found a password field, and no text block of three or more words matched"
+    assert out == f"❌ Not checked: {site.url}: {reason}\n"
 
 
 FORM = '<form><input type="password"></form>'
@@ -332,6 +348,15 @@ TEXT = SAME[SAME.index('<div class="category-description">') : SAME.index("<foot
 )
 def test_login_form_does_not_stop_the_check_of_a_text(check, form):
     assert check(form)[0] == 0
+
+
+def test_cut_text_with_its_table_and_a_pop_up_is_not_called_absent(check, shop):
+    table = "| Коробка | Вага |\n| --- | --- |\n| Мала | 500 г |"
+    _write_text(shop, f"{LAST} Відділення працює щодня.", "## Як обрати", table)
+
+    out = _one_line(check(("<footer>", f"{FORM}<footer>")))
+
+    assert "found a password field, and no text block of three or more words matched" in out
 
 
 def test_login_form_of_the_header_does_not_hide_a_missing_text(check):

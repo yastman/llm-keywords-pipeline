@@ -59,10 +59,10 @@ the files of the shop. When to run it: `prompts/deliver.md`, section Report.
   the text, and what closes the page from indexing.
 - Exit codes: 0 the same, 1 a difference, a ban on indexing or a response other than 200, 2 not
   checked.
-- A page behind a password is not checked: response 401, or a password field after the last H1 and no
-  block of three words or more of the text on the page.
-- So a category whose text is not on the page counts as behind a password when a login pop-up stands
-  after its H1.
+- Not checked as a page behind a password: response 401, or a password field after the last H1 or
+  with no H1, when no text block of three or more words matched.
+- The password field rule cannot tell a page behind a password from a category with a login pop-up
+  whose text is cut or absent: open the page to see which it is.
 - `next to the text` in the output names nearby lines, not a sure replacement: at the start and the
   end of the text the command cannot tell a rewritten block from lines of the site.
 - The table Categories of `brief.md` has one URL column and no language: check the page of the
@@ -71,3 +71,5 @@ the files of the shop. When to run it: `prompts/deliver.md`, section Report.
 - Text the site adds between the blocks is not reported.
 - Text that JavaScript puts on the page counts as missing: the command reads the HTML of one GET.
 - A missing first heading passes when the menu above the text has the same line.
+- A short heading of a cut text passes as found when the footer has the same line, and the lines
+  there are printed as the page value.
