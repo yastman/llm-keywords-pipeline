@@ -15,6 +15,7 @@ from llm_keywords_pipeline.generate.sql import (
 
 OPENCART = '[opencart]\ntable_prefix = "oc_"\nlanguage_ids = { ru = 3 }\n'
 FIXTURES = Path(__file__).parents[1] / "fixtures"
+TABLE = "| a | b |\n|---|---|\n| 1 | 2 |"
 
 
 class TestEscapeSql:
@@ -77,6 +78,70 @@ class TestMdToHtmlGenerateSql:
     def test_h1_after_front_matter_or_blank_line(self, prefix):
         assert md_to_html(f"{prefix}# Заголовок\n\nТекст") == ("Заголовок", "<p>Текст</p>")
 
+    @pytest.mark.parametrize(
+        ("line", "expected"),
+        [
+            ("# **Цукерки**", "Цукерки"),
+            ("# [Цукерки](/a) M&M's < 5 г", "Цукерки M&M's < 5 г"),
+            ("# Мова C#", "Мова C#"),
+            ("# Мова C# #", "Мова C#"),
+            ("# **Гіркий** шоколад ## ", "Гіркий шоколад"),
+        ],
+    )
+    def test_h1_has_no_markup(self, line, expected):
+        assert md_to_html(f"{line}\n\nТекст")[0] == expected
+
+    @pytest.mark.parametrize(
+        ("body", "same_as"),
+        [
+            pytest.param("Види:\n- a\n- b", "Види:\n\n- a\n- b", id="ul-after-text"),
+            pytest.param("Кроки:\n1. a\n2. b", "Кроки:\n\n1. a\n2. b", id="ol-after-text"),
+            pytest.param(f"Види:\n{TABLE}", f"Види:\n\n{TABLE}", id="table-after-text"),
+            pytest.param(f"{TABLE}\n- a", f"{TABLE}\n\n- a", id="list-after-table"),
+            pytest.param(f"{TABLE}\n## H\nt", f"{TABLE}\n\n## H\n\nt", id="heading-after-table"),
+            pytest.param("- a\n## H\nt\n- b", "- a\n\n## H\n\nt\n\n- b", id="heading-ends-list"),
+            pytest.param("- a\n\nt\n- b", "- a\n\nt\n\n- b", id="text-ends-list"),
+            pytest.param(
+                "- a\n  - x\n    - y\n- b", "- a\n    - x\n        - y\n- b", id="nested-2"
+            ),
+            pytest.param("1. a\n   - x\n2. b", "1. a\n    - x\n2. b", id="nested-3"),
+            pytest.param("- a\n\n  - x\n- b", "- a\n\n    - x\n\n- b", id="nested-after-blank"),
+            pytest.param(
+                "- a\n  1. x\n  - y\n- b", "- a\n\n    1. x\n\n    - y\n\n- b", id="nested-kinds"
+            ),
+            pytest.param(
+                "1. a\n\n   t:\n   - x\n2. b",
+                "1. a\n\n    t:\n\n    - x\n\n2. b",
+                id="text-in-item",
+            ),
+        ],
+    )
+    def test_block_without_blank_line_or_deep_indent(self, body, same_as):
+        """GitHub shows both forms alike; the second one is what Python-Markdown needs."""
+        import markdown
+
+        expected = markdown.markdown(same_as, extensions=["tables", "sane_lists"])
+        assert md_to_html(f"# H1\n\n{body}")[1] == expected
+
+    def test_nested_list_and_table_tags(self):
+        _, html = md_to_html(f"Види:\n- a\n  - x\n- b\n\nВага:\n{TABLE}")
+        assert "<li>a<ul>\n<li>x</li>\n</ul>\n</li>\n<li>b</li>" in html
+        assert "<td>1</td>" in html
+
+    @pytest.mark.parametrize(
+        ("body", "html"),
+        [
+            ("Випуск у\n2024. Далі", "<p>Випуск у\n2024. Далі</p>"),
+            ("- a\nдалі\n- b", "<ul>\n<li>a\nдалі</li>\n<li>b</li>\n</ul>"),
+            ("Текст\n\n    - код", "<p>Текст</p>\n<pre><code>- код\n</code></pre>"),
+        ],
+    )
+    def test_line_that_starts_no_list_stays(self, body, html):
+        assert md_to_html(body)[1] == html
+
+    def test_table_divider_of_single_dashes_is_not_a_list(self):
+        assert "<table>" in md_to_html("a | b\n- | -\n1 | 2")[1]
+
 
 class TestGenerateUpdateSqlMeta:
     """generate_update_sql must not blank store meta when meta is missing/empty."""
@@ -138,6 +203,12 @@ class TestGenerateUpdateSqlMeta:
         assert "`meta_title` = 'T'," in out
         assert "`meta_description` = 'D'," in out
 
+    def test_meta_is_encoded_as_the_opencart_admin_stores_it(self, tmp_path, monkeypatch):
+        meta = {"title": "M&M's <5", "description": 'Цукерки "Ромашка"'}
+        out = self._setup(tmp_path, monkeypatch, json.dumps(meta))
+        assert "`meta_title` = 'M&amp;M\\'s &lt;5'," in out
+        assert "`meta_description` = 'Цукерки &quot;Ромашка&quot;'," in out
+
 
 class TestGenerateUpdateSqlOpencart:
     """Table and language id come from [opencart] of project.toml, no default."""
@@ -187,13 +258,21 @@ def _run_cli(root, *args):
     )
 
 
+def _add_meta(category, title="Купити піну", description="Опис"):
+    (category / "meta").mkdir()
+    (category / "meta" / f"{category.name}_meta.json").write_text(
+        json.dumps({"meta": {"title": title, "description": description}}), encoding="utf-8"
+    )
+
+
 def _data_root(tmp_path, mapping):
-    """Data root with an earlier export and RU content for the slug `with-text` only."""
+    """Data root with an earlier export and RU text and meta for the slug `with-text` only."""
     (tmp_path / "project.toml").write_text(OPENCART, encoding="utf-8")
     content = tmp_path / "categories" / "with-text" / "content"
     content.mkdir(parents=True)
     text = (FIXTURES / "valid_content.md").read_text(encoding="utf-8")
     (content / "with-text_ru.md").write_text(text, encoding="utf-8")
+    _add_meta(content.parent)
     if mapping is not None:
         (tmp_path / "data").mkdir()
         (tmp_path / "data" / "opencart_mapping.json").write_text(mapping, encoding="utf-8")
@@ -202,7 +281,7 @@ def _data_root(tmp_path, mapping):
 
 
 def test_cli_exports_the_mapped_categories(tmp_path):
-    slug_to_id = {"with-text": "7", "no-text": 8, "no-id": None}
+    slug_to_id = {"with-text": "7", "no-id": None}
     root = _data_root(tmp_path, json.dumps({"slug_to_id": slug_to_id}))
 
     result = _run_cli(root)
@@ -225,15 +304,12 @@ def _add_uk(root, language_ids="{ ru = 3, uk = 1 }"):
     category = root / "uk" / "categories" / "with-text"
     (category / "content").mkdir(parents=True)
     (category / "content" / "with-text_uk.md").write_text("# Піна\n\nТекст", encoding="utf-8")
-    (category / "meta").mkdir()
-    (category / "meta" / "with-text_meta.json").write_text(
-        '{"meta": {"title": "Купити піну", "description": ""}}', encoding="utf-8"
-    )
+    _add_meta(category)
     (root / "content_updates_uk.sql").write_text("previous uk export", encoding="utf-8")
 
 
 def test_cli_lang_uk_exports_uk_texts_and_keeps_the_ru_export(tmp_path):
-    root = _data_root(tmp_path, '{"slug_to_id": {"with-text": 7, "no-text": 8}}')
+    root = _data_root(tmp_path, '{"slug_to_id": {"with-text": 7}}')
     _add_uk(root)
 
     result = _run_cli(root, "--lang", "uk")
@@ -245,6 +321,7 @@ def test_cli_lang_uk_exports_uk_texts_and_keeps_the_ru_export(tmp_path):
         "SET\n"
         "    `description` = '<p>Текст</p>',\n"
         "    `meta_title` = 'Купити піну',\n"
+        "    `meta_description` = 'Опис',\n"
         "    `meta_h1` = 'Піна'\n"
         "WHERE `category_id` = 7 AND `language_id` = 1;"
     ) in sql
@@ -358,6 +435,9 @@ def test_cli_lang_uk_failure_keeps_both_exports(tmp_path, language_ids, slug, me
         ("{}", "KeyError"),
         ('{"slug_to_id": []}', "AttributeError"),
         ('{"slug_to_id": {"with-text": "x"}}', "ValueError"),
+        ('{"slug_to_id": {"with-text": 12.7}}', "id of with-text is not a whole number: 12.7"),
+        ('{"slug_to_id": {"with-text": 7, "other": "7"}}', "with-text and other have one id 7"),
+        ('{"slug_to_id": {"with-text": 7, "with-text": 8}}', "repeated: with-text"),
         ('{"slug_to_id": {}}', "is not written"),
         ('{"slug_to_id": {"no-text": 8}}', "is not written"),
     ],
@@ -392,3 +472,67 @@ def test_cli_without_opencart_key_stops_before_writing(tmp_path, project_toml, k
     assert result.returncode != 0
     assert key in result.stderr
     assert not (tmp_path / "content_updates.sql").exists()
+
+
+def test_cli_names_each_mapped_category_without_a_value_and_writes_the_rest(tmp_path):
+    slugs = ["with-text", "no-folder", "empty-text", "no-meta", "no-description"]
+    slug_to_id = {slug: number for number, slug in enumerate(slugs, 1)}
+    root = _data_root(tmp_path, json.dumps({"slug_to_id": slug_to_id}))
+    _add_text(root, "ru", "empty-text", "")
+    _add_text(root, "ru", "no-meta")
+    _add_text(root, "ru", "no-description", "Text")
+    _add_meta(root / "categories" / "no-description", description="")
+
+    result = _run_cli(root)
+
+    assert result.returncode == 1
+    assert [line for line in result.stderr.splitlines() if line.startswith("  ")] == [
+        "  no-folder: no text",
+        "  empty-text: no text",
+        "  no-meta: meta_title, meta_description",
+        "  no-description: meta_description, meta_h1",
+    ]
+    assert (root / "content_updates.sql").read_text(encoding="utf-8").count("UPDATE `") == 3
+
+
+CATEGORY_FILES = {
+    "mapping": "data/opencart_mapping.json",
+    "meta": "categories/with-text/meta/with-text_meta.json",
+    "text": "categories/with-text/content/with-text_ru.md",
+}
+
+
+@pytest.mark.parametrize("name", CATEGORY_FILES)
+def test_cli_reads_a_file_with_bom(tmp_path, name):
+    root = _data_root(tmp_path, '{"slug_to_id": {"with-text": 7}}')
+    path = root / CATEGORY_FILES[name]
+    path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+
+    result = _run_cli(root)
+
+    assert result.returncode == 0, result.stderr
+    sql = (root / "content_updates.sql").read_text(encoding="utf-8")
+    assert "`meta_h1` = 'Активная пена для мойки автомобиля'" in sql
+
+
+@pytest.mark.parametrize(
+    ("name", "body"),
+    [
+        ("meta", b"{"),
+        ("meta", b""),
+        ("meta", '{"title": "Піна"}'.encode("cp1251")),
+        ("text", "# Піна".encode("cp1251")),
+        ("mapping", '{"slug_to_id": {"піна": 7}}'.encode("cp1251")),
+    ],
+)
+def test_cli_names_a_broken_file_in_one_line_and_writes_nothing(tmp_path, name, body):
+    root = _data_root(tmp_path, '{"slug_to_id": {"with-text": 7}}')
+    path = root / CATEGORY_FILES[name]
+    path.write_bytes(body)
+
+    result = _run_cli(root)
+
+    assert result.returncode == 1
+    [line] = result.stderr.splitlines()
+    assert line.startswith(f"{path}: ")
+    assert (root / "content_updates.sql").read_text(encoding="utf-8") == "previous export"

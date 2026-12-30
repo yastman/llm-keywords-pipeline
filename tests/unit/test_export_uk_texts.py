@@ -149,16 +149,18 @@ def test_structure_csv_names_map_through_ru_then_uk_slugs_then_slugify(tmp_path)
     assert "Not in the structure CSV" not in result.stdout
 
 
-def test_uk_folder_outside_structure_csv_is_printed_not_exported(tmp_path):
+def test_categories_skipped_by_folder_or_structure_csv_are_named_and_fail(tmp_path):
     for slug in ("listed", "extra"):
         _add_category(tmp_path, slug)
-    _structure_csv(tmp_path, "L3: listed,,\n")
+    _structure_csv(tmp_path, "L3: listed,,\nL3: no-folder,,\n")
 
     result, out = _export(tmp_path)
 
-    assert result.returncode == 0, result.stderr
-    folder = tmp_path / "uk" / "categories" / "extra"
-    assert f"Not in the structure CSV, not exported: {folder}\n" in result.stdout
+    assert result.returncode == 1
+    folder = tmp_path / "uk" / "categories"
+    assert f"Not in the structure CSV, not exported: {folder / 'extra'}\n" in result.stdout
+    assert f"without a folder, not exported: {folder / 'no-folder'}\n" in result.stdout
+    assert "[slugs.uk]" in result.stdout
     assert [row["slug"] for row in _rows(out)] == ["listed"]
 
 
@@ -174,14 +176,16 @@ def test_structure_csv_that_lists_no_uk_folder_fails_and_prints_them(tmp_path):
     assert not out.exists()
 
 
-def test_missing_structure_csv_file_exports_every_uk_folder(tmp_path):
+def test_missing_structure_csv_file_is_named_and_every_uk_folder_exported(tmp_path):
     for slug in ("b-slug", "a-slug"):
         _add_category(tmp_path, slug)
-    _structure_csv(tmp_path, "").unlink()
+    structure = _structure_csv(tmp_path, "")
+    structure.unlink()
 
     result, out = _export(tmp_path)
 
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 1
+    assert f"No structure CSV, folders go by name: {structure}\n" in result.stdout
     assert [row["slug"] for row in _rows(out)] == ["a-slug", "b-slug"]
 
 
@@ -202,15 +206,88 @@ def test_file_with_bom_exports_the_same_rows(tmp_path, with_bom):
     assert _rows(out) == expected
 
 
-def test_category_without_meta_file_fails(tmp_path):
-    meta_path = _add_category(tmp_path, "cat")["meta"]
-    meta_path.unlink()
+def test_every_missing_file_is_named_and_nothing_exported(tmp_path):
+    first, second = _add_category(tmp_path, "a-slug"), _add_category(tmp_path, "b-slug")
+    _add_category(tmp_path, "c-slug")
+    for path in (first["meta"], second["clean"], second["content"]):
+        path.unlink()
 
     result, out = _export(tmp_path)
 
     assert result.returncode == 1
-    assert f"Missing meta: {meta_path}" in result.stderr
+    assert result.stderr.splitlines() == [
+        f"Missing meta: {first['meta']}",
+        f"Missing JSON: {second['clean']}",
+        f"Missing content: {second['content']}",
+        "Nothing is exported",
+    ]
     assert not out.exists()
+
+
+@pytest.mark.parametrize("name", ["clean", "meta", "content"])
+def test_missing_files_are_named_when_another_file_is_broken(tmp_path, name):
+    broken = _add_category(tmp_path, "a-slug")
+    broken[name].write_bytes(b"\xff")
+    missing = _add_category(tmp_path, "b-slug")
+    for path in missing.values():
+        path.unlink()
+
+    result, out = _export(tmp_path)
+
+    assert result.returncode == 1
+    assert result.stderr.splitlines() == [
+        f"Missing JSON: {missing['clean']}",
+        f"Missing meta: {missing['meta']}",
+        f"Missing content: {missing['content']}",
+        "Nothing is exported",
+    ]
+    assert not out.exists()
+
+
+def test_top_level_meta_is_exported(tmp_path):
+    files = _add_category(tmp_path, "cat")
+    files["meta"].write_text('{"h1": "H", "title": "T", "description": "D"}', encoding="utf-8")
+
+    result, out = _export(tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    [row] = _rows(out)
+    assert (row["h1"], row["meta_title"], row["meta_description"]) == ("H", "T", "D")
+
+
+@pytest.mark.parametrize(
+    ("name", "body"),
+    [
+        ("clean", b"{"),
+        ("meta", b""),
+        ("meta", b"[]"),
+        ("content", "# Піна".encode("cp1251")),
+        ("structure", "L3: Піна,,".encode("cp1251")),
+    ],
+)
+def test_broken_file_is_named_in_one_line(tmp_path, name, body):
+    files = _add_category(tmp_path, "cat")
+    files["structure"] = _structure_csv(tmp_path, "L3: cat,,\n")
+    files[name].write_bytes(body)
+
+    result, out = _export(tmp_path)
+
+    assert result.returncode == 1
+    [line] = result.stderr.splitlines()
+    assert line.startswith(f"{files[name]}: ")
+    assert not out.exists()
+
+
+def test_output_that_is_a_folder_is_named_in_one_line(tmp_path):
+    _add_category(tmp_path, "cat")
+    folder = tmp_path / "utf-8.csv"
+    folder.mkdir()
+
+    result, _ = _export(tmp_path)
+
+    assert result.returncode == 1
+    [line] = result.stderr.splitlines()
+    assert line.startswith(f"{folder}: cannot write")
 
 
 def test_export_succeeds_with_cp1251_stdout(tmp_path):

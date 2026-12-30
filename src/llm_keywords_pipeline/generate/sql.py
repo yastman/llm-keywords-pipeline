@@ -18,12 +18,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
+from html import escape, unescape
 from pathlib import Path
 
 import markdown
 
+from llm_keywords_pipeline.core.clean_json import read_json
 from llm_keywords_pipeline.core.config import PROJECT_ROOT
 from llm_keywords_pipeline.core.project import (
     exit_on_broken_project,
@@ -38,6 +42,10 @@ OUTPUT_FILES = {
     "ru": PROJECT_DIR / "content_updates.sql",
     "uk": PROJECT_DIR / "content_updates_uk.sql",
 }
+FIELDS = ("description", "meta_title", "meta_description", "meta_h1")
+LIST_ITEM = re.compile(r"([-*+]|\d+\.) +(?=\S)")
+TABLE_DIVIDER = re.compile(r"(?=.*\|)(?=.*-)[ :|-]+")
+HEADING = re.compile(r"#{1,6} ")
 
 
 def opencart_target(root: Path, lang: str) -> tuple[str, int]:
@@ -53,9 +61,27 @@ def opencart_target(root: Path, lang: str) -> tuple[str, int]:
 def load_slug_to_id(root: Path) -> dict[str, int]:
     """Category ids of <root>/data/opencart_mapping.json; a slug with an empty id is not mapped."""
     path = root / "data" / "opencart_mapping.json"
+
+    def unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        """A JSON object; json.loads alone keeps the last of two equal keys."""
+        counts = Counter(key for key, _ in pairs)
+        if repeated := sorted(key for key, count in counts.items() if count > 1):
+            raise ValueError(f"repeated: {', '.join(repeated)}")
+        return dict(pairs)
+
     try:
-        slug_to_id = json.loads(path.read_text(encoding="utf-8"))["slug_to_id"]
-        return {slug: int(category_id) for slug, category_id in slug_to_id.items() if category_id}
+        data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique)
+        slug_by_id: dict[int, str] = {}
+        for slug, value in data["slug_to_id"].items():
+            if not value:
+                continue
+            if isinstance(value, float):
+                raise ValueError(f"id of {slug} is not a whole number: {value}")
+            category_id = int(value)
+            if category_id in slug_by_id:
+                raise ValueError(f"{slug_by_id[category_id]} and {slug} have one id {category_id}")
+            slug_by_id[category_id] = slug
+        return {slug: category_id for category_id, slug in slug_by_id.items()}
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise SystemExit(
             f'{path}: cannot read {{"slug_to_id": {{"<slug>": <category_id>}}}}: {exc!r}'
@@ -73,35 +99,64 @@ def md_to_html(md_text: str) -> tuple[str, str]:
     h1 = ""
     body_lines = lines
     if lines and lines[0].startswith("# "):
-        h1 = lines[0][2:].strip()
+        # Python-Markdown drops every "#" at the end, also of "C#". One closing "#" of our own
+        # instead of that of the text keeps the "#" of a name.
+        heading = re.sub(r"\s+#+\s*$", "", lines[0])
+        h1 = unescape(re.sub(r"<[^>]+>", "", markdown.markdown(f"{heading} #"))).strip()
         body_lines = lines[1:]
         while body_lines and not body_lines[0].strip():
             body_lines = body_lines[1:]
 
-    # Python-Markdown tends to merge mixed UL/OL blocks unless separated.
-    # For our project we want UL and OL to be independent blocks even if the
-    # author writes them without blank lines.
+    # Python-Markdown wants a blank line before a list, a table and a list of the other kind, and
+    # 4 spaces per list level. GitHub and editors do not, so the text may come without them.
     normalized_lines: list[str] = []
-    prev_list_kind: str | None = None  # "ul" | "ol" | None
-    for line in body_lines:
-        stripped = line.lstrip()
-        list_kind: str | None = None
-        if stripped.startswith(("- ", "* ")):
-            list_kind = "ul"
-        else:
-            dot = stripped.find(". ")
-            if dot > 0 and stripped[:dot].isdigit():
-                list_kind = "ol"
-
-        if list_kind and prev_list_kind and list_kind != prev_list_kind:
+    levels: list[tuple[int, str]] = []  # open list levels: column of the item text, "ul" | "ol"
+    in_paragraph = False  # the line above is text or a table, not a list item
+    block_depth = 0  # list level of the first line after the last blank one
+    body_lines = "\n".join(body_lines).expandtabs(4).split("\n")
+    for line, next_line in zip(body_lines, [*body_lines[1:], ""], strict=True):
+        text = line.lstrip()
+        if not text:
+            in_paragraph = False
             normalized_lines.append("")
+            continue
+        indent = len(line) - len(text)
+        after_blank = not normalized_lines or not normalized_lines[-1]
+        depth = sum(column <= indent for column, _ in levels)
 
-        if list_kind:
-            prev_list_kind = list_kind
-        elif stripped:
-            prev_list_kind = None
+        item = LIST_ITEM.match(text)
+        if item and (
+            TABLE_DIVIDER.fullmatch(text)
+            or (not levels and indent > 3)
+            # As in CommonMark: "2024. " at a line start inside a paragraph is not a list
+            or (in_paragraph and depth == len(levels) and item[1] not in ("-", "*", "+", "1."))
+        ):
+            item = None
+        if item:
+            kind = "ol" if item[1][0].isdigit() else "ul"
+            other_kind = depth < len(levels) and levels[depth][1] != kind
+            # A block that starts nested would take the next item of an outer level with it
+            if not after_blank and (in_paragraph or other_kind or depth < block_depth):
+                normalized_lines.append("")
+                after_blank = True
+            if after_blank:
+                block_depth = depth
+            levels = [*levels[:depth], (indent + min(len(item[0]), 4), kind)]
+            in_paragraph = False
+            normalized_lines.append("    " * depth + text)
+            continue
 
-        normalized_lines.append(line)
+        starts_block = HEADING.match(text) or ("|" in text and TABLE_DIVIDER.fullmatch(next_line))
+        if starts_block and not after_blank:
+            normalized_lines.append("")
+            after_blank = True
+        if after_blank:
+            levels = levels[:depth]
+            block_depth = depth
+        in_paragraph = in_paragraph or after_blank or not levels
+        if depth:
+            indent += 4 * depth - levels[depth - 1][0]
+        normalized_lines.append(" " * indent + text)
 
     body_md = "\n".join(normalized_lines).strip() + ("\n" if normalized_lines else "")
     html = markdown.markdown(
@@ -127,7 +182,10 @@ def _read_category_md(slug: str, lang: str) -> str | None:
     path = _category_dir(slug, lang) / "content" / f"{slug}_{lang}.md"
     if not path.exists():
         return None
-    return path.read_text(encoding="utf-8")
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise SystemExit(f"{path}: {exc}") from exc
 
 
 def _read_category_meta(slug: str, lang: str) -> CategoryMeta:
@@ -135,7 +193,10 @@ def _read_category_meta(slug: str, lang: str) -> CategoryMeta:
     if not meta_path.exists():
         return CategoryMeta()
 
-    data = json.loads(meta_path.read_text(encoding="utf-8"))
+    try:
+        data = read_json(meta_path)
+    except ValueError as exc:
+        raise SystemExit(f"{meta_path}: {exc}") from exc
     if not isinstance(data, dict):
         return CategoryMeta()
     # Nested {"meta": {"title", "description"}} (the shape validate.meta reads) or top-level
@@ -154,12 +215,13 @@ def generate_update_sql(slug: str, category_id: int, lang: str = "ru") -> str:
         return f"-- {slug} (category_id: {category_id})\n-- Нет контента\n"
 
     meta = _read_category_meta(slug, lang)
-    fields = {
-        "description": html,
-        "meta_title": meta.title,
-        "meta_description": meta.description,
-        "meta_h1": h1,
-    }
+    # OpenCart 3 keeps meta as its admin form sends it, through htmlspecialchars, and prints it
+    # unescaped: a plain quote would end content="..." of the page.
+    title, description = (
+        escape(value, quote=False).replace('"', "&quot;")
+        for value in (meta.title, meta.description)
+    )
+    fields = dict(zip(FIELDS, (html, title, description, h1), strict=True))
     # An empty field is left out of SET so it never blanks the store's current value.
     assignments = [
         f"    `{name}` = '{escape_sql(value)}'" for name, value in fields.items() if value
@@ -222,31 +284,44 @@ def main(argv: list[str] | None = None) -> None:
     # Check [opencart] before writing anything, even with no category to update
     opencart_target(PROJECT_DIR, lang)
     slug_to_id = load_slug_to_id(PROJECT_DIR)
-    chunks = [
-        generate_update_sql(slug, category_id, lang) for slug, category_id in slug_to_id.items()
-    ]
-    unmapped = unmapped_slugs(slug_to_id, lang)
-    unmapped_report = "\n".join(
-        [
+    chunks = {
+        slug: generate_update_sql(slug, category_id, lang)
+        for slug, category_id in slug_to_id.items()
+    }
+    skipped = []
+    if unmapped := unmapped_slugs(slug_to_id, lang):
+        skipped += [
             f"Not exported: {lang.upper()} content without an id in data/opencart_mapping.json:",
             *(f"  {slug}" for slug in unmapped),
         ]
-    )
-    update_count = sum("\nUPDATE `" in chunk for chunk in chunks)
+    empty_fields = {
+        slug: [name for name in FIELDS if f"\n    `{name}` = '" not in chunk]
+        for slug, chunk in chunks.items()
+    }
+    if any(empty_fields.values()):
+        skipped += [
+            f"Left out of the SQL: no value in the {lang.upper()} text or meta file:",
+            *(
+                f"  {slug}: {'no text' if len(names) == len(FIELDS) else ', '.join(names)}"
+                for slug, names in empty_fields.items()
+                if names
+            ),
+        ]
+    update_count = sum("\nUPDATE `" in chunk for chunk in chunks.values())
     if not update_count:
         raise SystemExit(
             f"No category mapped in data/opencart_mapping.json has {lang.upper()} content "
             f"({_category_dir('<slug>', lang).relative_to(PROJECT_DIR)}/content/<slug>_{lang}.md); "
-            f"{output_file} is not written" + (f"\n{unmapped_report}" if unmapped else "")
+            + "\n".join([f"{output_file} is not written", *skipped])
         )
 
     output_file.parent.mkdir(parents=True, exist_ok=True)
     output_file.write_text(
-        "\n".join([_header_sql(update_count), *chunks]).strip() + "\n", encoding="utf-8"
+        "\n".join([_header_sql(update_count), *chunks.values()]).strip() + "\n", encoding="utf-8"
     )
     print(f"SQL сохранён: {output_file}")
-    if unmapped:
-        raise SystemExit(unmapped_report)
+    if skipped:
+        raise SystemExit("\n".join(skipped))
 
 
 if __name__ == "__main__":

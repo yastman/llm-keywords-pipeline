@@ -15,13 +15,12 @@ from __future__ import annotations
 
 import argparse
 import csv
-import json
 import sys
 from collections.abc import Iterable
 from pathlib import Path
 
 from llm_keywords_pipeline.core import config
-from llm_keywords_pipeline.core.clean_json import main_keyword
+from llm_keywords_pipeline.core.clean_json import main_keyword, read_json
 from llm_keywords_pipeline.core.config import PROJECT_ROOT
 from llm_keywords_pipeline.core.project import exit_on_broken_project
 
@@ -35,11 +34,20 @@ UK_CATEGORIES_DIR = ROOT / "uk" / "categories"
 
 
 def _load_json(path: Path) -> dict:
-    return json.loads(path.read_text(encoding="utf-8-sig"))
+    try:
+        data = read_json(path)
+    except ValueError as exc:
+        raise SystemExit(f"{path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise SystemExit(f"{path}: must hold a JSON object")
+    return data
 
 
 def _read_text(path: Path) -> str:
-    return path.read_text(encoding="utf-8-sig").strip() + "\n"
+    try:
+        return path.read_text(encoding="utf-8-sig").strip() + "\n"
+    except UnicodeDecodeError as exc:
+        raise SystemExit(f"{path}: {exc}") from exc
 
 
 def _slugify_l3(l3_name: str) -> str:
@@ -68,33 +76,42 @@ def _uk_folders() -> list[str]:
 
 
 def get_slugs_in_order() -> list[str]:
-    """UK folders in structure CSV order; without a structure CSV, all of them by name."""
-    folders = _uk_folders()
+    """Slugs of the structure CSV, with a folder or not; without the CSV, UK folders by name."""
     semantics_csv = config.SEMANTICS_CSV
     if semantics_csv is None or not semantics_csv.exists():
-        return folders
+        return _uk_folders()
 
-    listed = dict.fromkeys(iter_slugs_from_semantics_csv(semantics_csv))
-    return [slug for slug in listed if slug in folders]
+    try:
+        return list(dict.fromkeys(iter_slugs_from_semantics_csv(semantics_csv)))
+    except UnicodeDecodeError as exc:
+        raise SystemExit(f"{semantics_csv}: {exc}") from exc
 
 
 def build_rows(slugs: list[str]) -> list[dict[str, str]]:
+    files = {
+        slug: {
+            "JSON": UK_CATEGORIES_DIR / slug / "data" / f"{slug}_clean.json",
+            "meta": UK_CATEGORIES_DIR / slug / "meta" / f"{slug}_meta.json",
+            "content": UK_CATEGORIES_DIR / slug / "content" / f"{slug}_uk.md",
+        }
+        for slug in slugs
+    }
+    # Before any file is read: a broken one stops the command
+    missing = [
+        f"Missing {name}: {path}"
+        for paths in files.values()
+        for name, path in paths.items()
+        if not path.exists()
+    ]
+    if missing:
+        raise SystemExit("\n".join([*missing, "Nothing is exported"]))
+
     rows: list[dict[str, str]] = []
-    for slug in slugs:
-        json_path = UK_CATEGORIES_DIR / slug / "data" / f"{slug}_clean.json"
-        meta_path = UK_CATEGORIES_DIR / slug / "meta" / f"{slug}_meta.json"
-        md_path = UK_CATEGORIES_DIR / slug / "content" / f"{slug}_uk.md"
-
-        if not json_path.exists():
-            raise SystemExit(f"Missing JSON: {json_path}")
-        if not meta_path.exists():
-            raise SystemExit(f"Missing meta: {meta_path}")
-        if not md_path.exists():
-            raise SystemExit(f"Missing content: {md_path}")
-
-        data = _load_json(json_path)
-        meta_file = _load_json(meta_path)
-        meta = meta_file.get("meta") or {}
+    for slug, paths in files.items():
+        data = _load_json(paths["JSON"])
+        meta_file = _load_json(paths["meta"])
+        # Nested or top-level title and description, as generate.sql reads them
+        meta = meta_file["meta"] if isinstance(meta_file.get("meta"), dict) else meta_file
         main = main_keyword(data)
 
         rows.append(
@@ -106,7 +123,7 @@ def build_rows(slugs: list[str]) -> list[dict[str, str]]:
                 "main_keyword": (main["keyword"] if main else ""),
                 "meta_title": (meta.get("title") or ""),
                 "meta_description": (meta.get("description") or ""),
-                "text_md": _read_text(md_path),
+                "text_md": _read_text(paths["content"]),
             }
         )
     return rows
@@ -145,17 +162,36 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     exit_on_broken_project()
 
-    slugs = get_slugs_in_order()
-    for folder in _uk_folders():
-        if folder not in slugs:
-            print(f"Not in the structure CSV, not exported: {UK_CATEGORIES_DIR / folder}")
+    listed, folders = get_slugs_in_order(), _uk_folders()
+    skipped = [
+        f"Not in the structure CSV, not exported: {UK_CATEGORIES_DIR / folder}"
+        for folder in folders
+        if folder not in listed
+    ]
+    skipped += [
+        f"In the structure CSV without a folder, not exported: {UK_CATEGORIES_DIR / slug}"
+        for slug in listed
+        if slug not in folders
+    ]
+    if skipped:
+        skipped.append(
+            "If a name and its folder differ, set the slug in [slugs.uk] of project.toml"
+        )
+    if config.SEMANTICS_CSV is not None and not config.SEMANTICS_CSV.exists():
+        skipped.append(f"No structure CSV, folders go by name: {config.SEMANTICS_CSV}")
+    for line in skipped:
+        print(line)
+    slugs = [slug for slug in listed if slug in folders]
     if not slugs:
         raise SystemExit(f"No categories to export in: {UK_CATEGORIES_DIR}")
 
     rows = build_rows(slugs)
-    write_csv_file(Path(args.output), rows)
+    try:
+        write_csv_file(Path(args.output), rows)
+    except OSError as exc:
+        raise SystemExit(f"{args.output}: cannot write: {exc.strerror}") from exc
     print(f"✅ Wrote {len(rows)} rows: {args.output}")
-    return 0
+    return 1 if skipped else 0
 
 
 if __name__ == "__main__":

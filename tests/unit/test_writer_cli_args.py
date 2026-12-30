@@ -9,6 +9,7 @@ import sys
 import pytest
 
 SLUG = "test-cat"
+PACKAGE = "llm_keywords_pipeline"
 ALL_META = "llm_keywords_pipeline.generate.all_meta"
 SQL = "llm_keywords_pipeline.generate.sql"
 VOLUME = "llm_keywords_pipeline.sync.update_volume"
@@ -174,10 +175,20 @@ def test_all_meta_fails_when_every_save_fails(root):
     assert "No meta generated or preserved" in result.stderr
 
 
+@pytest.mark.parametrize(
+    "module", [SQL, ALL_META, f"{PACKAGE}.extract.export_uk_texts", f"{PACKAGE}.analyze.category"]
+)
+def test_python_m_prints_no_warning(root, module):
+    result = _run(root, module, "--help")
+
+    assert (result.returncode, result.stderr) == (0, "")
+
+
 def test_sql_without_arguments_writes_the_file(root):
     result = _run(root, SQL)
 
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 1  # the root has no meta file, and the command names it
+    assert f"{SLUG}: meta_title, meta_description" in result.stderr
     assert (root / "content_updates.sql").exists()
 
 
