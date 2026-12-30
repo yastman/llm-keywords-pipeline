@@ -54,8 +54,14 @@ def _after_cleanup(path, lang="ru"):
 
 
 def _keywords_after_cleanup(path):
-    apply_cleanup(analyze_category(path.parent.parent, "ru"))
-    return json.loads(path.read_text(encoding="utf-8"))["keywords"]
+    return _after_cleanup(path)["keywords"]
+
+
+def _after_merge_and_sync(root, path):
+    csv, categories = str(root / "master.csv"), str(root / "categories")
+    merge_master.main(["--output", csv, "--categories", categories])
+    semantics.main(["--csv", csv, "--categories-dir", categories, "--apply"])
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 class TestApplyCleanup:
@@ -202,18 +208,38 @@ class TestLoserBecomesSynonym:
         assert data["synonyms"] == [self.LOSER]
 
     def test_same_loser_from_two_groups_is_one_synonym(self, tmp_path):
-        small = {"keyword": "Оптом конфеты", "volume": 5}
+        small = {"keyword": "оптом конфеты", "volume": 5}
         path = _category(
             tmp_path, {"primary": [self.MAIN], "secondary": [self.LOSER], "supporting": [small]}
         )
 
         assert _after_cleanup(path)["synonyms"] == [self.LOSER]
 
+    @pytest.mark.parametrize("place", ["synonyms", "supporting"])
+    def test_another_spelling_is_a_synonym_of_its_own(self, tmp_path, place):
+        """One of the two spellings is a synonym already, or both lose in one cleanup."""
+        main = {"keyword": "щётка", "volume": 900}
+        moved = {"keyword": "щётки", "volume": 300, "intent": "commercial"}
+        other = {"keyword": "щетки", "volume": 100, "use_in": "content"}
+        path = _category(tmp_path, {"primary": [main], "secondary": [moved], "supporting": []})
+        data = json.loads(path.read_text(encoding="utf-8"))
+        (data["keywords"] if place == "supporting" else data)[place] = [other]
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+        cleaned = _after_cleanup(path)
+
+        assert cleaned["keywords"] == {"primary": [main], "secondary": [], "supporting": []}
+        assert sorted(cleaned["synonyms"], key=lambda s: s["volume"]) == [other, moved]
+        assert _after_merge_and_sync(tmp_path, path) == cleaned
+
     @pytest.mark.parametrize(
-        ("volume", "highest"), [(None, 3000), (10, 3000), (5000, 5000)], ids=["null", "low", "high"]
+        ("volume", "loser_volume", "highest"),
+        [(None, 3000, 3000), (10, 3000, 3000), (5000, 3000, 5000)]
+        + [(None, 0, 0), (0, None, 0), (None, None, None)],
     )
-    def test_a_synonym_the_file_has_is_not_repeated(self, tmp_path, volume, highest):
-        path = _category(tmp_path, {"primary": [self.MAIN], "secondary": [self.LOSER]})
+    def test_a_synonym_the_file_has_is_not_repeated(self, tmp_path, volume, loser_volume, highest):
+        loser = {**self.LOSER, "volume": loser_volume}
+        path = _category(tmp_path, {"primary": [self.MAIN], "secondary": [loser]})
         data = json.loads(path.read_text(encoding="utf-8"))
         data["synonyms"] = [{"keyword": "оптом конфеты", "volume": volume, "use_in": "content"}]
         path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
@@ -240,13 +266,8 @@ class TestLoserBecomesSynonym:
         path = _category(tmp_path, groups)
         cleaned = _after_cleanup(path)
         assert cleaned["synonyms"] == [self.LOSER, exact]
-        csv = tmp_path / "master.csv"
-        categories = str(tmp_path / "categories")
 
-        merge_master.main(["--output", str(csv), "--categories", categories])
-        semantics.main(["--csv", str(csv), "--categories-dir", categories, "--apply"])
-
-        assert json.loads(path.read_text(encoding="utf-8")) == cleaned
+        assert _after_merge_and_sync(tmp_path, path) == cleaned
 
 
 @pytest.mark.parametrize(

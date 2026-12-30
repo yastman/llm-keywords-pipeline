@@ -25,9 +25,8 @@ from llm_keywords_pipeline.core.clean_json import (
     write_json_atomic,
 )
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, TASKS_DIR, UK_CATEGORIES_DIR
-from llm_keywords_pipeline.core.coverage import keyword_key
 from llm_keywords_pipeline.core.duplicate_key import duplicate_key
-from llm_keywords_pipeline.core.project import only_language
+from llm_keywords_pipeline.core.project import exit_on_broken_project, only_language
 
 # =============================================================================
 # Configuration
@@ -168,18 +167,18 @@ def generate_report(lang: str = "ru"):
 def add_synonym(data: dict, entry: dict) -> None:
     """Add a keyword entry to the synonyms list; one it has only gets what it lacks.
 
-    Compared by keyword_key, as merge and sync do; the highest volume stays.
+    Compared by exact spelling: sync keeps every spelling of one key. The highest known
+    volume stays.
     """
     synonyms = data.setdefault("synonyms", [])
-    key = keyword_key(entry["keyword"])
-    old = next((s for s in synonyms if keyword_key(s["keyword"]) == key), None)
+    old = next((s for s in synonyms if s["keyword"] == entry["keyword"]), None)
     if old is None:
         synonyms.append(entry)
         return
-    volume = max(old.get("volume") or 0, entry.get("volume") or 0)
+    volumes = [e["volume"] for e in (old, entry) if e.get("volume") is not None]
     old.update({**entry, **old})
-    if volume:
-        old["volume"] = volume
+    if volumes:
+        old["volume"] = max(volumes)
 
 
 def _named(entry: dict) -> str:
@@ -281,6 +280,7 @@ def main(argv: list[str] | None = None):
     )
 
     args = parser.parse_args(argv)
+    exit_on_broken_project()
 
     if args.command == "report":
         generate_report(args.lang)

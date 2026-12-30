@@ -31,7 +31,7 @@ COMMANDS = {
 }
 
 
-def _data_root(root, languages):
+def _data_root(root, languages, extra=""):
     shutil.rmtree(root, ignore_errors=True)
     for lang, keyword in {"ru": "активная пена", "uk": "активна піна"}.items():
         place_category(root, lang, SLUG)
@@ -51,12 +51,22 @@ def _data_root(root, languages):
         export = root / ("uk_key_all.csv" if lang == "uk" else "key_all.csv")
         export.write_text(f"Ключевое слово,Показов в месяц\n{keyword},999\n", encoding="utf-8")
     (data / "opencart_mapping.json").write_text(f'{{"slug_to_id": {{"{SLUG}": 7}}}}')
-    (root / "project.toml").write_text(f"[project]\nlanguages = {languages}\n{OPENCART}")
+    (root / "project.toml").write_text(f"[project]\nlanguages = {languages}\n{OPENCART}{extra}")
 
 
-def _run(root, languages, command, *lang):
+def _files(root):
+    return {
+        path.relative_to(root).as_posix(): re.sub(
+            r"\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d)?", "", path.read_text(encoding="utf-8")
+        )
+        for path in root.rglob("*")
+        if path.is_file() and path.name != "project.toml"
+    }
+
+
+def _run(root, languages, command, *lang, extra=""):
     """Exit code, output and files of one run on a fresh data root at the same path."""
-    _data_root(root, languages)
+    _data_root(root, languages, extra)
     module, *args = command
     result = subprocess.run(
         [sys.executable, "-m", f"llm_keywords_pipeline.{module}", *args, *lang],
@@ -67,14 +77,7 @@ def _run(root, languages, command, *lang):
         encoding="utf-8",
     )
     assert "Traceback" not in result.stderr, result.stderr
-    files = {
-        path.relative_to(root).as_posix(): re.sub(
-            r"\d{4}-\d\d-\d\d[ T]\d\d:\d\d(:\d\d)?", "", path.read_text(encoding="utf-8")
-        )
-        for path in root.rglob("*")
-        if path.is_file() and path.name != "project.toml"
-    }
-    return result.returncode, result.stdout, result.stderr, files
+    return result.returncode, result.stdout, result.stderr, _files(root)
 
 
 @pytest.mark.parametrize("name", COMMANDS)
@@ -90,6 +93,19 @@ def test_only_language_is_the_default_and_lang_wins(tmp_path, name):
         assert (two[0], "required: --lang" in two[2]) == (2, True)
     else:
         assert two == russian
+
+
+@pytest.mark.parametrize("name", ["synonyms report", "synonyms analyze", "synonyms cleanup"])
+def test_synonyms_stops_on_a_broken_setting(tmp_path, name):
+    """The default language of a broken project.toml is unknown."""
+    root, broken = tmp_path / "root", '[blacklist]\ncities = "false"\n'
+    _data_root(root, ["uk"])
+    before = _files(root)
+
+    code, out, _, files = _run(root, ["uk"], COMMANDS[name], extra=broken)
+
+    assert files == before
+    assert (code, "blacklist.cities must be true or false" in out) == (2, True)
 
 
 @pytest.mark.parametrize(
