@@ -123,6 +123,7 @@ def test_primary_substring_density_sets_the_verdict(root, capsys, lang, total, c
         (5, 163, 0),  # 3.07%
         (7, 128, 0),  # 5.47%, the most that produce.md allows
         (8, 128, 2),  # 6.25%
+        (8, 300, 1),  # 2.67%
         (13, 400, 2),  # 3.25%
     ],
 )
