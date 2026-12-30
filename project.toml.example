@@ -49,8 +49,8 @@ commercial = { uk = ["оптом"], ru = ["оптом"] }  # `llm-keywords brief
 
 [blacklist]                   # checks the text and the meta; [structure.l2_forbidden] does not read the meta
 brands = ["chupa chups"]      # competitor brands, only the listed form: list each inflected one
-cities = true                 # cities in any word form; false = off
-phrases_allow = ["широкий асортимент"]  # strict phrases not checked, in any word form
+cities = true                 # cities, including recognized inflections; false = off
+phrases_allow = ["широкий асортимент"]  # strict phrases not checked, including recognized inflections
 
 [density.category_substrings.ru]  # llm-keywords-density (ru): substrings per slug
 shokoladnye-konfety = { primary = ["конфет", "шоколад"], anti = ["печень"] }

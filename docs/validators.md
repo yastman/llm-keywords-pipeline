@@ -9,11 +9,11 @@ page: `prompts/deliver.md`.
 | --- | --- | --- |
 | `uv run llm-keywords-check-seo <file.md> "<main_keyword>"` | Main keyword in intro, upper limits of its frequency; H2 with it as information | from the path, counted from the shop folder: `uk/` in it → uk, else ru |
 | `uv run llm-keywords-density <file.md> --slug <slug> --with-keywords <slug>` | Density of each category keyword except `commercial`, of words, stem groups and category substrings; spam | `--lang ru\|uk`, default below |
-| `uv run llm-keywords-audit-brands <file.md>` | Brands, cities, strict phrases in any case form, AI fluff | from the path |
+| `uv run llm-keywords-audit-brands <file.md>` | Brands, cities, strict phrases, including recognized inflections; AI fluff | from the path |
 | `uv run llm-keywords-audit-water <file.md>` | Water, classic and academic nausea | `--lang ru\|uk`, default below |
 | `uv run python -m llm_keywords_pipeline.validate.content <file.md> "<main_keyword>" --with-analysis <slug>` | H1/H2 structure, keyword in H1 and intro, core coverage, water, blacklist, markdown lint; as information: `commercial` phrases found in the text, word count, FAQ | `--lang ru\|uk`, default below |
 | `uv run python -m llm_keywords_pipeline.validate.meta <meta.json> --keywords <_clean.json>` | H1 not empty and with the main keyword; title and description: length, main keyword, marketing words; colon in the title; client phrases in the description; brands, cities, strict phrases and AI fluff in all three, as in the text. Verdicts and the rules it does not check: `prompts/produce.md`, section Meta | `--lang ru\|uk`, else the meta's `"language"`, else the path, else ru |
-| `uv run python -m llm_keywords_pipeline.validate.uniqueness` | All categories of the data root against each other: same main keyword, H1, title or description (FAIL), same other keyword, main keywords that differ only in a preposition such as «для», or similar text (WARNING) | RU and UK, each apart; `--lang ru\|uk` for one |
+| `uv run python -m llm_keywords_pipeline.validate.uniqueness` | All categories of the data root against each other: same main keyword, H1, title or description (FAIL), same other keyword, main keywords that differ only in «для», «под», «під» or «від», or similar text (WARNING) | RU and UK, each apart; `--lang ru\|uk` for one |
 | `uv run python -m llm_keywords_pipeline.validate.sources <file.md> --meta <meta.json>` | Text and meta against `brief.md`: leftover `[ПІДТВЕРДИТИ…]`, `[ПОДТВЕРДИТЬ…]` or placeholder such as `{main_keyword}` (FAIL); number, Latin word or internal link with no source, link with no address (WARNING). Latin words may also come from `[project] brand`, links from the category folders of the language | from the path |
 | `uv run llm-keywords links` | All texts of one language, by the table `Categories` of `brief.md`: category no other text links to, link to a category outside the list, link with no address, generic link text such as «тут» (all WARNING). Not a part of the one command for a page | `--lang ru\|uk`, default below |
 
@@ -24,11 +24,19 @@ page: `prompts/deliver.md`.
   it coverage and the meta keyword check pass on zero keywords, and density counts no phrase.
 - Exit codes of the separate commands: 0 PASS, 1 WARNING, 2 FAIL. Exceptions:
   audit-brands exits 1 for any hit, and audit-water exits 0 on a WARNING, 1 on a BLOCKER.
+- A file that does not exist, a missing argument or a shop folder with no categories is exit 2;
+  only audit-water exits 1 without its file, as on a BLOCKER.
+- One- and two-letter prepositions («в», «на», «от») do not tell two main keywords apart:
+  «конфеты в коробке» and «конфеты коробка» are the same one, a FAIL of `validate.uniqueness`.
 - A file a check cannot use is exit 2 with one line naming it: not UTF-8, a folder in its place,
   broken JSON, or a `_clean.json` with no keywords or with an entry that has no phrase.
 - A category cleared by `prompts/prepare.md` does not hold the other pages: their `check` names its
   `_clean.json`, on PASS too, and compares the rest.
 - An empty text is never a PASS: audit-water exits 1 on it, the other checks of one text 2.
+- The 3% limit of `density` holds for each phrase, word, stem group and `primary` substring of
+  `[density.category_substrings]` used more than 7 times; an `anti` substring is only shown.
+- Function words and words of one or two characters («для», «шт») have no limit of their own, but they
+  are a part of the total that the percent is taken of.
 - `density` and `audit-water` do not count table cells: a table repeats a unit or a type name in
   each row for the reader, and with the cells a good comparison table would be spam.
 - So no limit holds for a word of a table, except the main keyword: check-seo counts it there too.
@@ -82,11 +90,15 @@ the files of the shop. When to run it: `prompts/deliver.md`, section Report.
   whose text is cut or absent: open the page to see which it is.
 - `where` in the output is the place in the file of the shop, not on the page.
 - `link in the file` lists the links of a block that differs, so that they are not lost when it is
-  put back; the command does not compare the addresses of links.
+  put back.
+- The command compares neither the addresses of links nor the products: a wrong address under the right
+  words is a PASS.
+- Neighbouring rows of a table with the same cell: the output may name both when one differs, so
+  compare both.
 - `next to the text` in the output names nearby lines, not a sure replacement: at the start and the
   end of the text the command cannot tell a rewritten block from lines of the site.
 - The table Categories of `brief.md` has one URL column and no language: check the page of the
-  second language with `--url`.
+  second language, and a site on a temporary address, with `--url`.
 - Quotes, apostrophes, dashes, spaces and HTML wrappers are no difference; letter case is.
 - Text the site adds between the blocks is not reported.
 - Text that JavaScript puts on the page counts as missing: the command reads the HTML of one GET.

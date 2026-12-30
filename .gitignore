@@ -21,7 +21,12 @@ tmp/
 /sql_cats_dump.txt
 /.playwright-mcp/
 /key_all.csv
+/uk_key_all.csv
 /brief.md
+/structure.md
+/clean_keywords_*.csv
+/structure_keywords_*.csv
+/sources/
 
 # SQL Dumps & Backups
 *.sql.gz
