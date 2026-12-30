@@ -18,7 +18,7 @@ Gather these first, so the questions to the owner cover only what the site canno
 
 - **Categories:** each category of the site with its URL and product count; empty and
   near-empty categories marked. None on the site yet: write that. Which categories to keep or
-  create is the next step, `prompts/structure.md`.
+  create is decided later, by `prompts/structure.md`.
 - **Info pages:** about, delivery, payment, terms, contacts. Copy the facts they state:
   addresses, warehouses, pickup points, min order, payment and delivery terms, who may buy.
 - **Current meta:** title, description and H1 of the home page and each category, so new
@@ -134,7 +134,7 @@ question table names, and
 ## 4. Excluding keywords
 
 Drop a keyword only by a rule of `brief.md`; until the owner approves the categories, a drop is only
-a row of `structure_keywords_{lang}.csv` (`prompts/structure.md`). It goes out of
+a row of `structure_keywords_{lang}.csv` (`prompts/clean.md`, `prompts/structure.md`). It goes out of
 `$LLM_KEYWORDS_PROJECT_ROOT/data/{lang}_semantics_master.csv` (a key left there
 comes back into `supporting` on the next sync) and into a top-level `excluded`
 list of the category's `_clean.json` with a reason that cites the brief; no such file yet: add the

@@ -9,7 +9,7 @@ Before you drop a keyword: `prompts/intake.md`, section Excluding keywords.
 ## 1. Get the keywords into the file
 
 **The language has its own export** (the main path, Russian and Ukrainian alike): from its master
-CSV (`AGENTS.md`, Workflow, step 2). Dry run first, then write:
+CSV (`AGENTS.md`, Workflow, step 3). Dry run first, then write:
 
 ```bash
 uv run llm-keywords sync --lang {lang} --categories {slug}
