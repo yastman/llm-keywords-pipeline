@@ -4,7 +4,9 @@ Step 2 of the workflow in `AGENTS.md`. You propose, the owner approves; only the
 
 - The proposal: once per shop, again when a new export calls for a category the approved list lacks
   or the owner asks. Keywords already split: the categories in `brief.md` count as approved.
-- Each export: section 3, then section 5 from item 3, also when it needs no proposal.
+- Each export: section 3, then section 5 from item 3, also when it needs no proposal. Then no
+  owner approves its `none` rows: one that `brief.md` does not settle is `pending`, ask by
+  `prompts/clean.md`, section 3.
 
 **Input:** `brief.md` (sections `Categories`, `Assortment`, `Bans`, `Keyword rules`, `Open questions`)
 and for each export the two files of `prompts/clean.md`: `clean_keywords_{lang}.csv` with all its rows,
@@ -69,8 +71,9 @@ other row the first line that applies is its place:
 | `place` | When | `category` | `counted_in` | `reason` |
 | --- | --- | --- | --- | --- |
 | `excluded` | The status `merged` | empty | empty | `repeat` |
-| `excluded` | Moved to the list of the other language by `prompts/clean.md` | empty | empty | `moved to {lang}` |
-| `none` | No goods for it, a brand or a service the shop does not sell, no goods named («робота кур'єром»), stock not known, a question about it in `Open questions`, informational, or declined by the owner and no page takes it; also when `brief.md` already says so | empty | empty | the actual one |
+| `excluded` | Moved to the list of `{other}`, the other language, by `prompts/clean.md` | empty | empty | `moved to {other}` |
+| `pending` | A question in `Open questions` is about it, or stock not known | empty | empty | the question |
+| `none` | No goods for it, a brand or a service the shop does not sell, no goods named («робота кур'єром»), informational, or declined by the owner and no page takes it; also when `brief.md` already says so | empty | empty | the actual one |
 | `excluded` | Another rule of `brief.md` drops it | slug of the page it fits | empty | the rule |
 | `category` | A page takes it | slug of that page | slug of its table row | empty |
 
@@ -78,9 +81,11 @@ other row the first line that applies is its place:
   about the shop or its goods as a whole that name no category: «магазин солодощів», «солодощі оптом».
 - A keyword of a merged, declined or not created category goes to the page that takes it, `counted_in`
   keeps the slug of its own row. Everywhere else the two slugs are the same.
+- A `pending` row goes neither into the master CSV nor into a list of dropped keywords. Once the owner
+  answers, give it its place by this table, then section 5 from item 3.
 
-Reconcile: the rows of `clean_keywords_{lang}.csv` = `category` + `none` + `excluded`. Count them with a command and
-write the four numbers into `structure.md`. They differ: find the row first.
+Reconcile: the rows of `clean_keywords_{lang}.csv` = `category` + `none` + `excluded` + `pending`.
+Count them with a command and write the five numbers into `structure.md`. They differ: find the row first.
 
 ## 4. Write the proposal
 
@@ -106,7 +111,7 @@ Proposed: 2026-11-18. Status: waits for the owner.
 - Інформаційні: 11. Марка, якої немає в продажу: 3. Немає товару: 3.
 
 ## Row count
-- uk: rows 214 = category 183 + none 17 + excluded 14.
+- uk: rows 214 = category 180 + none 17 + excluded 14 + pending 3.
 
 ## Questions
 - none
@@ -135,7 +140,7 @@ Then **stop**: show the owner the table, the lists and the questions, and wait. 
    - Merged or renamed: the old URL stays until the owner confirms the new one and the redirect, status
      `waits for the redirect to {new URL}`.
 3. Copy the reasons of `none` and `excluded` by `prompts/intake.md`, section Excluding keywords;
-   a `repeat` or `moved to {lang}` needs no record.
+   a `repeat` or `moved to {other}` needs no record.
 4. Go on with `AGENTS.md`, Workflow, step 3: the rows with the place `category` go into the master
    CSV. One that exists already is edited, not replaced: its `type` and `use_in` stay.
 

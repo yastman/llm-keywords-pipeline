@@ -49,39 +49,39 @@ only by its letters, so «сахар оптом» in a `uk` list has no mark.
 
 | Row | Do |
 | --- | --- |
-| Typo: «цукерки опотм» | Merge into the correct spelling, also when the typo has more volume. No such row: correct the `keyword` cell. Not sure it is a typo: ask |
+| Typo: «цукерки опотм» | Merge into the correct spelling, also when the typo has more volume. No such row: correct the `keyword` cell |
 | Other language: «конфеты оптом» in a `uk` list | Move it, see below |
-| Another brand | Not among the brands of `Assortment`, or in `Bans`: exclude. The brief lists no brands, or the word may be no brand: ask |
-| Retail or wholesale: «цукерки роздріб» | The brief says the shop does not sell that way: exclude. It does not say: ask |
-| Other rule of `Keyword rules` or `Bans` | Exclude |
-| Informational («цукерки рецепт») or irrelevant («іграшки оптом»), no rule of the brief on it | Leave it `kept`: `prompts/structure.md`, section 3, gives it the place `none`, and the proposal shows it to the owner |
+| Another brand | `Assortment` lists the brands without it, or `Bans` has it: exclude |
+| Retail or wholesale: «цукерки роздріб» | The brief says the shop does not sell that way: exclude |
+| Informational («цукерки рецепт»), irrelevant («іграшки оптом») or other junk | A rule in `Keyword rules` or `Bans` drops it: exclude |
 | One keyword for two categories | Merge: one row stays, `prompts/structure.md`, section 3, gives it one page |
-| Mark `different_volumes` | The highest volume stays. Many such rows: ask which region or period counts |
+| Mark `different_volumes` | Nothing: the highest volume stays |
 
-**Exclude:** only by a rule or a fact of `brief.md`.
+The brief does not decide on a row of these kinds, or you are not sure of its kind: ask.
+
+**Exclude:** only by a rule of `brief.md`.
 
 1. `status` `excluded`. The rows merged into it stay `merged`.
 2. Add the row to `structure_keywords_{lang}.csv`, columns and `place` by `prompts/structure.md`,
    section 3; `category` stays empty until that step. The reason cites the brief:
    `brief: wholesale only`.
 
-**Move** to the list of the other language:
+**Move** from this list, `{lang}`, to the list of the other language, `{other}`:
 
-1. Exclude the row here with the place `excluded` and the reason `moved to ru`.
-2. Add it at the end of `clean_keywords_ru.csv` with its volume, the status `kept` and the mark
-   `moved_from_uk`; if that list has the keyword already, in any word order
-   or form, add nothing. Then this table applies to it
-   there.
+1. Exclude the row here with the place `excluded` and the reason `moved to {other}`.
+2. Add it at the end of `clean_keywords_{other}.csv` with its volume, the status `kept` and the mark
+   `moved_from_{lang}`, then decide on it there. That list has a keyword with the same meaning: add
+   nothing.
 
-- The brief does not list that language: only exclude, `brief: languages uk`.
-- The shop has the language but no export of it: ask for one, the rows stay `kept`. The owner has
-  none: only exclude, `brief: own keyword export uk only`.
+- Example, from `uk` to `ru`: `moved to ru`, `clean_keywords_ru.csv`, `moved_from_uk`.
+- `Languages` of the brief lacks `{other}`: exclude by that rule, no move.
+- The shop has `{other}` but no export of it: ask what to do with these keywords.
 
 **Ask:** one message for all doubts, one question per kind with its keywords, not one per keyword.
 
 - Write each question into `Open questions` of `brief.md`; its rows stay `kept`, and
-  `prompts/structure.md` holds them back until the answer.
-- An answer goes into `brief.md` with its source, then the rule applies to every row of its kind.
+  `prompts/structure.md`, section 3, gives them the place `pending`.
+- An answer goes into `brief.md` with its source in place of the question; then decide on its rows.
 
 ## 4. Reconcile
 
