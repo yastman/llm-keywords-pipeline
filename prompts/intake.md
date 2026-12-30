@@ -39,7 +39,7 @@ confirm it where it is ambiguous. Each answer decides keywords or text:
 | Question | Decides |
 | --- | --- |
 | Business type: producer, official distributor, importer, reseller, retailer? | «від виробника» / «от производителя» only for a producer; «офіційний дистриб'ютор» only with the owner's confirmation |
-| Wholesale, retail or both? | Keep or drop «опт», «роздріб», «купити 1 шт» keys; `[meta]` phrases, only if the owner requires a wording |
+| Wholesale, retail or both? | Keep or drop «опт», «роздріб», «купити 1 шт» keys; `[meta] title_tail`, the ending of the drafted titles; `[meta]` phrases, only if the owner requires a wording |
 | Who buys: legal entities, ФОП, private persons; is registration needed to see prices or order? | Keys like «для магазину», «для ФОП» |
 | Regions served, warehouses, pickup points, delivery carriers? | City keys only where a warehouse or pickup point is confirmed; «доставка по Україні» only if confirmed |
 | Min order, payment methods, deferral, prices shown to guests? | Keys with «мінімальне замовлення», «відтермінування», «ціна» |
