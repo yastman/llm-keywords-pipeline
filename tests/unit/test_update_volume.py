@@ -110,6 +110,28 @@ def run(tmp_path, monkeypatch):
     return _run
 
 
+MASTER = "keyword,volume,category,type,use_in\na,1,cat,keyword,\n"
+
+
+def run_process(root, data, rows, encoding="utf-8"):
+    """Run the command as a process; returns its result, the _clean.json and the master CSV."""
+    clean = root / "categories" / "cat" / "data" / "cat_clean.json"
+    clean.parent.mkdir(parents=True)
+    clean.write_text(json.dumps(data), encoding="utf-8")
+    master = root / "data" / "ru_semantics_master.csv"
+    master.parent.mkdir()
+    master.write_text(MASTER, encoding="utf-8")
+    export = f"Ключевое слово,Показов в месяц\n{rows}"
+    (root / "key_all.csv").write_text(export, encoding=encoding)
+    result = subprocess.run(
+        [sys.executable, "-m", "llm_keywords_pipeline.cli", "volumes", "--lang", "ru"],
+        env={**os.environ, "LLM_KEYWORDS_PROJECT_ROOT": str(root), "PYTHONIOENCODING": "utf-8"},
+        capture_output=True,
+        encoding="utf-8",
+    )
+    return result, clean.read_text(encoding="utf-8"), master.read_text(encoding="utf-8")
+
+
 class TestCommand:
     @pytest.mark.parametrize("empty", [{"volume": None}, {}], ids=["null", "missing"])
     def test_only_a_listed_key_replaces_an_empty_volume(self, run, empty):
@@ -161,10 +183,32 @@ class TestCommand:
         result = run({"cat": data}, {"a": f"1{space}900"})
         assert result["cat"]["keywords"] == [{"keyword": "a", "volume": 1900}]
 
-    @pytest.mark.parametrize("cell", ["", "нет"])
-    def test_cell_without_a_number_stops_the_run(self, run, cell):
-        with pytest.raises(ValueError, match=f"invalid literal .*: '{cell}'"):
-            run({"cat": {"keywords": []}}, {"a": cell})
+    @pytest.mark.parametrize("row", ["a,", "a, ", "a,-", "a, - ", "a"])
+    def test_row_without_a_volume_is_skipped_and_counted(self, tmp_path, row):
+        """The other rows are applied; the master CSV and the skipped keyword stay as they were."""
+        data = {"keywords": [{"keyword": k, "volume": 1} for k in ("a", "b", "zero")]}
+        result, clean, master = run_process(tmp_path, data, f"{row}\nb,20\nzero,0\n")
+        assert result.returncode == 0, result.stderr
+        assert [kw["volume"] for kw in json.loads(clean)["keywords"]] == [1, 20, 0]
+        assert master == MASTER
+        assert "Пропущено строк без частоты: 1\n" in result.stdout
+
+    def test_no_skipped_rows_line_without_skipped_rows(self, run, capsys):
+        run({"cat": {"keywords": []}}, {"a": 0})
+        assert "Пропущено" not in capsys.readouterr().out
+
+    def test_cell_with_other_text_stops_the_run(self, run):
+        with pytest.raises(ValueError, match="invalid literal .*: 'нет'"):
+            run({"cat": {"keywords": []}}, {"a": "нет"})
+
+    def test_export_not_in_utf8_is_one_line(self, tmp_path):
+        data = {"keywords": [{"keyword": "a", "volume": 1}]}
+        result, clean, master = run_process(tmp_path, data, "a,10\n", encoding="cp1251")
+        export = tmp_path / "key_all.csv"
+        assert result.returncode == 2, result.stderr
+        assert result.stderr == f"❌ {export}: not UTF-8; save the export as CSV in UTF-8\n"
+        assert result.stdout == ""
+        assert (json.loads(clean), master) == (data, MASTER)
 
     def test_broken_file_stops_before_any_write(self, run, tmp_path, capsys):
         data = {"keywords": [{"keyword": "a", "volume": 1}]}

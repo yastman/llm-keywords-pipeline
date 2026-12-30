@@ -30,8 +30,9 @@ page: `prompts/deliver.md`.
 - `validate.meta --all` checks every meta of the shop folder, RU and UK, and prints paths relative
   to it.
 - With `[structure.l2_forbidden]` set there is a ninth command,
-  `uv run python -m llm_keywords_pipeline.validate.structural`. It takes no arguments and exits
-  2 only on an `L2 Forbidden` line; read its other `[X]` rows in the output.
+  `uv run python -m llm_keywords_pipeline.validate.structural`. It takes no arguments.
+- Of the `[X]` rows of `validate.structural` only `L2 Forbidden` makes it exit 2: read the others
+  in the output.
 - `validate.sources` wants the word after a number in `brief.md` too: «500 г» has no source in
   «500 шт».
 - `validate.sources` skips the sections `Bans` and `Open questions` (names in RU and UK:
