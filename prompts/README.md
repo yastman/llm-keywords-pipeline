@@ -6,7 +6,7 @@ layout, `docs/validators.md` the full table of checks.
 | File | Once per |
 | --- | --- |
 | [intake.md](intake.md) | shop |
-| [structure.md](structure.md) | shop, before the keywords are split by category |
+| [structure.md](structure.md) | shop; its section 3, keyword export |
 | [prepare.md](prepare.md) | category and language |
 | [produce.md](produce.md) | category and language |
 | [deliver.md](deliver.md) | category and language |

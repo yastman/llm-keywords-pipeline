@@ -74,10 +74,10 @@ Site: https://shop.example. Collected: 2026-11-17.
 ## Categories
 Source: https://shop.example, 2026-11-17. Approved: owner, 2026-11-19, «...», structure.md.
 
-| Category | Parent | URL | Products | Status |
-| --- | --- | --- | --- | --- |
-| Шоколадні цукерки | - | https://shop.example/shokoladni-tsukerky | 42 | on the site |
-| Подарункові набори | - | - | 18 | not on the site yet, slug podarunkovi-nabory |
+| Category | Slug | Parent | URL | Products | Status |
+| --- | --- | --- | --- | --- | --- |
+| Шоколадні цукерки | shokoladni-tsukerky | - | https://shop.example/shokoladni-tsukerky | 42 | on the site |
+| Подарункові набори | podarunkovi-nabory | - | - | 18 | not on the site yet |
 
 ## Assortment
 - Бренди: X, Y. Source: https://shop.example/brands
@@ -148,8 +148,8 @@ remove the keyword from the groups of its file by hand.
 ```
 
 A keyword that fits no approved category (place `none` in `prompts/structure.md`) has no
-`_clean.json`: leave it out of the master CSV and, after the owner's answer, list it in `brief.md`
-under `Keyword rules`, one line per reason, without volumes. Sync does not apply that
+`_clean.json`: leave it out of the master CSV and, once the categories are approved, list it in `brief.md`
+under `Keyword rules`, one line per actual reason, without volumes. Sync does not apply that
 list. The category `uncategorized` is no place for it: `sync` skips such a row and the next `merge`
 deletes it.
 
