@@ -124,6 +124,25 @@ def test_meta_fields_are_checked(check, field):
     )
 
 
+@pytest.mark.parametrize(
+    ("lang", "word"),
+    [
+        *(("ru", word) for word in ("против", "вместо", "кроме", "либо", "лишь", "и")),
+        *(("uk", word) for word in ("проти", "замість", "крім", "серед", "навіть", "та")),
+    ],
+)
+def test_function_word_is_not_a_unit(check, lang, word):
+    assert check(f"5 {word} 10.", "5, 10", lang) == (0, [])
+    assert check(f"6 {word} 10.", "5, 10", lang) == _warning("number «6»")
+
+
+@pytest.mark.parametrize(
+    ("lang", "word"), [("ru", "раз"), ("uk", "разів"), ("ru", "мм"), ("uk", "шт"), ("ru", "грн")]
+)
+def test_unit_that_can_be_read_as_a_function_word_is_a_unit(check, lang, word):
+    assert check(f"5 {word}.", "5 кг", lang) == _warning(f"number «5 {word}»")
+
+
 def test_russian_page_uses_russian_word_forms(check):
     assert check("В ящике 36 мешка.", "По 36 мешков", lang="ru") == (0, [])
 
@@ -164,7 +183,7 @@ def test_link_label_is_not_a_marker(check, label):
 SITE = '[project]\nsite = "{}"\n'
 
 
-@pytest.mark.parametrize("site", ["shop.example", "https://shop.example"])
+@pytest.mark.parametrize("site", ["shop.example", "https://shop.example", "www.shop.example"])
 @pytest.mark.parametrize(
     "address",
     [
@@ -177,6 +196,12 @@ SITE = '[project]\nsite = "{}"\n'
         "https://other.example/tea",
         "//cdn.example/tea",
         "mailto:a@other.example",
+        "tel:+380000000000",
+        "#types",
+        "candy",
+        "./delivery",
+        "https://www.shop.example/candy",
+        "https://www.other.example/tea",
     ],
 )
 def test_known_or_external_link_passes(check, site, address):
@@ -191,11 +216,19 @@ def test_known_or_external_link_passes(check, site, address):
         ("/delivery", "/delivery-kyiv, docs/delivery і https://other.example/delivery"),
         ("/page?id=7", "/page?id=8"),
         ("https://shop.example/tea", ""),
+        ("https://www.shop.example/tea", ""),
+        ("tea", ""),
+        ("./tea", ""),
     ],
 )
 def test_unknown_internal_link_warns(check, address, brief):
     project = SITE.format("shop.example")
     assert check(f"[Сюди]({address})", brief, project=project) == _warning(f"link {address}")
+
+
+@pytest.mark.parametrize("link", ["[Чай]()", "[Чай]( )"])
+def test_link_without_an_address_warns(check, link):
+    assert check(link) == (1, ["WARNING text: link «Чай» has no address"])
 
 
 def test_bare_address_is_a_link_not_words(check):
@@ -218,10 +251,12 @@ def test_category_of_the_other_language_is_not_a_target(check, data_root):
         *((name, "Ціна".encode("cp1251")) for name in ("brief.md", "page.md", "meta.json")),
         ("meta.json", b"[]"),
         ("meta.json", b"{"),
+        ("meta.json", b"{}"),
+        ("meta.json", b'{"h1": "H1", "title": "Title"}'),
     ],
 )
 def test_unreadable_file_exits_2_with_its_path(data_root, capsys, name, body):
-    files = {"brief.md": b"", "page.md": b"", "meta.json": b"{}", name: body}
+    files = {"brief.md": b"", "page.md": b"text", "meta.json": b'{"meta": {}}', name: body}
     for file, content in files.items():
         if content is not None:
             (data_root / file).write_bytes(content)
@@ -237,9 +272,9 @@ def test_unreadable_file_exits_2_with_its_path(data_root, capsys, name, body):
 
 def test_meta_field_of_a_wrong_type_exits_2(data_root, capsys):
     (data_root / "brief.md").write_bytes(b"")
-    (data_root / "page.md").write_bytes(b"")
+    (data_root / "page.md").write_bytes(b"text")
     path = data_root / "meta.json"
-    path.write_text(json.dumps({"h1": ["a"]}), encoding="utf-8")
+    path.write_text(json.dumps({"h1": ["a"], "meta": {}}), encoding="utf-8")
 
     with pytest.raises(SystemExit) as stop:
         main([str(data_root / "page.md"), "--meta", str(path)])

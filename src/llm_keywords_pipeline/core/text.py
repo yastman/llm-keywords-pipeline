@@ -11,7 +11,18 @@ Canonical implementations for:
 
 from __future__ import annotations
 
+import io
 import re
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+# A console or a pipe that is not UTF-8 has no ✅: print ? for it instead of a crash
+for stream in (sys.stdout, sys.stderr):
+    if isinstance(stream, io.TextIOWrapper):
+        encoding = "utf-8" if sys.platform == "win32" else None
+        stream.reconfigure(encoding=encoding, errors="replace")
 
 # =============================================================================
 # STOPWORDS (RU + UK)
@@ -314,6 +325,28 @@ def strip_front_matter(text: str) -> str:
     return _FRONT_MATTER_RE.sub("", text.removeprefix("\ufeff"))
 
 
+def read_text(path: Path | str) -> str:
+    """A UTF-8 file, with or without a BOM."""
+    return Path(path).read_text(encoding="utf-8-sig")
+
+
+def read_page(path: Path | str) -> str:
+    """The text of a page without its YAML header; a file with no text is an error."""
+    text = strip_front_matter(read_text(path))
+    if not text.strip():
+        raise ValueError("the file has no text")
+    return text
+
+
+def read_or_exit(path: Path | str, parse: Callable[[Any], Any]) -> Any:
+    """parse(path); a file it cannot read is one line and exit 2."""
+    try:
+        return parse(path)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        print(f"❌ {path}: {type(exc).__name__}: {exc}")
+        raise SystemExit(2) from exc
+
+
 def _strip_tables(text: str) -> str:
     """Drop whole table rows; a bar inside an ordinary line stays."""
     return _TABLE_ROW_RE.sub(" ", _BARE_TABLE_RE.sub(" ", text))
@@ -392,7 +425,7 @@ def extract_h1(text: str) -> str | None:
     Returns:
         H1 text without markup, or None if not found
     """
-    match = re.search(r"^#\s+(.+)$", text, re.MULTILINE)
+    match = re.search(r"^#[ \t]+(\S.*)$", text, re.MULTILINE)
     return match.group(1).strip() if match else None
 
 
@@ -406,7 +439,7 @@ def extract_h2s(text: str) -> list[str]:
     Returns:
         List of H2 texts without markup
     """
-    return re.findall(r"^##\s+(.+)$", text, re.MULTILINE)
+    return re.findall(r"^##[ \t]+(\S.*)$", text, re.MULTILINE)
 
 
 def extract_intro(text: str) -> str:

@@ -76,11 +76,12 @@ def test_with_keywords_reads_the_file_of_the_language(root, capsys, lang):
 def test_missing_keywords_file_is_exit_2(root, capsys, lang, other):
     _keywords_file(root, other)
 
-    code = main([_page(root, "Текст", 100), "--with-keywords", "konfety", "--lang", lang])
+    with pytest.raises(SystemExit) as stop:
+        main([_page(root, "Текст", 100), "--with-keywords", "konfety", "--lang", lang])
 
-    captured = capsys.readouterr()
-    assert (code, captured.out) == (2, "")
-    assert str(root / FOLDER[lang] / "konfety" / "data" / "konfety_clean.json") in captured.err
+    assert stop.value.code == 2
+    [line] = capsys.readouterr().out.splitlines()
+    assert str(root / FOLDER[lang] / "konfety" / "data" / "konfety_clean.json") in line
 
 
 @pytest.mark.parametrize("lang", ["ru", "uk"])
@@ -105,6 +106,8 @@ def test_primary_substring_density_sets_the_verdict(root, capsys, lang, total, c
         f"primary = {{ primary = {substrings} }}\nanti = {{ anti = {substrings} }}\n",
         encoding="utf-8",
     )
+    for slug in ("primary", "anti"):
+        (root / FOLDER[lang] / slug).mkdir(parents=True)
     page = _page(root, text, total)
 
     assert main([page, "--lang", lang, "--slug", "anti"]) == 0

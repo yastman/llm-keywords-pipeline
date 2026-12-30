@@ -7,14 +7,14 @@ page: `prompts/deliver.md`.
 
 | Command | Checks | Language |
 | --- | --- | --- |
-| `uv run llm-keywords-check-seo <file.md> "<main_keyword>"` | Main keyword in intro, upper limits of its frequency; H2 with it as information | from the path: `/uk/` in it or `uk/categories/` at its start → uk, else ru |
+| `uv run llm-keywords-check-seo <file.md> "<main_keyword>"` | Main keyword in intro, upper limits of its frequency; H2 with it as information | from the path, counted from the shop folder: `uk/` in it → uk, else ru |
 | `uv run llm-keywords-density <file.md> --slug <slug> --with-keywords <slug>` | Density of each category keyword except `commercial`, of words, stem groups and category substrings; spam | `--lang ru\|uk`, default below |
 | `uv run llm-keywords-audit-brands <file.md>` | Brands, cities, strict phrases in any case form, AI fluff | from the path |
 | `uv run llm-keywords-audit-water <file.md>` | Water, classic and academic nausea | `--lang ru\|uk`, default below |
 | `uv run python -m llm_keywords_pipeline.validate.content <file.md> "<main_keyword>" --with-analysis <slug>` | H1/H2 structure, keyword in H1 and intro, core coverage, water, blacklist, markdown lint; as information: `commercial` phrases found in the text, word count, FAQ | `--lang ru\|uk`, default below |
 | `uv run python -m llm_keywords_pipeline.validate.meta <meta.json> --keywords <_clean.json>` | H1 not empty and with the main keyword; title and description: length, main keyword, marketing words; colon in the title; client phrases in the description; brands, cities, strict phrases and AI fluff in all three, as in the text. Verdicts and the rules it does not check: `prompts/produce.md`, section Meta | `--lang ru\|uk`, else the meta's `"language"`, else the path, else ru |
 | `uv run python -m llm_keywords_pipeline.validate.uniqueness` | All categories of the data root against each other: same main keyword, H1, title or description (FAIL), same other keyword, main keywords that differ only in a preposition such as «для», or similar text (WARNING) | RU and UK, each apart; `--lang ru\|uk` for one |
-| `uv run python -m llm_keywords_pipeline.validate.sources <file.md> --meta <meta.json>` | Text and meta against `brief.md`: leftover `[ПІДТВЕРДИТИ…]`, `[ПОДТВЕРДИТЬ…]` or placeholder such as `{main_keyword}` (FAIL); number, Latin word or internal link with no source (WARNING). Latin words may also come from `[project] brand`, links from the category folders of the language | from the path |
+| `uv run python -m llm_keywords_pipeline.validate.sources <file.md> --meta <meta.json>` | Text and meta against `brief.md`: leftover `[ПІДТВЕРДИТИ…]`, `[ПОДТВЕРДИТЬ…]` or placeholder such as `{main_keyword}` (FAIL); number, Latin word or internal link with no source, link with no address (WARNING). Latin words may also come from `[project] brand`, links from the category folders of the language | from the path |
 | `uv run llm-keywords links` | All texts of one language, by the table `Categories` of `brief.md`: category no other text links to, link to a category outside the list, generic link text such as «тут» (all WARNING). Not a part of the one command for a page | `--lang ru\|uk`, default below |
 
 - `--lang` also picks the RU or UK `_clean.json`.
@@ -24,6 +24,14 @@ page: `prompts/deliver.md`.
   it coverage and the meta keyword check pass on zero keywords, and density counts no phrase.
 - Exit codes of the separate commands: 0 PASS, 1 WARNING, 2 FAIL. Exceptions:
   audit-brands exits 1 for any hit, and audit-water exits 0 on a WARNING, 1 on a BLOCKER.
+- A file a check cannot use is exit 2 with one line naming it: not UTF-8, a folder in its place,
+  broken JSON, or no keywords in the `_clean.json` of `--with-keywords`.
+- An empty text is never a PASS: audit-water exits 1 on it, the other checks of one text 2.
+- `density` and `audit-water` do not count table cells: a table repeats a unit or a type name in
+  each row for the reader, and with the cells a good comparison table would be spam.
+- So no limit holds for a word of a table, except the main keyword: check-seo counts it there too.
+- A slug with no category folder, in `--slug` or `[density.category_substrings]`, is a WARNING of
+  `density`: with a typo in the slug the rule checks nothing.
 - A broken `project.toml` is exit 2 in every command, with one line naming the file and the key
   or the parse error.
 - `LLM_KEYWORDS_PROJECT_ROOT` with no folder at its path is exit 2 in every command, with one line
@@ -37,6 +45,8 @@ page: `prompts/deliver.md`.
   to it.
 - With `[structure.l2_forbidden]` set there is a ninth command,
   `uv run python -m llm_keywords_pipeline.validate.structural`. It takes no arguments.
+- `validate.structural` exits 1 when `[structure.l2_forbidden]` names a slug with no category
+  folder; `check` does not report it.
 - Of the `[X]` rows of `validate.structural` only `L2 Forbidden` makes it exit 2: read the others
   in the output.
 - `links` tells a category by the last part of its URL, so `/ua/{slug}` and `/{slug}/` are one page.

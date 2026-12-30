@@ -18,7 +18,8 @@ SEO 2025 v7.3 (Shop Mode - Buying Guides)
 Usage:
     uv run llm-keywords-audit-water <file.md> [target_min] [target_max]
 
-Exit code: 0 = PASS или WARNING; 1 = BLOCKER, файл не найден или пустые метрики.
+Exit code: 0 = PASS или WARNING; 1 = BLOCKER, файл не найден или пустые метрики;
+2 = файл не читается.
 """
 
 from __future__ import annotations
@@ -31,7 +32,14 @@ from pathlib import Path
 from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS
 from llm_keywords_pipeline.core.keywords import MorphAnalyzer
 from llm_keywords_pipeline.core.project import exit_on_broken_project, only_language
-from llm_keywords_pipeline.core.text import UNITS, clean_markdown, get_stopwords, split_words
+from llm_keywords_pipeline.core.text import (
+    UNITS,
+    clean_markdown,
+    get_stopwords,
+    read_or_exit,
+    read_text,
+    split_words,
+)
 
 try:
     from natasha import Doc, Segmenter
@@ -208,9 +216,7 @@ def calculate_metrics_from_text(text: str, lang: str = "ru") -> dict | None:
 
 def calculate_metrics(file_path: str | Path, lang: str = "ru") -> dict | None:
     """Calculate metrics from file."""
-    with open(file_path, encoding="utf-8") as f:
-        text = f.read()
-    return calculate_metrics_from_text(text, lang)
+    return calculate_metrics_from_text(read_or_exit(file_path, read_text), lang)
 
 
 def check_water(
@@ -235,9 +241,9 @@ def water_verdict(
     Returns:
         PASS, WARNING или FAIL (BLOCKER или пустые метрики)
     """
-    print(f"📊 Анализ качества текста: {Path(file_path).name}\n")
-
     metrics = calculate_metrics(file_path, lang)
+
+    print(f"📊 Анализ качества текста: {Path(file_path).name}\n")
 
     if not metrics:
         print("❌ Текст не содержит кириллических слов")

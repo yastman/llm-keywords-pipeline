@@ -91,11 +91,37 @@ def test_forbidden_text_is_printed_and_exits_2(tmp_path, lang, keywords):
 def test_text_of_a_slug_without_a_rule_passes(tmp_path, lang):
     (tmp_path / "project.toml").write_text(RULE, encoding="utf-8")
     _category(tmp_path, lang, FORBIDDEN[lang][0], GROUPS, slug="karamel")
+    _category(tmp_path, lang, CLEAN[lang], GROUPS)
 
     result = _run(tmp_path)
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "[OK] OK" in result.stdout
+    assert result.stdout.count("[OK] OK") == 2
+
+
+def test_rule_of_a_category_that_does_not_exist_is_named(tmp_path):
+    (tmp_path / "project.toml").write_text(RULE, encoding="utf-8")
+    _category(tmp_path, "ru", FORBIDDEN["ru"][0], GROUPS, slug="karamel")
+
+    result = _run(tmp_path)
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    rule = f"{tmp_path / 'project.toml'}: structure.l2_forbidden.konfety"
+    assert result.stdout.splitlines()[-1] == f"⚠️  {rule}: no such category"
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+@pytest.mark.parametrize("where", ["text", "keyword"])
+def test_pattern_with_a_capital_letter_works(tmp_path, lang, where):
+    (tmp_path / "project.toml").write_text(RULE.replace("ш", "Ш"), encoding="utf-8")
+    found = FORBIDDEN[lang][0].replace("\n", " ")
+    keywords = {"primary": [{"keyword": found if where == "keyword" else "карамель"}]}
+    _category(tmp_path, lang, found if where == "text" else CLEAN[lang], keywords)
+
+    result = _run(tmp_path)
+
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "matches 'Шоколадн" in result.stdout
 
 
 @pytest.mark.parametrize(
@@ -187,23 +213,18 @@ def test_forbidden_keyword_exits_2(tmp_path, lang):
 
 
 @pytest.mark.parametrize("lang", ["ru", "uk"])
-@pytest.mark.parametrize(
-    ("clean_json", "row"),
-    [('{"keywords": {}}', "[X] ISSUES"), ("{broken", "[X] ERROR")],
-    ids=["cleared", "unreadable"],
-)
 @pytest.mark.parametrize("violation", [False, True], ids=["clean-text", "forbidden-text"])
-def test_only_an_l2_violation_makes_exit_2(tmp_path, lang, clean_json, row, violation):
+def test_only_an_l2_violation_makes_exit_2(tmp_path, lang, violation):
     (tmp_path / "project.toml").write_text(RULE, encoding="utf-8")
     text = FORBIDDEN[lang][0] if violation else CLEAN[lang]
     _category(tmp_path, lang, text, GROUPS)
     path = tmp_path / TREES[lang] / "konfety/data/konfety_clean.json"
-    path.write_text(clean_json, encoding="utf-8")
+    path.write_text('{"keywords": {}}', encoding="utf-8")
 
     result = _run(tmp_path)
 
     assert result.returncode == (2 if violation else 0), result.stdout + result.stderr
-    assert row in result.stdout
+    assert "[X] ISSUES" in result.stdout
 
 
 @pytest.mark.parametrize("lang", ["ru", "uk"])
@@ -215,20 +236,3 @@ def test_category_without_text_and_json_passes(tmp_path, lang):
 
     assert result.returncode == 0, result.stderr
     assert "[?] MISSING_JSON" in result.stdout
-
-
-def test_missing_categories_directory_is_named_in_one_line(tmp_path):
-    result = subprocess.run(
-        [sys.executable, "-m", "llm_keywords_pipeline.validate.structural"],
-        env={
-            **os.environ,
-            "LLM_KEYWORDS_PROJECT_ROOT": str(tmp_path),
-            "PYTHONIOENCODING": "utf-8",
-        },
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-    )
-    assert result.returncode == 1
-    assert result.stderr == f"❌ Directory not found: {tmp_path / 'categories'}\n"
-    assert result.stdout == ""

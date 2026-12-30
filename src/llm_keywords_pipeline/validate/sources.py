@@ -5,9 +5,8 @@ Read-only. The language comes from the path of the text, as in check-seo.
 
 import argparse
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
 from urllib.parse import urlsplit
 
 from llm_keywords_pipeline.core import config
@@ -17,13 +16,16 @@ from llm_keywords_pipeline.core.project import exit_on_broken_project, get_proje
 from llm_keywords_pipeline.core.text import (
     STOPWORDS_RU,
     STOPWORDS_UK,
-    strip_front_matter,
+    read_page,
     strip_link_destinations,
 )
+from llm_keywords_pipeline.core.text import read_or_exit as _read
+from llm_keywords_pipeline.core.text import read_text as _read_text
 from llm_keywords_pipeline.validate.seo import detect_language
 
 _MARKER_RE = re.compile(r"\[(?:ПІДТВЕРДИТИ|ПОДТВЕРДИТЬ)\b[^\]]*\](?!\()|\{[a-z_]+\}", re.IGNORECASE)
-_LINK_RE = re.compile(r"(?<!!)\[[^\]]+\]\(\s*<?([^)\s>]+)")
+# The address may be empty
+_LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\(\s*<?([^)\s>]*)")
 _URL_RE = re.compile(r"https?://[^\s<>()\[\]|\"'«»`*]+")
 _BRIEF_ADDRESS_RE = re.compile(r"(?:https?://|(?<![\w/:.])/)[^\s<>()\[\]|\"'«»`*]*")
 
@@ -46,22 +48,9 @@ _NUMBER_RE = re.compile(
 )
 
 
-def _read(path: Path, parse: Callable[[Path], Any]) -> Any:
-    """parse(path); a file it cannot read is one line and exit 2."""
-    try:
-        return parse(path)
-    except (OSError, ValueError, TypeError, AttributeError) as exc:
-        print(f"❌ {path}: {type(exc).__name__}: {exc}")
-        raise SystemExit(2) from exc
-
-
-def _read_text(path: Path) -> str:
-    return path.read_text(encoding="utf-8-sig")
-
-
 def _read_meta(path: Path) -> dict[str, str]:
     data = read_json(path)
-    tags = data.get("meta", {})
+    tags = data["meta"]
     fields = {
         "h1": data.get("h1"),
         "title": tags.get("title"),
@@ -73,7 +62,15 @@ def _read_meta(path: Path) -> dict[str, str]:
     return {name: value for name, value in fields.items() if value}
 
 
-def _numbers(text: str) -> Iterator[tuple[str, str, str]]:
+def _is_function_word(word: str, morph: MorphAnalyzer) -> bool:
+    """A preposition, a conjunction or a particle: «5 против 10» has no unit «против»."""
+    if word in STOPWORDS_RU | STOPWORDS_UK:
+        return True
+    parts = {p.tag.POS for p in morph._morph.parse(word)} if morph._morph else set()
+    return "PREP" in parts or ("NOUN" not in parts and not parts.isdisjoint({"CONJ", "PRCL"}))
+
+
+def _numbers(text: str, morph: MorphAnalyzer) -> Iterator[tuple[str, str, str]]:
     """(as written, value, unit) of each number; the unit is "" without a word after it."""
     text = _LIST_MARKER_RE.sub("\n", text)
     # A heading ends its paragraph: the next line does not continue it
@@ -82,7 +79,7 @@ def _numbers(text: str) -> Iterator[tuple[str, str, str]]:
     for m in _NUMBER_RE.finditer(text):
         value = m["number"].replace(",", ".")
         unit = (m["unit"] or "").lower().replace("’", "'").replace("ʼ", "'")
-        if not unit or unit in STOPWORDS_RU | STOPWORDS_UK:
+        if not unit or _is_function_word(unit, morph):
             yield m["number"], value, ""
         else:
             yield f"{m['number']} {m['unit']}", value, unit
@@ -96,26 +93,30 @@ class Sources:
         brief = _NO_FACTS_RE.sub("", brief)
         self.morph = MorphAnalyzer(lang)
         self.units: dict[str, set[str]] = {}
-        for _, value, unit in _numbers(brief):
+        for _, value, unit in _numbers(brief, self.morph):
             self.units.setdefault(value, set()).add(unit)
         words = _LATIN_RE.findall(f"{brief} {project.brand} FAQ")
         self.words = {word.casefold() for word in words}
         site = project.site
-        self.host = urlsplit(site if "//" in site else f"//{site}").netloc.lower()
+        self.host = self._host(site if "//" in site else f"//{site}")
         self.addresses = {
             self._internal(address.rstrip(".,;:!?")) for address in _BRIEF_ADDRESS_RE.findall(brief)
         }
         root = config.PROJECT_ROOT / "uk" if lang == "uk" else config.PROJECT_ROOT
         self.slugs = {path.name for path in (root / "categories").glob("*/")}
 
+    @staticmethod
+    def _host(address: str) -> str:
+        return urlsplit(address).netloc.lower().removeprefix("www.")
+
     def _internal(self, address: str) -> tuple[str, str] | None:
         """Path and query of an address on the site; None for an external one."""
         parts = urlsplit(address)
-        if parts.netloc.lower() not in ("", self.host) or not (
-            parts.netloc or parts.path.startswith("/")
-        ):
+        host = self._host(address)
+        # Without a host: mailto: and #anchor lead to no page, «candy» is an address on the site
+        if host not in ("", self.host) or not (host or (parts.path and not parts.scheme)):
             return None
-        return parts.path.rstrip("/"), parts.query
+        return f"/{parts.path.lstrip('./')}".rstrip("/"), parts.query
 
     def _has_number(self, value: str, unit: str) -> bool:
         """The brief has the number, with the same word after it when the page has one."""
@@ -134,14 +135,19 @@ class Sources:
         """(FAIL or WARNING, what is wrong) for a text or one meta field, each once."""
         findings = [("FAIL", f"leftover marker {m[0]}") for m in _MARKER_RE.finditer(text)]
         text = _MARKER_RE.sub(" ", text)
-        links = _LINK_RE.findall(text)
+        links = []
+        for label, address in _LINK_RE.findall(text):
+            if address:
+                links.append(address)
+            else:
+                findings.append(("WARNING", f"link «{label}» has no address"))
         text = strip_link_destinations(text)
         links += [url.rstrip(".,;:!?") for url in _URL_RE.findall(text)]
         text = _URL_RE.sub(" ", text)
 
         unsourced = [
             f"number «{shown}»"
-            for shown, value, unit in _numbers(text)
+            for shown, value, unit in _numbers(text, self.morph)
             if not self._has_number(value, unit)
         ]
         unsourced += [
@@ -169,7 +175,7 @@ def main(argv: list[str] | None = None, footer: bool = True) -> int:
     exit_on_broken_project()
 
     brief = _read(config.PROJECT_ROOT / "brief.md", _read_text)
-    places = {"text": strip_front_matter(_read(Path(args.file), _read_text))}
+    places = {"text": _read(args.file, read_page)}
     if args.meta:
         places.update(_read(args.meta, _read_meta))
 

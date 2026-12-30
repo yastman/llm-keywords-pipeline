@@ -21,13 +21,15 @@ import re
 import sys
 from pathlib import Path
 
+from llm_keywords_pipeline.core import config
 from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS
 from llm_keywords_pipeline.core.keywords import KeywordMatcher, keyword_matches_text
 from llm_keywords_pipeline.core.project import exit_on_broken_project
 from llm_keywords_pipeline.core.text import (
     extract_h2s,
     extract_intro,
-    strip_front_matter,
+    read_or_exit,
+    read_page,
     strip_link_destinations,
 )
 
@@ -54,10 +56,14 @@ def detect_language(file_path: str) -> str:
 
     Returns:
         'uk' если в пути есть сегмент uk/ (начало uk/categories/ или /uk/), иначе 'ru';
-        shop-uk/categories/ — не сегмент uk/
+        shop-uk/categories/ — не сегмент uk/. Путь файла в папке магазина — от этой папки:
+        uk/ выше неё ничего не значит
     """
     # Normalize path separators for consistent matching
     normalized = file_path.replace("\\", "/")
+    path = Path(normalized).resolve()
+    if path.is_relative_to(config.PROJECT_ROOT):
+        normalized = f"/{path.relative_to(config.PROJECT_ROOT).as_posix()}"
     if normalized.startswith("uk/categories/") or "/uk/" in normalized:
         return "uk"
     return "ru"
@@ -198,8 +204,7 @@ def check_seo_structure(file_path: str, keyword: str) -> tuple[str, dict]:
     lang = detect_language(file_path)
 
     # Читаем файл
-    with open(file_path, encoding="utf-8") as f:
-        text = strip_front_matter(f.read())
+    text = read_or_exit(file_path, read_page)
 
     # Запускаем проверки
     intro_check = check_keyword_in_intro(text, keyword, lang=lang)
@@ -228,10 +233,13 @@ def main(argv: list[str] | None = None, footer: bool = True) -> int:
     argv = sys.argv[1:] if argv is None else argv
 
     help_requested = "-h" in argv or "--help" in argv
-    if help_requested or len(argv) < 2:
+    if help_requested or len(argv) != 2 or any(arg.startswith("-") for arg in argv):
         print('Usage: uv run llm-keywords-check-seo <file.md> "<main_keyword>"')
         print('Example: uv run llm-keywords-check-seo content.md "активная пена"')
-        return 0 if help_requested else 2
+        if help_requested:
+            return 0
+        print(f"❌ Нужны файл и ключ в кавычках, получено: {' '.join(argv) or 'ничего'}")
+        return 2
 
     exit_on_broken_project()
 
@@ -242,6 +250,8 @@ def main(argv: list[str] | None = None, footer: bool = True) -> int:
         print(f"❌ File not found: {file_path}")
         return 2
 
+    status, results = check_seo_structure(file_path, keyword)
+
     lang = detect_language(file_path)
     print(f"\n{'=' * 60}")
     print("SEO Structure Check")
@@ -250,8 +260,6 @@ def main(argv: list[str] | None = None, footer: bool = True) -> int:
     print(f"Keyword: {keyword}")
     print(f"Language: {lang.upper()}")
     print(f"{'=' * 60}\n")
-
-    status, results = check_seo_structure(file_path, keyword)
 
     # Вывод результатов
     print("1. KEYWORD В INTRO:")

@@ -117,3 +117,22 @@ def test_skipped_heading_level_is_shown_before_other_violations(tmp_path, capsys
     shown = [line for line in capsys.readouterr().out.splitlines() if "- Line " in line]
     assert "- Line 27: MD001" in shown[0]
     assert ["«" in line for line in shown] == [True, False, False]
+
+
+def test_lint_that_breaks_is_a_warning_without_a_traceback(tmp_path, caplog) -> None:
+    md = tmp_path / "doc.md"
+    md.write_text(f"{_CLEAN_DOC}\n## Виды\n\n1. * 1. \t\n", encoding="utf-8")
+
+    result = content.validate_content(str(md), "активная пена")
+
+    assert result["checks"]["md_lint"]["overall"] == "ERROR"
+    assert "md_lint: error" in result["summary"]["warnings"]
+    assert result["summary"]["overall"] == "WARNING"
+    assert "Traceback" not in caplog.text
+
+
+def test_empty_headings_are_not_counted() -> None:
+    result = content.check_structure("# Пена\n\nВступление.\n\n# \n\n## \n\nАбзац.\n")
+
+    assert (result["h1_count"]["count"], result["h2_count"]["count"]) == (1, 0)
+    assert result["overall"] == "FAIL"
