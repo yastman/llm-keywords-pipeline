@@ -35,13 +35,13 @@ class TestCalculateMetrics:
         assert result is not None
         assert result["water_percent"] == 30.0  # 1 of 8 words x 2.4
 
-    def test_classic_nausea_is_positive(self):
-        """Classic nausea should be positive."""
+    def test_repeats_of_a_word_are_one_lemma_in_any_context(self):
         text = "Пена пена пена для мойки пена автомобиля пена"
         result = calculate_metrics_from_text(text, lang="ru")
 
         assert result is not None
-        assert result["classic_nausea"] > 0
+        assert (result["most_common_lemma"], result["max_frequency"]) == ("пена", 5)
+        assert result["classic_nausea"] == math.sqrt(5)
 
     def test_empty_text_returns_none(self):
         """Empty text should return None."""
@@ -84,6 +84,30 @@ class TestWaterCalculation:
         # All but "мойки" and "кузова"
         assert (result["water_count"], result["total_words"]) == (10, 12)
         assert result["water_percent"] == 200.0
+
+    def test_ru_forms_of_stopwords_are_water(self):
+        text = "Это и есть то что нужно для того чтобы было хорошо и правильно"
+        result = calculate_metrics_from_text(text, lang="ru")
+
+        assert result is not None
+        # All but "хорошо" and "правильно"
+        assert (result["water_count"], result["total_words"]) == (11, 13)
+
+    @pytest.mark.parametrize(
+        ("lang", "word", "water"),
+        [
+            ("ru", "нужно", 1),
+            ("ru", "нужный", 0),
+            ("ru", "позволяют", 1),  # the list has only the form «позволяет»
+            ("uk", "буде", 1),
+            ("uk", "будуть", 0),  # UK water is counted by form only
+        ],
+    )
+    def test_water_of_one_word(self, lang, word, water):
+        result = calculate_metrics_from_text(f"Карамель {word}", lang)
+
+        assert result is not None
+        assert result["water_count"] == water
 
 
 class TestNauseaCalculation:
@@ -239,6 +263,7 @@ def test_column_order_does_not_change_the_metrics(lang, cells):
     [
         ("ru", "есть есть есть был были"),
         ("ru", "будут будут быть быть"),
+        ("ru", "позволяют позволяют позволяют"),
         ("uk", "є є є був були"),
         ("uk", "будуть будуть бути бути"),
         ("uk", "може може можуть можуть"),

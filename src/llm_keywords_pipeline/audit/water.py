@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-Stage 8.1: Water and Nausea Calculator using NATASHA
+Stage 8.1: Water and Nausea Calculator
 
 SEO 2025 v7.3 (Shop Mode - Buying Guides)
 
 Рассчитывает метрики качества текста:
-- Вода (%) = (стоп-слова / всего слов) × 100 × 2.4 | Target: 40-75%
+- Вода (%) = (стоп-слова, для ru и их словоформы / всего слов) × 100 × 2.4 | Target: 40-75%
   2.4 — калибровка под Адвего; с порогами сравнивается уже умноженное значение
 - Классическая тошнота = √(частота самой частой леммы, кроме служебных слов) | Target: ≤3.5
   (BLOCKER >4.0)
@@ -33,18 +33,10 @@ from llm_keywords_pipeline.core.project import exit_on_broken_project
 from llm_keywords_pipeline.core.text import clean_markdown, get_stopwords, split_words
 
 try:
-    from natasha import Doc, MorphVocab, NewsEmbedding, NewsMorphTagger, Segmenter
-
-    NATASHA_FULL = True
-except ImportError:
-    try:
-        from natasha import Doc, MorphVocab, Segmenter
-
-        NATASHA_FULL = False
-    except ImportError as e:
-        print(f"❌ Ошибка импорта: {e}")
-        print("\nУстановите зависимости: uv sync")
-        NATASHA_FULL = False
+    from natasha import Doc, MorphVocab, Segmenter
+except ImportError as e:
+    print(f"❌ Ошибка импорта: {e}")
+    print("\nУстановите зависимости: uv sync")
 
 # Кэш для тяжёлых объектов Natasha
 _NLP_CACHE: dict = {}
@@ -68,11 +60,6 @@ def get_nlp_pipeline():
     if "initialized" not in _NLP_CACHE:
         _NLP_CACHE["segmenter"] = Segmenter()
         _NLP_CACHE["morph_vocab"] = _make_morph_vocab()
-        if NATASHA_FULL:
-            emb = NewsEmbedding()
-            _NLP_CACHE["morph_tagger"] = NewsMorphTagger(emb)
-        else:
-            _NLP_CACHE["morph_tagger"] = None
         _NLP_CACHE["initialized"] = True
     return _NLP_CACHE
 
@@ -129,30 +116,20 @@ def calculate_metrics_from_text(text: str, lang: str = "ru") -> dict | None:
     stopwords = set(get_stopwords(lang))
     stopwords.update(ADDITIONAL_STOP_WORDS)
 
-    # Получаем кэшированные объекты NLP
-    nlp = get_nlp_pipeline()
-    segmenter = nlp["segmenter"]
-    morph_vocab = nlp["morph_vocab"]
-    morph_tagger = nlp["morph_tagger"]
+    morph = MorphAnalyzer(lang)
 
     # Очистить от markdown
     clean_text = clean_markdown(text)
 
     if lang == "uk":
         # razdel (natasha Segmenter) рвёт слова с апострофом (п'ять → п ' ять),
-        # а natasha-морфология — только русская: для uk свой split_words + pymorphy3 uk
+        # поэтому для uk свой split_words
         words = [w for w in split_words(clean_text) if re.match(r"[а-яёіїєґ]+", w.lower())]
         if not words:
             return None
-        uk_morph = MorphAnalyzer("uk")
-        lemmas = [uk_morph.get_lemma(w) for w in words]
     else:
         doc = Doc(clean_text)
-        doc.segment(segmenter)
-
-        # Применяем морфологический анализ (если доступен полный Natasha)
-        if morph_tagger:
-            doc.tag_morph(morph_tagger)
+        doc.segment(get_nlp_pipeline()["segmenter"])
 
         if not doc.tokens:
             return None
@@ -169,22 +146,8 @@ def calculate_metrics_from_text(text: str, lang: str = "ru") -> dict | None:
 
         words = [token.text for token in cyrillic_tokens]
 
-        # ЛЕММАТИЗАЦИЯ (natasha — русская морфология)
-        lemmas = []
-        for token in cyrillic_tokens:
-            if morph_tagger and hasattr(token, "pos"):
-                token.lemmatize(morph_vocab)
-                if token.lemma:
-                    lemmas.append(token.lemma)
-                else:
-                    lemmas.append(token.text.lower())
-            else:
-                parsed = morph_vocab(token.text.lower())
-                if parsed:
-                    lemmas.append(parsed[0].normal)
-                else:
-                    lemmas.append(token.text.lower())
-
+    # Лемма по одному слову, без контекста: повторы слова всегда дают одну лемму
+    lemmas = [morph.get_lemma(w) for w in words]
     total_words = len(words)
     words_lower = [word.lower() for word in words]
 
@@ -192,7 +155,17 @@ def calculate_metrics_from_text(text: str, lang: str = "ru") -> dict | None:
     # Калибровочный коэффициент для соответствия Адвего (Natasha ~22% → Адвего ~52%)
     ADVEGO_MULTIPLIER = 2.4
 
-    water_count = sum(1 for word in words_lower if word in stopwords)
+    if lang == "uk":
+        stop_lemmas = stopwords
+        water_count = sum(1 for word in words_lower if word in stopwords)
+    else:
+        # Леммы самих стоп-слов: «мне» → «я», «позволяет» → «позволять»
+        stop_lemmas = {morph.get_lemma(word) for word in stopwords}
+        water_count = sum(
+            1
+            for word, lemma in zip(words_lower, lemmas, strict=True)
+            if word in stopwords or lemma in stop_lemmas
+        )
     water_percent_raw = (water_count / total_words) * 100
     # Одно деление: raw * 2.4 даёт 39.99999999999999 вместо 40
     water_percent = water_count * (100 * ADVEGO_MULTIPLIER) / total_words
@@ -203,7 +176,7 @@ def calculate_metrics_from_text(text: str, lang: str = "ru") -> dict | None:
     significant_lemma_counts = Counter(
         lemma
         for word, lemma in zip(words_lower, lemmas, strict=True)
-        if word not in stopwords and lemma not in stopwords
+        if word not in stopwords and lemma not in stop_lemmas
     )
 
     if significant_lemma_counts:
@@ -282,7 +255,7 @@ def water_verdict(
     Returns:
         PASS, WARNING или FAIL (BLOCKER или пустые метрики)
     """
-    print(f"📊 Анализ качества текста (NATASHA): {Path(file_path).name}\n")
+    print(f"📊 Анализ качества текста: {Path(file_path).name}\n")
 
     metrics = calculate_metrics(file_path, lang)
 
@@ -297,9 +270,7 @@ def water_verdict(
 
     # 1. ВОДА
     print(f"💧 ВОДА (Адвего): {metrics['water_percent']:.1f}%")
-    print(
-        f"   Raw (Natasha): {metrics['water_percent_raw']:.1f}% × 2.4 = {metrics['water_percent']:.1f}%"
-    )
+    print(f"   Raw: {metrics['water_percent_raw']:.1f}% × 2.4 = {metrics['water_percent']:.1f}%")
     print(f"   Стоп-слова: {metrics['water_count']} из {metrics['total_words']}")
     print(f"   Цель: {target_min:g}-{target_max:g}%")
 
@@ -373,7 +344,7 @@ def water_verdict(
     print("   (вспомогательная метрика)")
 
     print()
-    print("ℹ️ Морфология: Natasha (ru), pymorphy3 (uk)")
+    print("ℹ️ Морфология: pymorphy3")
 
     return verdict
 
