@@ -10,6 +10,7 @@ Site: {SITE}
 
 ## Facts
 - Доставка: Київ. Source: {SITE}/dostavka.
+- Драже й ірис: Україна. Source: {SITE}/drazhe, {SITE}/iris, {SITE}/nabory
 
 ## Categories
 | Category | Slug | Parent | URL | Products | Status |
@@ -108,16 +109,23 @@ def test_category_text_may_link_to_home_and_outside_the_site(shop, data_root, ad
     assert shop(home=BOTH, tsukerky=f"[SweetBox]({address})") == (0, [])
 
 
-@pytest.mark.parametrize("address", ["/karamel-na-palychtsi", "/dostavka"])
-def test_address_cited_as_a_source_is_no_target_for_a_category_text(shop, data_root, address):
+@pytest.mark.parametrize(
+    ("page", "address"),
+    [
+        ("home", "/karamel-na-palychtsi"),
+        ("tsukerky", "/karamel-na-palychtsi"),
+        ("tsukerky", "/dostavka"),
+    ],
+)
+def test_address_cited_as_a_source_is_no_link_target(shop, data_root, page, address):
     """After a rename a fact keeps the old address of the category as its source."""
     brief = BRIEF + f"\n## Assortment\n- Льодяники: 15 г. Source: {SITE}/karamel-na-palychtsi\n"
     (data_root / "brief.md").write_text(brief, encoding="utf-8")
 
-    assert shop(home=BOTH, tsukerky=f"# Цукерки\n\n[Льодяники]({address})\n") == (
+    assert shop(**{"home": BOTH, page: f"{BOTH}\n\n[Льодяники]({address})\n"}) == (
         1,
         [
-            f"WARNING uk/categories/tsukerky/content/tsukerky_uk.md:3: {address} "
+            f"WARNING uk/categories/{page}/content/{page}_uk.md:3: {address} "
             "is not in the category list of brief.md"
         ],
     )
@@ -152,6 +160,14 @@ def test_pages_told_apart_by_the_query(shop, data_root):
         f"{page}3 is not in the category list of brief.md",
         "no other text links to it",
     ]
+
+
+def test_listed_address_with_a_query_on_the_root_is_not_the_home_page(shop, data_root):
+    address = f"{SITE}/?route=product/category&path=1"
+    brief = BRIEF.replace(f"{SITE}/tsukerky |", f"{address} |")
+    (data_root / "brief.md").write_text(brief, encoding="utf-8")
+
+    assert shop(home=f"[Цукерки]({address}), [шоколад](/shokolad)") == (0, [])
 
 
 @pytest.mark.parametrize("label", ["тут", "здесь", "Детальніше", "**Подробнее** →", "читати\nдалі"])
