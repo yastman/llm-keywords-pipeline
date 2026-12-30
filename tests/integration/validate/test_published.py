@@ -5,6 +5,7 @@ import subprocess
 import sys
 import threading
 import time
+import zlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -102,6 +103,10 @@ def test_markup_and_typography_of_the_site_are_no_difference(check, site):
 
 def test_line_break_dropped_by_the_site_is_no_difference(check):
     assert check(("<br />", ""))[0] == 0
+
+
+def test_empty_heading_above_all_text_of_the_site(check):
+    assert check(("<nav>", "<h2></h2><nav>"))[0] == 0
 
 
 def test_foreign_title_and_noindex_are_both_named(check):
@@ -206,6 +211,133 @@ def test_rewritten_start_is_shown_with_and_without_a_like_product(check, shop, c
     assert "Льодяники X 15 г |" not in out
 
 
+@pytest.mark.parametrize(
+    ("replaced", "where"),
+    [
+        (
+            [("1&nbsp;000 г", "500 г")],
+            "   page: 500 г\n"
+            "   where: after the heading «Як обрати», table row «Велика | 1 000 г»\n\n",
+        ),
+        (
+            [("<h2>Доставка</h2>", "")],
+            "in its place)\n   where: after the heading «Як обрати»\n\n",
+        ),
+        ([(INTRO, "Нове.")], "Нове.)\n   where: before the first heading\n\n"),
+        (
+            [(LAST, "")],
+            ")\n   where: after the heading «Доставка», the last block of the text\n\n",
+        ),
+        (
+            [("Чорний шоколад", "Білий шоколад")],
+            "подарунків\n   where: after the heading «Як обрати»\n"
+            "   link in the file: [Чорний шоколад](/chornyi-shokolad)\n\n",
+        ),
+    ],
+    ids=["cell", "heading", "start", "last", "link"],
+)
+def test_place_of_a_difference_in_the_file(check, replaced, where):
+    code, out = check(*replaced)
+
+    assert (code, out.count("❌"), out.count("where: ")) == (1, 1, 1), out
+    assert where in out
+
+
+def test_links_of_a_missing_last_paragraph(check, shop):
+    _write_text(shop, LAST, "Додайте [прибори](/prybory) та **[стакани](/stakany)**.")
+
+    code, out = check()
+
+    assert code == 1
+    assert (
+        "   where: before the first heading, the last block of the text\n"
+        "   link in the file: [прибори](/prybory)\n   link in the file: [стакани](/stakany)\n"
+    ) in out
+
+
+def test_heading_repeated_in_the_menu_is_the_missing_one(check):
+    code, out = check(("<h2>Доставка</h2>", ""), ('<h2 id="how"><b>Як обрати</b></h2>', ""), MENU)
+
+    assert (code, out.count("❌")) == (1, 2), out
+    assert "   file: Як обрати\n   page: (nothing in its place)\n" in out
+    assert "   file: SweetBox продає" not in out
+
+
+@pytest.mark.parametrize("intro", ["Оптом.", "Цукерки."], ids=["shorter", "equal"])
+@pytest.mark.parametrize("tag", ["nav", "div"])
+def test_missing_heading_of_the_menu_after_a_short_intro(check, shop, intro, tag):
+    _write_text(shop, intro, "## Доставка", LAST)
+
+    code, out = check((INTRO, intro), ("<h2>Доставка</h2>", ""), ("nav>", f"{tag}>"))
+
+    assert (code, out.count("❌"), out.count("file: ")) == (1, 1, 1), out
+    assert "   file: Доставка\n" in out
+
+
+@pytest.mark.parametrize("home", ["SweetBox", "<nav>SweetBox</nav>"], ids=["menu", "nested menu"])
+def test_two_missing_headings_of_the_menu_on_a_page_with_another_h1(check, shop, home):
+    _write_text(shop, "Оптом.", "## Доставка", "## Оплата", LAST)
+
+    code, out = check(
+        (INTRO, "Оптом."),
+        ("<h2>Доставка</h2>", ""),
+        ("Доставка</a>", "Доставка</a><p>Оплата</p>"),
+        ('<a href="/">SweetBox</a>', home),
+        ("  оптом</h1>", " </h1>"),
+    )
+
+    assert (code, out.count("❌"), out.count("file: ")) == (1, 2, 3), out
+    assert "   file: Доставка\n   file: Оплата\n" in out
+
+
+@pytest.mark.parametrize("tag", ["nav", "div"])
+def test_heading_of_the_menu_when_the_text_is_cut_after_the_intro(check, shop, tag):
+    _write_text(shop, "Продаємо оптом.", "## Доставка", LAST)
+
+    code, out = check((TEXT, "<p>Продаємо оптом.</p>"), ("nav>", f"{tag}>"))
+
+    assert (code, out.count("❌")) == (1, 1), out
+    assert f"   file: Доставка\n   file: {LAST}\n" in out
+    assert "file: Продаємо оптом." not in out
+
+
+def test_text_starts_after_the_first_h1_of_the_file(check):
+    assert check(("<footer>", "<h1>Шоколадні цукерки оптом</h1><footer>"))[0] == 0
+
+
+def test_text_above_another_h1_is_compared(check):
+    code, out = check(("  оптом</h1>", " </h1>"), ("<footer>", "<h1>Іграшки</h1><footer>"))
+
+    assert (code, out.count("❌")) == (1, 1), out
+    assert "❌ H1\n" in out
+
+
+def test_end_tag_of_no_h1(check):
+    assert check(("<nav>", "</h1><nav>"))[0] == 0
+
+
+def test_missing_row_with_the_same_weight_as_the_row_above(check, shop):
+    table = "| Вид | Вага |\n| --- | --- |\n| Шоколадні | 500 г |\n| Желейні | 500 г |"
+    _write_text(shop, table, LAST)
+
+    code, out = check(
+        ("<td>Коробка</td>", "<td>Вид</td>"),
+        ("Мала", "Шоколадні"),
+        ("<tr><td>Велика</td><td>1&nbsp;000 г</td></tr>", ""),
+    )
+
+    assert (code, out.count("❌"), out.count("where: ")) == (1, 1, 1), out
+    assert "   file: Желейні\n   file: 500 г\n" in out
+    assert "table row «Желейні | 500 г»\n" in out
+
+
+def test_extra_end_tag_of_a_menu_does_not_hide_the_text(check):
+    assert check(("</nav>", "</nav></nav>"))[0] == 0
+
+
+MENU = ('<a href="/dostavka">Доставка</a>', "<p>Як обрати</p>")
+
+
 def _write_text(shop, *blocks):
     path = shop / "uk" / "categories" / "tsukerky" / "content" / "tsukerky_uk.md"
     path.write_text("\n\n".join(["# Шоколадні цукерки оптом", *blocks]), encoding="utf-8")
@@ -226,6 +358,9 @@ def test_page_with_none_of_the_text(check, site):
 
     assert code == 1
     assert f"   file: {LAST}\n   page: (no text block matched whole)\n" in out
+    assert "table row «Велика | 1 000 г»\n" in out
+    assert "   link in the file: [Чорний шоколад](/chornyi-shokolad)\n" in out
+    assert "after the heading «Доставка», the last block of the text\n" in out
 
 
 @pytest.mark.parametrize("value", ["noindex", "NONE", "googlebot: noindex, nofollow"])
@@ -236,6 +371,27 @@ def test_header_closes_from_indexing(check, site, value):
 
     assert (code, out.count("❌")) == (1, 1), out
     assert f"❌ Closed from indexing: X-Robots-Tag: {value}\n" in out
+
+
+def test_ban_for_googlebot_in_a_meta_tag(check):
+    code, out = check(("</head>", '<meta name="googlebot" content="noindex"></head>'))
+
+    assert (code, out.count("❌")) == (1, 1), out
+    assert "❌ Closed from indexing: meta googlebot: noindex\n" in out
+
+
+def test_gzip_nobody_asked_for_is_read(shop, site):
+    site.headers = [("Content-Encoding", "gzip")]
+    site.body = zlib.compress(SAME.encode(), wbits=31)
+
+    assert main(["tsukerky", "--lang", "uk"]) == 0
+
+
+@pytest.mark.parametrize("encoding", ["gzip", "br"], ids=["broken gzip", "other"])
+def test_compressed_answer_that_cannot_be_read(check, site, encoding):
+    site.headers = [("Content-Encoding", encoding)]
+
+    assert f"{site.url}: cannot read the page" in _one_line(check())
 
 
 @pytest.mark.parametrize("status", [404, 503])
@@ -315,6 +471,20 @@ def test_no_brief(check, shop):
     (shop / "brief.md").unlink()
 
     assert "brief.md" in _one_line(check())
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "encoding", "reason"),
+    [
+        (" 42 | on the site |", " 42 |", "utf-8", "brief.md: line 8: "),
+        ("", "", "cp1251", "brief.md: 'utf-8' codec"),
+    ],
+    ids=["short row", "cp1251"],
+)
+def test_brief_that_cannot_be_read(check, shop, old, new, encoding, reason):
+    (shop / "brief.md").write_bytes(BRIEF.replace(old, new).encode(encoding))
+
+    assert reason in _one_line(check())
 
 
 def test_password(check, site):
@@ -461,8 +631,9 @@ def test_broken_project_toml_is_one_line(shop, site, capsys):
         (["А", "Б", "В"], ["Б", "В", "А"], ["А"]),
         (["Да", "Б", "В"], ["Б", "В", "Да", "Да", "Да"], ["Да"]),
         (["Вага 10"], ["Вага 100"], ["Вага 10"]),
+        (["А", "А Б", "Б"], ["А", "Б"], ["А Б"]),
     ],
-    ids=["repeated", "moved", "one block used once", "part of a line"],
+    ids=["repeated", "moved", "one block used once", "part of a line", "two lines or one block"],
 )
 def test_missing_blocks(blocks, lines, missing):
     found = find_blocks(blocks, "\n".join(lines))
@@ -475,6 +646,10 @@ def test_found_blocks_stand_next_to_each_other():
     found = find_blocks(["А", "Б"], "\n".join(["А", "В", "А", "Б", "А"]))
 
     assert found == {0: (4, 5), 1: (6, 7)}
+
+
+def test_the_first_of_two_equal_blocks_is_found_above_the_next_block():
+    assert find_blocks(["А", "Б", "А"], "А\nБ") == {0: (0, 1), 1: (2, 3)}
 
 
 def test_national_domain_in_ascii():
