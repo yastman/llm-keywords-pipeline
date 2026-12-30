@@ -101,7 +101,15 @@ COMMERCIAL_MODIFIERS: list[str] = [
 # =============================================================================
 
 # AI-fluff phrases (regex, lowercase) that should trigger WARNING, by text language.
-# UK is a direct translation of RU.
+# UK is a direct translation of RU, except the phrases under a source name, taken from (both MIT):
+# - avoid-ai-writing-russian: https://github.com/ormeilu/avoid-ai-writing-russian
+#   commit a56fbfa462c7df71efa03abd1e0fabf390163d27
+#   Copyright (c) 2026 Conor Bronsdon, Copyright (c) 2026 Ilya Lubenets
+# - humanizer-ua: https://github.com/MADEVAL/humanizer-ua
+#   commit 2daab95e3ee6d7a6cb8f42835af300ed84459d2e
+#   Copyright (c) 2026 Yevhen Leonidov
+# Only phrases that a category text loses nothing without: "играет важную роль" (compares
+# selection criteria) or "на протязі" (a draught) stay out.
 AI_FLUFF_PATTERNS: dict[str, list[str]] = {
     "ru": [
         r"в этой статье",
@@ -124,6 +132,27 @@ AI_FLUFF_PATTERNS: dict[str, list[str]] = {
         r"безусловно",
         r"несомненно",
         r"очевидно, что",
+        # avoid-ai-writing-russian
+        r"резюмируя",
+        r"исходя из вышеизложенного",
+        r"из всего вышесказанного",
+        r"нельзя не сказать",
+        r"(?:стоит|важно|необходимо|следует) подчеркнуть, что",
+        r"(?:хочется|хотелось бы) (?:отметить|подчеркнуть), что",
+        r"реальность такова, что",
+        r"примечательно, что",
+        r"давайте (?:рассмотрим|разбер[её]м\b|посмотрим|погрузимся|поговорим)",
+        r"открыва(?:ет|ют) новые горизонты",
+        r"на качественно новый уровень",
+        r"представляем вашему вниманию",
+        r"таким образом, можно (?:сделать вывод|заключить|утверждать)",
+        r"в целом,? можно сказать",
+        r"вне всякого сомнения",
+        r"бесспорно\b",
+        r"(?:откровенно|честно) говоря,",
+        r"одно можно сказать (?:точно|наверняка)",
+        r"но и это (?:ещ[её] )?не вс[её][.:!]",
+        r"(?<!так\s)как известно,",
     ],
     "uk": [
         r"[ву] цій статті",
@@ -146,6 +175,13 @@ AI_FLUFF_PATTERNS: dict[str, list[str]] = {
         r"безумовно",
         r"безсумнівно",
         r"очевидно, що",
+        # humanizer-ua
+        r"сьогодні як ніколи",
+        r"(?:варто|слід|необхідно|важливо) (?:зауважити|відзначити|підкреслити|наголосити), що",
+        r"як відомо,",
+        r"відкрива(?:є|ють) нові горизонти",
+        r"давайте (?:подивимо(?:ся|сь)|зануримо(?:ся|сь)|почнемо|розглянемо)",
+        r"[ву] кінці кінців",
     ],
 }
 

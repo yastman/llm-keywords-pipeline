@@ -1,7 +1,10 @@
 import json
 import tempfile
+from itertools import product
 from pathlib import Path
 from unittest.mock import patch
+
+import pytest
 
 from llm_keywords_pipeline.audit import ner_brands
 from llm_keywords_pipeline.audit.ner_brands import (
@@ -11,6 +14,115 @@ from llm_keywords_pipeline.audit.ner_brands import (
     is_false_positive_location,
 )
 from llm_keywords_pipeline.core.project import ProjectConfig
+
+# Phrases from the two MIT lists named in core/config.py, "a|b" for the variants of a word
+ADDED_FLUFF = {
+    "ru": [
+        "резюмируя",
+        "исходя из вышеизложенного",
+        "из всего вышесказанного",
+        "нельзя не сказать",
+        "стоит|важно|необходимо|следует подчеркнуть, что",
+        "хочется отметить|подчеркнуть, что",
+        "хотелось бы отметить|подчеркнуть, что",
+        "реальность такова, что",
+        "примечательно, что",
+        "давайте рассмотрим|разберем|разберём|посмотрим|погрузимся|поговорим",
+        "открывает|открывают новые горизонты",
+        "на качественно новый уровень",
+        "представляем вашему вниманию",
+        "таким образом, можно сделать вывод",
+        "таким образом, можно заключить|утверждать",
+        "в целом, можно сказать",
+        "в целом можно сказать",
+        "вне всякого сомнения",
+        "бесспорно",
+        "откровенно|честно говоря,",
+        "одно можно сказать точно|наверняка",
+        "но и это не всё:",
+        "но и это не все.",
+        "но и это ещё|еще не всё!",
+        "как известно,",
+    ],
+    "uk": [
+        "сьогодні як ніколи",
+        "варто|слід|необхідно|важливо зауважити|відзначити|підкреслити|наголосити, що",
+        "як відомо,",
+        "відкриває|відкривають нові горизонти",
+        "давайте подивимося|подивимось|зануримося|зануримось|почнемо|розглянемо",
+        "в|у кінці кінців",
+    ],
+}
+
+# Ordinary sentences that share words with the source lists
+ORDINARY_SENTENCES = {
+    "ru": [
+        "В резюме теста указан срок высыхания.",
+        "Исходя из площади, берите литр.",
+        "Из всего набора нужен малый круг.",
+        "Нельзя не закрывать крышку.",
+        "Важно подчеркнуть глаза тонкой линией.",
+        "Стоит подчеркнуть что-то одно.",
+        "Если хочется отметить что-то особенное вдвоём, возьмите небольшую коробку трюфелей.",
+        "Реальность такова: краска темнеет.",
+        "Примечательно выглядит матовый слой.",
+        "Давайте краске высохнуть.",
+        "Ключ открывает новые замки.",
+        "Поставьте полку на новый уровень.",
+        "Представляем новый вкус.",
+        "Таким образом можно заключить картину в рамку.",
+        "В целом можно взять и меньший круг.",
+        "Вне сезона храните лодку в чехле.",
+        "Бесспорное отличие в цвете.",
+        "Выбирайте марку, честно говорящую о составе.",
+        "Одно можно взять на пробу.",
+        "На полке три вида, но и это не все вкусы.",
+        "Берите набор без орехов, так как известно, что они вызывают аллергию.",
+        "Срок, как известно из этикетки, один год.",
+        "При выборе конфет для подарка упаковка играет важную роль, а для выпечки важнее состав.",
+    ],
+    "uk": [
+        "Сьогодні як завжди свіжа випічка.",
+        "Варто відзначити день народження тортом.",
+        "Варто підкреслити щось одне.",
+        "Якщо важливо відзначити щось особисте, оберіть набір цукерок із листівкою для власного побажання.",
+        "Склад, як відомо з етикетки, простий.",
+        "Ключ відкриває нові замки.",
+        "Давайте дитині одну цукерку.",
+        "В кінці випікання вимкніть духовку.",
+        "Для подарунка паковання відіграє важливу роль, а для випічки важливіший склад.",
+    ],
+}
+
+
+def _variants(phrase: str) -> list[str]:
+    """Each phrase of the "a|b c|d" notation; a comma after a group belongs to every variant."""
+    words = []
+    for word in phrase.split():
+        comma = "," if word.endswith(",") else ""
+        words.append([variant + comma for variant in word.removesuffix(",").split("|")])
+    return [" ".join(combo) for combo in product(*words)]
+
+
+class TestAddedFluff:
+    @pytest.mark.parametrize(
+        ("lang", "phrase"), [(lang, p) for lang, items in ADDED_FLUFF.items() for p in items]
+    )
+    def test_added_phrase_is_found_once(self, lang, phrase):
+        for variant in _variants(phrase):
+            results = check_blacklist(f"Первый абзац.\n\n{variant.capitalize()} текст.", lang)
+            assert [item["entity"] for item in results["ai_fluff"]] == [variant]
+            assert results["strict_phrases"] == []
+
+    def test_phrase_of_an_older_pattern_is_counted_once(self):
+        assert len(check_blacklist("Давайте разберёмся вместе.")["ai_fluff"]) == 1
+
+    @pytest.mark.parametrize(
+        ("lang", "sentence"),
+        [(lang, s) for lang, items in ORDINARY_SENTENCES.items() for s in items],
+    )
+    def test_similar_ordinary_sentence_is_not_found(self, lang, sentence):
+        assert check_blacklist(sentence, lang)["ai_fluff"] == []
 
 
 class TestCheckNerBrands:
