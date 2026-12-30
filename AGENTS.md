@@ -47,7 +47,7 @@ $LLM_KEYWORDS_PROJECT_ROOT/
   uk/categories/{slug}/...                   same for UK; text is content/{slug}_uk.md
   data/ru_semantics_master.csv               master CSV (RU): keyword,volume,category,type,use_in
   data/uk_semantics_master.csv               master CSV (UK), same columns
-  key_all.csv                                volume export (RU): columns "Ключевое слово","Показов в месяц"
+  key_all.csv                                volume export (RU), columns: [volumes] of project.toml
   uk_key_all.csv                             volume export (UK), same columns
   <[paths] semantics_csv>                    structure CSV (L1:/L2:/L3: rows), optional
 ```

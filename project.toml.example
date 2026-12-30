@@ -7,12 +7,18 @@
 [project]
 brand = "SweetBox"            # meta title suffix " | SweetBox", unset = no suffix; validate.sources: a confirmed Latin name
 site = "shop.example"         # validate.sources: links to this host are internal; unset = only "/..." links
-languages = ["uk", "ru"]      # one language: the default of --lang; else the default is ru, and `llm-keywords check` needs --lang
+# One language: the default of --lang; else the default is ru, and `llm-keywords check` needs --lang.
+# validate.uniqueness and validate.meta do not read it: docs/validators.md, column Language.
+languages = ["uk", "ru"]
 
 [paths]
 # Structure CSV, relative to the data root. `llm-keywords brief --list` (ru) and
 # extract.export_uk_texts use it when set, else the category folders.
 semantics_csv = "data/structure.csv"
+
+[volumes]                     # `llm-keywords volumes`: columns of key_all.csv and uk_key_all.csv
+keyword_column = "Keyword"    # unset = «Ключевое слово»
+volume_column = "Volume"      # unset = «Показов в месяц»
 
 [meta]
 # Regexes validate.meta looks for in the description: prompts/produce.md, section Meta.
@@ -20,7 +26,9 @@ required_phrases = { uk = ["\\bопт(ом)?\\b"], ru = [] }
 recommended_phrases = { uk = ["роздріб"] }
 # `llm-keywords meta`: title ending per language, "{keyword} — {ending} | {brand}"; a language not
 # listed = «купить» / «купити». No colon: validate.meta fails it. Keep it short: a title over the
-# limit takes the default ending. Name prices or availability only when brief.md confirms them.
+# limit takes the default ending. A title under 30 characters gets more words after the ending:
+# «, виды и характеристики» / «, види та характеристики».
+# Name prices or availability only when brief.md confirms them.
 title_tail = { uk = "купити оптом", ru = "купить оптом" }
 # `llm-keywords meta`: description per language; placeholders {keyword} {name} {types} {brand}.
 # Nothing is added to a template: its own text must reach the minimum length and hold the

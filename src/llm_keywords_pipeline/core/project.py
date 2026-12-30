@@ -36,6 +36,9 @@ class ProjectConfig:
     languages: tuple[str, ...] = ()
     # Structure CSV, relative to the data root; None = not set.
     semantics_csv: str | None = None
+    # Columns of the volume export, RU and UK.
+    keyword_column: str = "Ключевое слово"
+    volume_column: str = "Показов в месяц"
     # Meta description regexes per language; a language not listed requires none.
     required_phrases: dict[str, tuple[str, ...]] = field(default_factory=dict)
     recommended_phrases: dict[str, tuple[str, ...]] = field(default_factory=dict)
@@ -201,6 +204,7 @@ def load_project(root: Path) -> ProjectConfig:
         raise ProjectConfigError(f"{path}: invalid TOML: {exc}") from exc
     project = _table(data, "project", path)
     paths = _table(data, "paths", path)
+    volumes = _table(data, "volumes", path)
     meta = _table(data, "meta", path)
     markers = _table(data, "markers", path)
     synonyms = _table(data, "synonyms", path)
@@ -215,6 +219,10 @@ def load_project(root: Path) -> ProjectConfig:
         site=_str(project, "site", "project", path) or "",
         languages=_str_list(project.get("languages", []), "project.languages", path),
         semantics_csv=_str(paths, "semantics_csv", "paths", path),
+        keyword_column=_str(volumes, "keyword_column", "volumes", path)
+        or ProjectConfig.keyword_column,
+        volume_column=_str(volumes, "volume_column", "volumes", path)
+        or ProjectConfig.volume_column,
         required_phrases=_lang_lists(meta, "required_phrases", "meta", path, regex=True),
         recommended_phrases=_lang_lists(meta, "recommended_phrases", "meta", path, regex=True),
         title_tail=_str_map(meta.get("title_tail", {}), "meta.title_tail", path),

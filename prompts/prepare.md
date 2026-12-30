@@ -67,8 +67,12 @@ uv run llm-keywords synonyms cleanup --lang {lang}   # after you checked the rep
 - `volumes` writes the volumes of `key_all.csv` (`uk_key_all.csv` for `uk`) into the
   files. This volume export is a second file, not the keyword export of step 1, whose volumes are
   already in the master CSV: you need it only to refresh volumes later. It lies in the shop folder
-  itself, not in `sources/`, with that name and the two columns `AGENTS.md` lists. Run `merge`
-  after `volumes`, or the next sync writes the old CSV volumes back.
+  itself, not in `sources/`, with that name.
+- The volume export is a CSV in UTF-8 with commas between the cells, the column names in the first
+  line and a whole number in each volume cell: convert any other file first.
+- Its columns are «Ключевое слово» and «Показов в месяц»; other names go into `[volumes]` of
+  `project.toml`, one pair for both languages.
+- Run `merge` after `volumes`, or the next sync writes the old CSV volumes back.
 - `synonyms cleanup` removes near-duplicates, also those that differ in word order or in
   one of the words «для», «в», «на», «под», «с», «от», in every category of the language.
 - Before it, check each `Drop` in the file that `report` names: it means the same as its `Keep`.

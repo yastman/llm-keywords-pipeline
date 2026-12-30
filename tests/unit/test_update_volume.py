@@ -201,6 +201,73 @@ class TestCommand:
         assert result.stdout == ""
 
 
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+class TestExportColumns:
+    """[volumes] of project.toml names the columns of both exports."""
+
+    BOTH = '[volumes]\nkeyword_column = "Keyword"\nvolume_column = "Volume"\n'
+
+    def _run(self, root, lang, header, project):
+        """Exit code, output lines and volume of the only keyword after the command."""
+        uk = lang == "uk"
+        clean = root / ("uk/categories" if uk else "categories") / "x" / "data" / "x_clean.json"
+        clean.parent.mkdir(parents=True)
+        clean.write_text('{"keywords": [{"keyword": "a", "volume": 1}]}', encoding="utf-8")
+        export = root / ("uk_key_all.csv" if uk else "key_all.csv")
+        export.write_text(f"{header}\n1,a,10\n" if header else "", encoding="utf-8")
+        if project:
+            (root / "project.toml").write_text(project, encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, "-m", "llm_keywords_pipeline.cli", "volumes", "--lang", lang],
+            env={
+                **os.environ,
+                "LLM_KEYWORDS_PROJECT_ROOT": str(root),
+                "PYTHONIOENCODING": "utf-8",
+            },
+            capture_output=True,
+            encoding="utf-8",
+        )
+        volume = json.loads(clean.read_text(encoding="utf-8"))["keywords"][0]["volume"]
+        return result.returncode, (result.stdout + result.stderr).splitlines(), volume
+
+    @pytest.mark.parametrize(
+        ("header", "project"),
+        [
+            ("#,Ключевое слово,Показов в месяц", None),
+            ("#,Keyword,Volume", BOTH),
+            ("#,Ключевое слово,Volume", '[volumes]\nvolume_column = "Volume"\n'),
+            ("#,Keyword,Показов в месяц", '[volumes]\nkeyword_column = "Keyword"\n'),
+        ],
+        ids=["default", "both", "volume only", "keyword only"],
+    )
+    def test_reads_the_named_columns(self, tmp_path, lang, header, project):
+        code, lines, volume = self._run(tmp_path, lang, header, project)
+
+        assert (code, volume) == (0, 10), lines
+
+    @pytest.mark.parametrize(
+        ("header", "project", "missing"),
+        [
+            ("#,Keyword,Volume", None, ["Ключевое слово", "Показов в месяц"]),
+            ("#,Ключевое слово,Volume", None, ["Показов в месяц"]),
+            ("#,Keyword,Показов в месяц", BOTH, ["Volume"]),
+            ("", BOTH, ["Keyword", "Volume"]),
+        ],
+        ids=["both", "volume", "configured", "empty file"],
+    )
+    def test_missing_column_is_named_in_one_line(self, tmp_path, lang, header, project, missing):
+        code, lines, volume = self._run(tmp_path, lang, header, project)
+
+        assert (code, len(lines), volume) == (1, 1, 1), lines
+        assert f"no column {', '.join(map(repr, missing))}, the file has" in lines[0]
+
+    def test_broken_project_toml_is_one_line(self, tmp_path, lang):
+        code, lines, volume = self._run(tmp_path, lang, "#,Keyword,Volume", "[volumes\n")
+
+        assert (code, len(lines), volume) == (2, 1, 1), lines
+        assert str(tmp_path / "project.toml") in lines[0]
+
+
 class TestStatsTotalVolume:
     """stats.total_volume follows updated keyword volumes (both keyword shapes)."""
 
