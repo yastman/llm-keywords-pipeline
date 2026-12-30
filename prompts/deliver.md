@@ -81,6 +81,19 @@ Only these may stay:
 - a keyword shared with another page that fits both;
 - an absent phrase of `[meta] recommended_phrases` that does not fit the description.
 
+**Links of the shop**, once the pages of this run are ready:
+
+```bash
+uv run llm-keywords links --lang {lang}
+```
+
+Its findings are warnings and hold no page back. Run `check` again on each page you edit.
+
+- `no other text links to it`: add a link on another page only where it fits what the text says;
+  no such place, leave it and report it.
+- `not in the category list`: take the link off, keep the words.
+- `generic link text`: the link text names the category.
+
 ## 5. Report
 
 The files stay in the shop folder. Report:
@@ -92,6 +105,7 @@ Checks: the table and the RESULT line of `check`
 Numbers: the `Numbers` lines of `check`
 Warnings left: check, message, reason; or none
 Other pages (line only after a separate `validate.uniqueness` run): their conflicts; or none
+Links of the shop: findings of `llm-keywords links` left, reason; or none
 Review: done
 Owner questions: list; or none
 Files: the text and the meta

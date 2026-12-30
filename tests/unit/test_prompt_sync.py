@@ -150,6 +150,7 @@ def test_project_toml_example_passes_validate_meta(tmp_path, monkeypatch):
         ("sync.merge_master", "llm-keywords merge"),
         ("sync.semantics", "llm-keywords sync"),
         ("validate.content", None),
+        ("validate.links", "llm-keywords links"),
         ("validate.meta", None),
         ("validate.sources", None),
         ("validate.uniqueness", None),

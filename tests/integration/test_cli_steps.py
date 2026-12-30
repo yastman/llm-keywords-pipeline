@@ -20,6 +20,7 @@ STEPS = {
     "duplicates": "analyze.duplicates",
     "brief": "analyze.category",
     "meta": "generate.all_meta",
+    "links": "validate.links",
 }
 WORK = {
     "sync": ["--apply"],
@@ -29,11 +30,17 @@ WORK = {
     "duplicates": [],
     "brief": [SLUG, "--json"],
     "meta": ["--force"],
+    "links": [],
 }
 BROKEN = "[content_standards]\nhowto_steps = yes\n"
 
 
 def _data_root(root):
+    (root / "brief.md").write_text(
+        "| Category | Slug | URL | Status |\n| --- | --- | --- | --- |\n"
+        "| Главная | home | https://shop.example/ | on the site |\n",
+        encoding="utf-8",
+    )
     keywords = {"ru": "активная пена", "uk": "активна піна"}
     for lang, keyword in keywords.items():
         place_category(root, lang, SLUG)
