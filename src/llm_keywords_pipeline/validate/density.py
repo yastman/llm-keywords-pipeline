@@ -36,7 +36,12 @@ from typing import Any
 from llm_keywords_pipeline.core import config
 
 # Import from core
-from llm_keywords_pipeline.core.clean_json import keyword_groups, read_json
+from llm_keywords_pipeline.core.clean_json import (
+    FLAT_GROUP,
+    keyword_groups,
+    main_keyword,
+    read_clean_json,
+)
 from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS, get_data_path
 from llm_keywords_pipeline.core.keywords import KeywordMatcher, MorphAnalyzer, significant_tokens
 from llm_keywords_pipeline.core.project import (
@@ -328,34 +333,14 @@ def analyze_text(
 def load_keywords_from_json(slug: str, lang: str = "ru") -> list[str]:
     """Load the text keywords (not commercial: they are meta_only) of the language's _clean.json.
 
-    A file without them, or with an entry that has no phrase, is an error.
+    A file with no main keyword is an error.
     """
-    json_file = get_data_path(slug, clean=True, lang=lang)
-    data = read_json(json_file)
-
-    # Legacy form: keywords is a flat list
-    if isinstance(data.get("keywords"), list):
-        keywords = [kw["keyword"] for kw in data["keywords"]]
-        for kw in data.get("synonyms", []):
-            if isinstance(kw, dict):
-                keywords.append(kw.get("keyword", ""))
-
-    # Canonical form: keywords is a dict of groups
-    elif isinstance(data.get("keywords"), dict):
-        groups = keyword_groups(data)
-        if not groups.get("primary"):
-            raise ValueError("no main keyword")
-        roles = ("primary", "secondary", "supporting")
-        keywords = [kw["keyword"] for role in roles for kw in groups.get(role, [])]
-
-    # Oldest form: keywords_detailed
-    else:
-        keywords = [kw["phrase"] for kw in data.get("keywords_detailed", [])]
-
-    keywords = [k for k in keywords if k]
-    if not keywords:
-        raise ValueError("no keywords")
-    return keywords
+    data = read_clean_json(get_data_path(slug, clean=True, lang=lang))
+    if not main_keyword(data):
+        raise ValueError("no main keyword")
+    groups = keyword_groups(data)
+    roles = (FLAT_GROUP, "primary", "secondary", "supporting")
+    return [kw["keyword"] for role in roles for kw in groups.get(role, [])]
 
 
 # =============================================================================
@@ -456,6 +441,8 @@ def format_report(
             lines.append("❌ RESULT: SPAM DETECTED — плотность >3%, требуется оптимизация")
         elif analysis["warning_detected"]:
             lines.append("⚠️  RESULT: WARNING — плотность 2.5-3%, близко к порогу")
+        elif unknown := analysis.get("unknown_slugs"):
+            lines.append(f"⚠️  RESULT: WARNING — нет категории: {', '.join(unknown)}")
         else:
             lines.append("✅ RESULT: OK — плотность в норме")
         lines.append("=" * 70)
@@ -544,6 +531,7 @@ def main(argv: list[str] | None = None, footer: bool = True) -> int:
 
     # Main analysis
     analysis = analyze_text(text, top_n=args.top, slug=slug, lang=args.lang)
+    analysis["unknown_slugs"] = unknown
 
     # Check specific keywords if slug provided
     keywords_check = None

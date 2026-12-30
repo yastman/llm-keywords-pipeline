@@ -37,7 +37,7 @@ from llm_keywords_pipeline.audit.ner_brands import check_blacklist
 from llm_keywords_pipeline.audit.water import (
     calculate_metrics_from_text as calculate_water_and_nausea,
 )
-from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS
+from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS, get_data_path
 from llm_keywords_pipeline.core.keywords import (
     CoverageChecker,
     KeywordMatcher,
@@ -1068,7 +1068,9 @@ def main():
         core_keywords = keywords["core_keywords"]
         commercial_keywords = keywords["commercial_keywords"]
         if not keywords["primary"]:
-            _fail(f"{slug}: missing primary keyword, the `primary` group is empty", output_json)
+            clean = analysis["meta"]["source"] != "raw_json"
+            path = get_data_path(slug, clean=clean, lang=args.lang)
+            _fail(f"{slug}: missing primary keyword, `primary` is empty in {path}", output_json)
         if primary_keyword is None:
             primary_keyword = keywords["primary"]["keyword"]
 

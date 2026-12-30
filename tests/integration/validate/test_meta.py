@@ -459,8 +459,8 @@ class TestVerdicts:
         ("clean", "reason"),
         [
             ("{ broken", "Cannot load keywords file"),
-            ({"keywords": {"primary": [{"keyword": ""}]}}, "No main keyword in keywords file"),
-            ({"keywords": {"primary": [{"keyword": " "}]}}, "No main keyword in keywords file"),
+            ({"keywords": {"primary": [{"keyword": ""}]}}, "Cannot load keywords file"),
+            ({"keywords": {"primary": [{"keyword": " "}]}}, "Cannot load keywords file"),
         ],
     )
     def test_keyword_source_error_keeps_the_empty_h1_reason(self, lang, clean, reason, h1):
@@ -546,8 +546,7 @@ class TestVerdicts:
 
         code, out = self._run(str(broken), "--keywords", clean)
         assert code == 2
-        assert f"File: {broken}\n" in out
-        assert reason in out
+        assert out == f"❌ {broken}: Wrong meta file: {reason}\n"
 
         code, out = self._run(str(broken), "--keywords", clean, "--json")
         assert code == 2

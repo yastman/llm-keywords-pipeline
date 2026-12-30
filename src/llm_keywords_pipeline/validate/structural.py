@@ -2,7 +2,7 @@ import argparse
 import re
 from pathlib import Path
 
-from llm_keywords_pipeline.core.clean_json import keyword_entries, read_json
+from llm_keywords_pipeline.core.clean_json import keyword_entries, read_clean_json
 from llm_keywords_pipeline.core.config import CATEGORIES_DIR, PROJECT_ROOT
 from llm_keywords_pipeline.core.project import (
     PROJECT_FILE,
@@ -13,7 +13,6 @@ from llm_keywords_pipeline.core.text import (
     _BARE_TABLE_RE,
     _TABLE_ROW_RE,
     clean_markdown,
-    read_or_exit,
     read_page,
 )
 
@@ -50,44 +49,39 @@ def check_category(slug: str, lang: str = "ru") -> dict:
     forbidden = get_project().l2_forbidden.get(slug, ())
     issues = []
     if forbidden and text_path.exists():
-        for sentence in _sentences(read_or_exit(text_path, read_page)):
-            for pattern in forbidden:
-                if match := re.search(pattern, sentence.lower(), re.IGNORECASE):
-                    issues.append(f"L2 Forbidden in text: '{match.group()}' matches '{pattern}'")
+        try:
+            for sentence in _sentences(read_page(text_path)):
+                for pattern in forbidden:
+                    if match := re.search(pattern, sentence.lower(), re.IGNORECASE):
+                        issues.append(
+                            f"L2 Forbidden in text: '{match.group()}' matches '{pattern}'"
+                        )
+        except (OSError, ValueError) as exc:
+            issues.append(f"{text_path}: {exc}")
 
     if not json_path.exists():
-        return {
-            "slug": slug,
-            "status": "ISSUES" if issues else "MISSING_JSON",
-            "issues": issues,
-            "l2_violation": bool(issues),
-        }
+        return {"slug": slug, "status": "ISSUES" if issues else "MISSING_JSON", "issues": issues}
 
-    def parse(path: Path) -> tuple[str, list[str]]:
-        data = read_json(path)
-        # Default to L3 if not specified
-        return data.get("type", "L3"), [k["keyword"] for k in keyword_entries(data)]
+    data = {}
+    try:
+        data = read_clean_json(json_path)
+        if not keyword_entries(data):
+            issues.append(f"{json_path}: no keywords")
+    except (OSError, ValueError) as exc:
+        issues.append(str(exc))
 
-    cat_type, keywords = read_or_exit(json_path, parse)
-
+    keywords = [k["keyword"] for k in keyword_entries(data)]
     for kw in keywords:
         for pattern in forbidden:
             if re.search(pattern, kw.lower(), re.IGNORECASE):
                 issues.append(f"L2 Forbidden: '{kw}' matches '{pattern}'")
 
-    l2_violation = bool(issues)
-
-    # Check 2: Empty categories
-    if not keywords and cat_type != "Hub":  # Some hubs might be empty?
-        issues.append("Empty category (0 keywords)")
-
     return {
         "slug": slug,
         "status": "OK" if not issues else "ISSUES",
-        "type": cat_type,
+        "type": data.get("type", "L3"),  # Default to L3 if not specified
         "kw_count": len(keywords),
         "issues": issues,
-        "l2_violation": l2_violation,
     }
 
 
@@ -96,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
         prog="uv run python -m llm_keywords_pipeline.validate.structural",
         description="Look for the [structure] l2_forbidden patterns of project.toml in the texts "
         "and keywords of every category, RU and UK. Exit codes: 1 a pattern of a category that does "
-        "not exist, 2 a pattern is found or a failed run.",
+        "not exist, 2 a pattern is found, a file is unusable or a failed run.",
     ).parse_args(argv)
     exit_on_broken_project()
     trees = [(lang, _categories_dir(lang)) for lang in ("ru", "uk")]
@@ -131,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
     for slug in sorted(unknown):
         where = f"{PROJECT_ROOT / PROJECT_FILE}: structure.l2_forbidden.{slug}"
         print(f"⚠️  {where}: no such category")
-    if any(res["l2_violation"] for _, res in results):
+    if any(res["issues"] for _, res in results):
         return 2
     return 1 if unknown else 0
 

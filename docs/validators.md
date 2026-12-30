@@ -25,7 +25,9 @@ page: `prompts/deliver.md`.
 - Exit codes of the separate commands: 0 PASS, 1 WARNING, 2 FAIL. Exceptions:
   audit-brands exits 1 for any hit, and audit-water exits 0 on a WARNING, 1 on a BLOCKER.
 - A file a check cannot use is exit 2 with one line naming it: not UTF-8, a folder in its place,
-  broken JSON, or no keywords in the `_clean.json` of `--with-keywords`.
+  broken JSON, or a `_clean.json` with no keywords or with an entry that has no phrase.
+- So one category with no keywords in its `_clean.json` stops `validate.uniqueness`, and `check` of
+  every other page of that language fails, until you add keywords or remove the file.
 - An empty text is never a PASS: audit-water exits 1 on it, the other checks of one text 2.
 - `density` and `audit-water` do not count table cells: a table repeats a unit or a type name in
   each row for the reader, and with the cells a good comparison table would be spam.
@@ -47,8 +49,6 @@ page: `prompts/deliver.md`.
   `uv run python -m llm_keywords_pipeline.validate.structural`. It takes no arguments.
 - `validate.structural` exits 1 when `[structure.l2_forbidden]` names a slug with no category
   folder; `check` does not report it.
-- Of the `[X]` rows of `validate.structural` only `L2 Forbidden` makes it exit 2: read the others
-  in the output.
 - `links` tells a category by the last part of its URL, so `/ua/{slug}` and `/{slug}/` are one page.
 - For the same reason `links` accepts a relative address such as `({slug})`, though on the site it
   may lead elsewhere: write addresses from `/`.

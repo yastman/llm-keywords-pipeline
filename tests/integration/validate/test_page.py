@@ -202,8 +202,8 @@ def test_wrong_type_in_the_meta_is_named(passing, capsys):
 
     assert (code, table["validate.meta"]) == (2, "FAIL")
     shown = out.split("##### validate.meta: FAIL")[1].split("#####")[0]
-    assert f"File: {passing['meta']}" in shown
-    assert "meta must be an object, not null" in shown
+    reason = "Wrong meta file: meta must be an object, not null"
+    assert shown.strip() == f"❌ {passing['meta']}: {reason}"
     assert "TypeError" not in shown
 
 
@@ -401,7 +401,7 @@ def test_missing_file_exits_2_with_its_path(passing, capsys, kind):
     ("body", "reason"),
     [
         ('{"keywords": {"primary": []}}', "no main keyword"),
-        ('{"keywords": {"primary": [{"keyword": ""}]}}', "no main keyword"),
+        ('{"keywords": {"primary": [{"keyword": ""}]}}', 'primary: must be {"keyword"'),
         ('{"keywords": ', "Expecting value"),
         ('{"keywords": [{"keyword": "піна", "volume": "1K"}]}', "the volume of «піна» is not a"),
     ],

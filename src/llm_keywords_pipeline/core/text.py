@@ -343,7 +343,9 @@ def read_or_exit(path: Path | str, parse: Callable[[Any], Any]) -> Any:
     try:
         return parse(path)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        print(f"❌ {path}: {type(exc).__name__}: {exc}")
+        # An error of read_clean_json names the file itself
+        named = str(exc).startswith(f"{path}: ")
+        print(f"❌ {exc}" if named else f"❌ {path}: {type(exc).__name__}: {exc}")
         raise SystemExit(2) from exc
 
 

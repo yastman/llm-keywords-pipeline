@@ -67,9 +67,13 @@ def run(shop, monkeypatch, capsys):
 
 
 def _stops(result, path):
+    """Exit 2 and one line with the path; validate.structural goes on to the end of its table."""
     code, out = result
-    assert (code, len(out.splitlines())) == (2, 1), out
-    assert str(path) in out
+    lines = out.splitlines()
+    if lines[0].startswith("CATEGORY"):
+        lines = [line for line in lines if line.startswith("   (!)")]
+    assert (code, len(lines)) == (2, 1), out
+    assert str(path) in lines[0]
 
 
 @pytest.mark.parametrize("module", CHECKS)
@@ -117,27 +121,63 @@ UNREADABLE = {
     "cp1251": '{"keywords": {"primary": [{"keyword": "конфеты"}]}}'.encode("cp1251"),
     "strings": b'{"keywords": {"primary": ["a"]}}',
     "no keyword field": b'{"keywords": {"primary": [{"volume": 5}]}}',
+    "number": b'{"keywords": {"primary": [{"keyword": 123}]}}',
+    "blank": b'{"keywords": {"primary": [{"keyword": " "}]}}',
+    "null group": b'{"keywords": {"primary": [{"keyword": "a"}], "supporting": null}}',
+    "no keys": b"{}",
+    "cleared": b'{"keywords": {"primary": [], "supporting": []}}',
+    "only synonyms": b'{"keywords": [], "synonyms": [{"keyword": "a"}]}',
 }
+CLEAN_READERS = ["validate.density", "validate.structural", "validate.uniqueness"]
+CLEAN_READERS += ["validate.content", "validate.meta"]
 
 
 @pytest.mark.parametrize("body", UNREADABLE.values(), ids=UNREADABLE)
-@pytest.mark.parametrize("module", ["validate.density", "validate.structural"])
+@pytest.mark.parametrize("module", CLEAN_READERS)
 def test_broken_clean_json(shop, run, module, body):
     shop["clean"].write_bytes(body)
+    args = []
+    if module == "validate.meta":
+        file = shop["project"].with_name("meta.json")
+        file.write_text('{"h1": "a", "meta": {"title": "a", "description": "a"}}', encoding="utf-8")
+        args = [str(file), "--keywords", str(shop["clean"])]
 
-    _stops(run(module), shop["clean"])
+    result = run(module, *args)
+
+    _stops(result, shop["clean"])
+    if module in ("validate.meta", "validate.content"):
+        code, out = run(module, *(args or [str(shop["text"]), *CHECKS[module]]), "--json")
+        found = json.loads(out)
+        reason = found["errors"][0] if module == "validate.meta" else found["error"]
+        assert code == 2
+        assert reason in result[1]
+        assert str(shop["clean"]) in reason
+
+
+def test_content_names_the_raw_json_with_no_main_keyword(shop, run):
+    raw = shop["clean"].with_name(f"{SLUG}.json")
+    shop["clean"].rename(raw)
+    raw.write_text("{}", encoding="utf-8")
+
+    _stops(run("validate.content"), raw)
+
+
+def test_legacy_flat_list_gives_density_its_keywords_without_the_synonyms(shop, run):
+    data = {"keywords": [{"keyword": KEYWORD}], "synonyms": [{"keyword": "трюфели"}]}
+    shop["clean"].write_text(json.dumps(data), encoding="utf-8")
+
+    _, out = run("validate.density", *[str(shop["text"]), *CHECKS["validate.density"]], "--json")
+
+    assert [row["keyword"] for row in json.loads(out)["keywords_check"]] == [KEYWORD]
 
 
 @pytest.mark.parametrize(
     "data",
     [
-        {},
         {"keywords": None},
-        {"keywords": []},
         {"keywords": {"primary": [], "secondary": [{"keyword": "трюфели"}]}},
-        {"keywords": {"primary": [{"keyword": ""}]}},
         {"keywords": {"primary": [{"keyword": "a"}], "supporting": [{"volume": 5}]}},
-        {"keywords_detailed": []},
+        {"keywords_detailed": [{"phrase": "a"}]},
     ],
     ids=str,
 )
@@ -202,6 +242,10 @@ def test_density_names_a_slug_with_no_category(shop, run, rule, args, named):
     assert code == (1 if named else 0), out
     assert ("no such category" in out) is bool(named)
     assert (named or "") in out
+    assert ("RESULT: OK" in out) is not bool(named)
+    code, out = run("validate.density", str(shop["text"]), *args, "--json")
+    found = json.loads(out[out.index("{") : out.rindex("}") + 1])["analysis"]["unknown_slugs"]
+    assert found == (["konfeti"] if named else [])
 
 
 @pytest.mark.parametrize("folders", [["categories"], ["uk/categories"], []])
@@ -223,8 +267,7 @@ def test_uniqueness_with_nothing_to_compare_is_not_a_pass(data_root, capsys, lan
 
     tree = data_root / ("uk/categories" if lang == "uk" else "categories")
     for slug in ("aaa", "bbb"):
-        (tree / slug / "data").mkdir(parents=True)
-        (tree / slug / "data" / f"{slug}_clean.json").write_text("{}", encoding="utf-8")
+        (tree / slug).mkdir(parents=True)
 
     assert uniqueness.main(["--lang", lang]) == 2
     assert capsys.readouterr().out == f"❌ No keywords, meta or texts in {tree}\n"

@@ -21,7 +21,6 @@ class TestCheckCategory:
             "slug": "nonexistent-slug-12345",
             "status": "MISSING_JSON",
             "issues": [],
-            "l2_violation": False,
         }
 
     @pytest.mark.parametrize("lang", ["ru", "uk"])
@@ -38,7 +37,6 @@ class TestCheckCategory:
             "type": "L3",
             "kw_count": 7,
             "issues": [],
-            "l2_violation": False,
         }
 
 
@@ -214,17 +212,30 @@ def test_forbidden_keyword_exits_2(tmp_path, lang):
 
 @pytest.mark.parametrize("lang", ["ru", "uk"])
 @pytest.mark.parametrize("violation", [False, True], ids=["clean-text", "forbidden-text"])
-def test_only_an_l2_violation_makes_exit_2(tmp_path, lang, violation):
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [
+        ('{"keywords": {"primary": [], "supporting": []}}', "no keywords"),
+        ('{"type": "Hub", "keywords": []}', "no keywords"),
+        ("{", "Expecting property name"),
+    ],
+    ids=["cleared", "hub", "broken"],
+)
+def test_bad_clean_json_is_named_and_the_list_goes_on(tmp_path, lang, violation, body, reason):
     (tmp_path / "project.toml").write_text(RULE, encoding="utf-8")
-    text = FORBIDDEN[lang][0] if violation else CLEAN[lang]
-    _category(tmp_path, lang, text, GROUPS)
+    _category(tmp_path, lang, FORBIDDEN[lang][0] if violation else CLEAN[lang], GROUPS)
+    _category(tmp_path, lang, CLEAN[lang], GROUPS, slug="zefir")
     path = tmp_path / TREES[lang] / "konfety/data/konfety_clean.json"
-    path.write_text('{"keywords": {}}', encoding="utf-8")
+    path.write_text(body, encoding="utf-8")
 
     result = _run(tmp_path)
 
-    assert result.returncode == (2 if violation else 0), result.stdout + result.stderr
-    assert "[X] ISSUES" in result.stdout
+    assert result.returncode == 2, result.stdout + result.stderr
+    [line] = [ln for ln in result.stdout.splitlines() if str(path) in ln]
+    assert f"{path}: {reason}" in line
+    assert ("L2 Forbidden in text" in result.stdout) is violation
+    assert "zefir" in result.stdout
+    assert "[OK] OK" in result.stdout
 
 
 @pytest.mark.parametrize("lang", ["ru", "uk"])

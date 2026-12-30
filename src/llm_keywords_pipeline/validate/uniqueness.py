@@ -36,20 +36,18 @@ def load_category(category: Path, lang: str) -> dict[str, Any]:
     slug = category.name
 
     def keywords(path: Path) -> dict:
-        try:
-            data = read_clean_json(path)
-        except ValueError as exc:  # it names the path itself
-            print(f"❌ {exc}")
-            raise SystemExit(2) from exc
+        data = read_clean_json(path)
         spellings = {
             duplicate_key(kw["keyword"], lang): kw["keyword"] for kw in keyword_entries(data)
         }
+        if not spellings:
+            raise ValueError("no keywords")
         main_key = main_words = None
         if main := main_keyword(data):
             main_key = duplicate_key(main["keyword"], lang)
             spellings[main_key] = main["keyword"]
             main_words = main_keyword_key(main["keyword"], lang)
-        return spellings and {"main": main_key, "main_words": main_words, "all": spellings}
+        return {"main": main_key, "main_words": main_words, "all": spellings}
 
     def meta(path: Path) -> dict:
         data = read_json(path)
