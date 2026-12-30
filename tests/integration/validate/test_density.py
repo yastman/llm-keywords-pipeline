@@ -15,7 +15,7 @@ class TestCheckKeywordDensity:
 
         assert result["keyword"] == "активная пена"
         assert (result["exact_count"], result["total_words"]) == (2, 9)
-        assert (result["exact_density"], result["status"]) == (22.22, "SPAM")
+        assert (result["exact_density"], result["status"]) == (22.22, "OK")
 
     def test_keyword_not_found(self):
         """Keyword not in text should have zero density."""
@@ -49,7 +49,7 @@ class TestAnalyzeText:
             "word": "пена",
             "count": 3,
             "density": 11.54,
-            "status": "SPAM",
+            "status": "OK",
         }
 
     def test_stem_frequencies(self):
@@ -71,25 +71,26 @@ class TestGetDensityStatus:
     """Tests for get_density_status function."""
 
     def test_ok_status(self):
-        """Low density should return OK."""
+        """Low density, or a high one within the 7 allowed uses, should return OK."""
         from llm_keywords_pipeline.validate.density import get_density_status
 
-        assert get_density_status(1.0) == "OK"
-        assert get_density_status(2.0) == "OK"
+        assert get_density_status(10, 1000) == "OK"
+        assert get_density_status(20, 1000) == "OK"
+        assert get_density_status(7, 100) == "OK"
 
     def test_warning_status(self):
         """Medium density should return WARNING."""
         from llm_keywords_pipeline.validate.density import get_density_status
 
-        assert get_density_status(2.6) == "WARNING"
-        assert get_density_status(2.9) == "WARNING"
+        assert get_density_status(26, 1000) == "WARNING"
+        assert get_density_status(29, 1000) == "WARNING"
 
     def test_spam_status(self):
         """High density should return SPAM."""
         from llm_keywords_pipeline.validate.density import get_density_status
 
-        assert get_density_status(3.1) == "SPAM"
-        assert get_density_status(5.0) == "SPAM"
+        assert get_density_status(31, 1000) == "SPAM"
+        assert get_density_status(8, 100) == "SPAM"
 
 
 class TestCalculateDensity:
@@ -205,7 +206,7 @@ def test_report_names_no_word_absent_from_the_page():
     """The advice once showed a car-battery stem to every shop."""
     from llm_keywords_pipeline.validate.density import analyze_text, format_report
 
-    report = format_report(analyze_text("Шоколадные конфеты оптом. " * 5))
+    report = format_report(analyze_text("Шоколадные конфеты оптом. " * 8))
 
     assert "Рекомендации" in report
     assert "аккумулятор" not in report

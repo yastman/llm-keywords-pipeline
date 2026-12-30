@@ -56,14 +56,7 @@ def root(data_root, monkeypatch):
 @pytest.fixture
 def passing(root):
     """Files of a UK page that every check passes."""
-    files = place_category(root, "uk", SLUG)
-    # One mention of water less: the density of the fixture text warns
-    text = files["content"].read_text(encoding="utf-8")
-    assert "проста вода їх не змиває" in text
-    files["content"].write_text(
-        text.replace("проста вода їх не змиває", "дощ їх не змиває"), encoding="utf-8"
-    )
-    return files
+    return place_category(root, "uk", SLUG)
 
 
 def _check(capsys, slug=SLUG, lang="uk"):
@@ -147,9 +140,9 @@ def test_numbers_of_the_report_are_shown_on_pass(passing, capsys):
     assert out.split("\n\n")[1].splitlines() == [
         "Numbers:",
         "main keyword «активна піна»: 1.56% OK",
-        "water: 63.1%",
-        "classic nausea: 2.45",
-        "academic nausea: 6.2%",
+        "water: 62.8%",
+        "classic nausea: 2.65",
+        "academic nausea: 7.1%",
     ]
 
 
@@ -193,7 +186,7 @@ def test_commercial_phrase_in_the_text_is_named_on_pass(root, capsys, lang, use_
 )
 def test_phrase_of_another_group_is_named_once_and_only_with_use_in(passing, capsys, groups, named):
     clean = json.loads(passing["clean"].read_text(encoding="utf-8"))
-    phrase = "дощ їх не змиває"
+    phrase = "проста вода їх не змиває"
     clean["keywords"]["commercial"] = []
     for group, use_in in groups.items():
         entry = {"keyword": phrase, "volume": 1} | ({"use_in": use_in} if use_in else {})
