@@ -175,10 +175,10 @@ def compare_with_old_csv(old_csv: Path, merged: list[dict]) -> tuple[list[str], 
     dropped, changed = [], []
     for key, rows in old.items():
         category, kind, kw_key = key
-        now = new.get(key)
-        if now is None and kind == "keyword":
-            now = new.get((category, "synonym", kw_key))
-        if now:
+        if key not in new and kind == "keyword":
+            key = (category, "synonym", kw_key)
+        if key in new:
+            now = new[key]
             was = max(rows, key=lambda r: [r[f] == now[f] for f in ("keyword", "volume", "use_in")])
             rows.remove(was)
             diff = []
