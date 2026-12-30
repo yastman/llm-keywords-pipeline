@@ -1,0 +1,8 @@
+[project]
+brand = "TentHill"
+site = "SITE"
+languages = ["ru", "uk"]
+
+[volumes]
+keyword_column = "Keyword"
+volume_column = "Volume"
