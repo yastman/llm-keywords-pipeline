@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import re
 import sys
 from collections import Counter, defaultdict
 from collections.abc import Sequence
@@ -13,11 +14,14 @@ from zipfile import BadZipFile
 from llm_keywords_pipeline.core.clean_json import parse_volume
 from llm_keywords_pipeline.core.duplicate_key import duplicate_key, spelling_key
 from llm_keywords_pipeline.core.project import exit_on_broken_project, get_project, only_language
-from llm_keywords_pipeline.sync.update_volume import check_columns, read_csv_rows
+from llm_keywords_pipeline.sync.update_volume import NO_VOLUME, check_columns, read_csv_rows
 
 RESULT_COLUMNS = ["keyword", "volume", "status", "merged_into", "marks"]
 # Letters the language does not have
 FOREIGN_LETTERS = {"ru": set("іїєґ"), "uk": set("ыэъё")}
+# What a tidy spelling lacks: a capital, a sign at the edge of a word («1,5» and «usb-c» are fine),
+# an apostrophe other than ', a second space
+UNTIDY_RE = re.compile(r"(?<!\w)[^\w\s]|[^\w\s](?!\w)|[ʼʹ′`’‘´‛\"”“]|\s(?=\s)")
 
 
 @dataclass
@@ -29,21 +33,47 @@ class Row:
 
 
 def read_excel_rows(path: Path, columns: Sequence[str]) -> list[dict[str, Any]]:
-    """Rows of the first sheet as {column: cell}, without the empty ones."""
+    """Rows of the first sheet as {column: cell}, without the empty ones; names the other sheets."""
     from openpyxl import load_workbook
     from openpyxl.utils.exceptions import InvalidFileException
 
+    if not path.stat().st_size:
+        sys.exit(f"❌ {path}: the file is empty")
     try:
-        cells = load_workbook(path, data_only=True).worksheets[0].iter_rows(values_only=True)
+        sheets = load_workbook(path, data_only=True).worksheets
     except (BadZipFile, InvalidFileException, KeyError, ValueError) as exc:
         sys.exit(f"❌ {path}: not a readable .xlsx file: {exc}")
-    header = ["" if cell is None else str(cell) for cell in next(cells, ())]
+    rows, *others = (
+        [
+            (number, row)
+            for number, row in enumerate(sheet.iter_rows(values_only=True), 1)
+            if any(cell is not None for cell in row)
+        ]
+        for sheet in sheets
+    )
+    for sheet, other in zip(sheets[1:], others, strict=True):
+        if other:
+            print(f"⚠️  Sheet «{sheet.title}» is not read, rows in it: {len(other)}")
+    header = ["" if cell is None else str(cell) for cell in rows[0][1]] if rows else []
     check_columns(path, header, columns)
-    return [
-        dict(zip(header, row, strict=True))
-        for row in cells
-        if any(cell is not None for cell in row)
-    ]
+    if not rows[1:]:
+        sys.exit(f"❌ {path}: the sheet is empty, no rows under the column names")
+    # openpyxl pads every row to the widest one of the sheet, the header too
+    while not header[-1].strip():
+        header.pop()
+    result = []
+    for number, row in rows[1:]:
+        beyond = [str(cell) for cell in row[len(header) :] if cell is not None]
+        if any(map(str.strip, beyond)):
+            sys.exit(
+                f"❌ {path}, row {number}: cells to the right of the last column name: {beyond}"
+            )
+        cells = dict(zip(header, row, strict=False))
+        for name in columns:
+            if "\n" in str(cells[name]):
+                sys.exit(f"❌ {path}, row {number}: a line break inside the cell {name!r}")
+        result.append(cells)
+    return result
 
 
 def load_export(path: Path) -> tuple[list[Row], int]:
@@ -55,7 +85,7 @@ def load_export(path: Path) -> tuple[list[Row], int]:
         raw = (read_excel_rows if excel else read_csv_rows)(path, columns)
     except FileNotFoundError:
         sys.exit(f"❌ File not found: {path}")
-    except (OSError, csv.Error) as exc:
+    except OSError as exc:
         sys.exit(f"❌ {path}: cannot read the file: {exc}")
     rows = []
     for cells in raw:
@@ -64,14 +94,22 @@ def load_export(path: Path) -> tuple[list[Row], int]:
             continue
         # The cell itself, not its text: Excel may hold 90.0
         volume = parse_volume(cells[project.volume_column])
-        if volume is None and cell not in ("", "-"):
+        if volume is None and cell not in NO_VOLUME:
             sys.exit(f"❌ {path}: the volume of «{keyword}» is not a number: {cell!r}")
         rows.append(Row(keyword, volume))
     return rows, len(raw) - len(rows)
 
 
 def clean(rows: list[Row], lang: str) -> None:
-    """Merge duplicates into the row with the highest volume and mark doubtful rows, in place."""
+    """Merge duplicates into the row with the highest volume and mark doubtful rows, in place.
+
+    Of equal volumes the tidiest spelling stays, then the first one.
+    """
+
+    def rank(row: Row) -> tuple[int, int]:
+        untidy = sum(map(str.isupper, row.keyword)) + len(UNTIDY_RE.findall(row.keyword))
+        return -1 if row.volume is None else row.volume, -untidy
+
     groups: dict[tuple[str, ...], list[Row]] = defaultdict(list)
     volumes: dict[str, set[int]] = defaultdict(set)
     for row in rows:
@@ -79,7 +117,7 @@ def clean(rows: list[Row], lang: str) -> None:
         if row.volume is not None:
             volumes[spelling_key(row.keyword)].add(row.volume)
     for group in groups.values():
-        kept = max(group, key=lambda row: -1 if row.volume is None else row.volume)
+        kept = max(group, key=rank)
         for row in group:
             row.kept = None if row is kept else kept
     for row in rows:

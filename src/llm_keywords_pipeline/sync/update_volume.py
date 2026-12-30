@@ -2,11 +2,13 @@
 """Обновление частотности keywords из CSV файла."""
 
 import argparse
+import codecs
 import copy
 import csv
 import io
 import sys
 from collections.abc import Sequence
+from itertools import islice, zip_longest
 from pathlib import Path
 
 from llm_keywords_pipeline.core.clean_json import (
@@ -25,9 +27,16 @@ CSV_FILE = ROOT / "key_all.csv"
 UK_CSV_FILE = ROOT / "uk_key_all.csv"
 CATEGORIES_DIR = ROOT / "categories"
 
+# A volume cell with no data
+NO_VOLUME = ("", "-", "–", "—")
+# The column names stand in the first rows: Google Ads puts two lines of the report above them
+HEADER_ROWS = 10
+
 
 def check_columns(path: Path, header: Sequence[str], columns: Sequence[str]) -> None:
-    """Stops with a message when the export lacks a column of [volumes]."""
+    """Stops with a message when the export is empty or lacks a column of [volumes]."""
+    if not header:
+        sys.exit(f"❌ {path}: the file is empty")
     if missing := [name for name in columns if name not in header]:
         sys.exit(
             f"❌ {path}: no column {', '.join(map(repr, missing))}, the file has "
@@ -35,25 +44,69 @@ def check_columns(path: Path, header: Sequence[str], columns: Sequence[str]) -> 
         )
 
 
-def read_csv_rows(csv_file: Path, columns: Sequence[str]) -> list[dict[str, str]]:
-    """Строки CSV с колонками columns; без колонки или не в UTF-8 — сообщение и выход."""
+def read_csv_rows(csv_file: Path, columns: Sequence[str]) -> list[dict[str, str | None]]:
+    """Строки CSV с колонками columns; файл, который не прочитать целиком, — сообщение и выход."""
+    with open(csv_file, "rb") as f:
+        utf16 = f.read(2) in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
     try:
-        text = csv_file.read_text(encoding="utf-8-sig")
+        text = csv_file.read_text(encoding="utf-16" if utf16 else "utf-8-sig")
     except UnicodeDecodeError:
         print(f"❌ {csv_file}: not UTF-8; save the export as CSV in UTF-8", file=sys.stderr)
         sys.exit(2)
-    readers = [csv.DictReader(io.StringIO(text), delimiter=separator) for separator in ",;"]
-    # The separator that finds more of the columns in the header; a tie is a comma
-    reader = max(readers, key=lambda r: len(set(columns) & set(r.fieldnames or [])))
-    check_columns(csv_file, reader.fieldnames or [], columns)
-    return list(reader)
+    # The last line may have no line end: with one, a quote open there is seen as anywhere else
+    lines = list(io.StringIO(text + "\n"))
+    # The header is the row with most of the columns, then with most cells; a tie is the first one
+    header: list[str] = []
+    header_end, delimiter = 0, ","
+    rows = []
+    line = 1  # the first line of the row that is read
+    try:
+        for separator in "\t;,":
+            reader = csv.reader(lines, delimiter=separator)
+            line = 1
+            for cells in islice(reader, HEADER_ROWS):
+                line = reader.line_num + 1
+                found = len(set(columns) & set(cells)), len(cells)
+                if found > (len(set(columns) & set(header)), len(header)):
+                    header, header_end, delimiter = cells, reader.line_num, separator
+        check_columns(csv_file, header, columns)
+
+        reader = csv.reader(lines, delimiter=delimiter)
+        while reader.line_num < header_end:
+            next(reader)
+        line = header_end + 1
+        for cells in reader:
+            if any("\n" in cell for cell in cells):
+                # A quote that is not closed takes the next rows into its cell: strict stops at it
+                list(
+                    csv.reader(lines[line - 1 : reader.line_num], delimiter=delimiter, strict=True)
+                )
+            if len(cells) > len(header):
+                sys.exit(
+                    f"❌ {csv_file}, line {line}: more cells than columns: {cells}; "
+                    "put a cell that holds the separator in quotes"
+                )
+            if cells:
+                row = dict(zip_longest(header, cells))
+                for name in columns:
+                    if "\n" in (row[name] or ""):
+                        sys.exit(
+                            f"❌ {csv_file}, line {line}: a line break inside the cell {name!r}"
+                        )
+                rows.append(row)
+            line = reader.line_num + 1
+    except csv.Error as exc:
+        sys.exit(f"❌ {csv_file}, line {line}: cannot read the file, is a quote not closed: {exc}")
+    if not rows:
+        sys.exit(f"❌ {csv_file}: the file is empty, no rows under the column names")
+    return rows
 
 
 def load_csv_volumes(csv_file: Path) -> dict[str, int]:
     """Загружает keyword_key -> volume из CSV; имена колонок: [volumes] в project.toml.
 
     Два написания одного ключа: берётся последнее по CSV; при разных volume печатается
-    предупреждение с обоими написаниями. Строка с пустым volume или «-» пропускается:
+    предупреждение с обоими написаниями. Строка с пустым volume или тире пропускается:
     в export нет данных, это не 0.
     """
     project = get_project()
@@ -61,14 +114,19 @@ def load_csv_volumes(csv_file: Path) -> dict[str, int]:
     volumes: dict[str, int] = {}
     spellings: dict[str, str] = {}
     skipped = 0
+    no_keyword = 0
     for row in read_csv_rows(csv_file, columns):
-        keyword = row[project.keyword_column].strip().strip('"')
-        cell = row[project.volume_column]
-        if (cell or "").strip() in ("", "-"):
+        keyword = (row[project.keyword_column] or "").strip().strip('"')
+        cell = (row[project.volume_column] or "").strip()
+        if not keyword:
+            no_keyword += 1
+            continue
+        if cell in NO_VOLUME:
             skipped += 1
             continue
-        # int() raises on a cell with no number
-        volume = parse_volume(cell) or int(cell)
+        volume = parse_volume(cell)
+        if volume is None:
+            sys.exit(f"❌ {csv_file}: the volume of «{keyword}» is not a number: {cell!r}")
         key = keyword_key(keyword)
         if key in volumes and volumes[key] != volume:
             print(
@@ -79,6 +137,8 @@ def load_csv_volumes(csv_file: Path) -> dict[str, int]:
         spellings[key] = keyword
     if skipped:
         print(f"⚠️  Пропущено строк без частоты: {skipped}")
+    if no_keyword:
+        print(f"⚠️  Пропущено строк без ключа: {no_keyword}")
     return volumes
 
 
@@ -102,7 +162,8 @@ def update_category(clean_file: Path, volumes: dict[str, int]) -> tuple[dict, li
         for kw in items:
             total += 1
             old_vol = kw.get("volume")
-            new_vol = volumes.get(keyword_key(kw["keyword"]))
+            # Without the outer quotes, as load_csv_volumes stores the key
+            new_vol = volumes.get(keyword_key(kw["keyword"].strip('"')))
             if new_vol is not None and new_vol != old_vol:
                 kw["volume"] = new_vol
                 changes.append(f"{kind} {kw['keyword']!r}{where}: volume {old_vol} → {new_vol}")

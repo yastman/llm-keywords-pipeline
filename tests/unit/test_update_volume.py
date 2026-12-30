@@ -200,7 +200,7 @@ class TestCommand:
         result = run({"cat": data}, {"a": f"1{space}900"})
         assert result["cat"]["keywords"] == [{"keyword": "a", "volume": 1900}]
 
-    @pytest.mark.parametrize("row", ["a,", "a, ", "a,-", "a, - ", "a"])
+    @pytest.mark.parametrize("row", ["a,", "a, ", "a,-", "a, - ", "a,–", "a,—", "a"])
     def test_row_without_a_volume_is_skipped_and_counted(self, tmp_path, row):
         """The other rows are applied; the master CSV and the skipped keyword stay as they were."""
         data = {"keywords": [{"keyword": k, "volume": 1} for k in ("a", "b", "zero")]}
@@ -214,9 +214,73 @@ class TestCommand:
         run({"cat": {"keywords": []}}, {"a": 0})
         assert "Пропущено" not in capsys.readouterr().out
 
-    def test_cell_with_other_text_stops_the_run(self, run):
-        with pytest.raises(ValueError, match="invalid literal .*: 'нет'"):
-            run({"cat": {"keywords": []}}, {"a": "нет"})
+    @pytest.mark.parametrize("cell", ["нет", "90.5", "1K – 10K"])
+    def test_cell_with_other_text_is_one_line(self, tmp_path, cell):
+        data = {"keywords": [{"keyword": "b", "volume": 1}]}
+        result, clean, _ = run_process(tmp_path, data, f"b,20\na,{cell}\n")
+        export = tmp_path / "key_all.csv"
+        assert (result.returncode, result.stdout) == (1, "")
+        assert result.stderr == f"❌ {export}: the volume of «a» is not a number: {cell!r}\n"
+        assert json.loads(clean) == data
+
+    @pytest.mark.parametrize(
+        ("rows", "message"),
+        [
+            ("b,20\na,5,400\n", ", line 3: more cells than columns: ['a', '5', '400']"),
+            ("b,20\na,5,\n", ", line 3: more cells than columns: ['a', '5', '']"),
+            ('b,20\n"a\nc",30\n', ", line 3: a line break inside the cell 'Ключевое слово'"),
+            ('b,20\na,"5\n400"\n', ", line 3: a line break inside the cell 'Показов в месяц'"),
+            ('b,20\n"a,10\nc,30\n', ", line 3: cannot read the file, is a quote not closed"),
+            ('b,20\n"a,10', ", line 3: cannot read the file, is a quote not closed"),
+            ('b,20\n"a,10\n' + "c,30\n" * 30_000, ", line 3: cannot read the file"),
+            ("", ": the file is empty"),
+        ],
+        ids=[
+            "extra cell",
+            "extra blank cell",
+            "line break in the keyword",
+            "line break in the volume",
+            "open quote",
+            "open quote in the last line",
+            "open quote in a big file",
+            "header only",
+        ],
+    )
+    def test_export_with_a_lost_row_is_one_line(self, tmp_path, rows, message):
+        data = {"keywords": [{"keyword": "b", "volume": 1}]}
+        result, clean, _ = run_process(tmp_path, data, rows)
+        assert (result.returncode, result.stdout) == (1, "")
+        assert result.stderr.startswith(f"❌ {tmp_path / 'key_all.csv'}{message}")
+        assert len(result.stderr.splitlines()) == 1
+        assert json.loads(clean) == data
+
+    def test_line_break_in_another_column_is_no_loss(self, tmp_path):
+        path = tmp_path / "key_all.csv"
+        path.write_text(
+            'Ключевое слово,Показов в месяц,Note\na,10,"one\ntwo"\nb,20,\n', encoding="utf-8"
+        )
+        assert update_volume.load_csv_volumes(path) == {"a": 10, "b": 20}
+
+    @pytest.mark.parametrize("rest", ["", 'c,30,"x"\n'], ids=["to the end", "to the next quote"])
+    def test_open_quote_in_another_column_names_its_line(self, tmp_path, rest):
+        path = tmp_path / "key_all.csv"
+        path.write_text(
+            f'Ключевое слово,Показов в месяц,Note\na,10,"one\nb,20,\n{rest}', encoding="utf-8"
+        )
+        with pytest.raises(SystemExit, match="line 2: cannot read the file, is a quote not closed"):
+            update_volume.load_csv_volumes(path)
+
+    @pytest.mark.parametrize("keyword", ['"сумка"', "сумка"])
+    def test_keyword_in_quotes_gets_its_volume(self, run, keyword):
+        data = {"keywords": [{"keyword": keyword, "volume": 1}]}
+        result = run({"cat": data}, {'"""сумка"""': 10})
+        assert result["cat"]["keywords"] == [{"keyword": keyword, "volume": 10}]
+
+    def test_row_without_a_keyword_is_skipped_and_counted(self, tmp_path, capsys):
+        path = tmp_path / "key_all.csv"
+        path.write_text("Показов в месяц,Ключевое слово\n10,a\n50\n60,\n", encoding="utf-8")
+        assert update_volume.load_csv_volumes(path) == {"a": 10}
+        assert capsys.readouterr().out == "⚠️  Пропущено строк без ключа: 2\n"
 
     def test_export_not_in_utf8_is_one_line(self, tmp_path):
         data = {"keywords": [{"keyword": "a", "volume": 1}]}
@@ -268,15 +332,15 @@ class TestExportColumns:
 
     BOTH = '[volumes]\nkeyword_column = "Keyword"\nvolume_column = "Volume"\n'
 
-    def _run(self, root, lang, header, project):
+    def _run(self, root, lang, header, project, encoding="utf-8"):
         """Exit code, output lines and volume of the only keyword after the command."""
         uk = lang == "uk"
         clean = root / ("uk/categories" if uk else "categories") / "x" / "data" / "x_clean.json"
         clean.parent.mkdir(parents=True)
         clean.write_text('{"keywords": [{"keyword": "a", "volume": 1}]}', encoding="utf-8")
         export = root / ("uk_key_all.csv" if uk else "key_all.csv")
-        row = "1;a;10" if ";" in header else "1,a,10"
-        export.write_text(f"{header}\n{row}\n" if header else "", encoding="utf-8")
+        row = "a\tUAH\t10" if "\t" in header else "1;a;10" if ";" in header else "1,a,10"
+        export.write_text(f"{header}\n{row}\n" if header else "", encoding=encoding)
         if project:
             (root / "project.toml").write_text(project, encoding="utf-8")
         result = subprocess.run(
@@ -314,10 +378,9 @@ class TestExportColumns:
             ("#,Keyword,Volume", None, ["Ключевое слово", "Показов в месяц"]),
             ("#,Ключевое слово,Volume", None, ["Показов в месяц"]),
             ("#,Keyword,Показов в месяц", BOTH, ["Volume"]),
-            ("", BOTH, ["Keyword", "Volume"]),
             ("#;Keyword;Count", BOTH, ["Volume"]),
         ],
-        ids=["both", "volume", "configured", "empty file", "semicolon"],
+        ids=["both", "volume", "configured", "semicolon"],
     )
     def test_missing_column_is_named_in_one_line(self, tmp_path, lang, header, project, missing):
         code, lines, volume = self._run(tmp_path, lang, header, project)
@@ -326,6 +389,30 @@ class TestExportColumns:
         cells = re.findall("[^,;]+", header)
         no, has = (", ".join(map(repr, names)) for names in (missing, cells))
         assert f"no column {no}, the file has {has}; set the names" in lines[0]
+
+    def test_empty_file_is_one_line(self, tmp_path, lang):
+        code, lines, volume = self._run(tmp_path, lang, "", None)
+
+        assert (code, len(lines), volume) == (1, 1, 1), lines
+        assert lines[0].endswith("key_all.csv: the file is empty")
+
+    GOOGLE_ADS = (
+        "Keyword Stats 2026-12-01 at 10_00_00\nDecember 1, 2025 - November 30, 2026\n"
+        "Keyword\tCurrency\tAvg. monthly searches"
+    )
+
+    @pytest.mark.parametrize("encoding", ["utf-16", "utf-8"])
+    def test_google_ads_file_as_it_is(self, tmp_path, lang, encoding):
+        project = self.BOTH.replace('"Volume"', '"Avg. monthly searches"')
+        code, lines, volume = self._run(tmp_path, lang, self.GOOGLE_ADS, project, encoding)
+
+        assert (code, volume) == (0, 10), lines
+
+    def test_missing_column_names_the_header_under_the_report_lines(self, tmp_path, lang):
+        code, lines, volume = self._run(tmp_path, lang, self.GOOGLE_ADS, None, "utf-16")
+
+        assert (code, len(lines), volume) == (1, 1, 1), lines
+        assert "the file has 'Keyword', 'Currency', 'Avg. monthly searches';" in lines[0]
 
     def test_broken_project_toml_is_one_line(self, tmp_path, lang):
         code, lines, volume = self._run(tmp_path, lang, "#,Keyword,Volume", "[volumes\n")

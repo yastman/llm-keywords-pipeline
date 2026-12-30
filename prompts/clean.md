@@ -23,6 +23,12 @@ uv run llm-keywords clean "$LLM_KEYWORDS_PROJECT_ROOT/sources/keywords.csv" --la
   --output "$LLM_KEYWORDS_PROJECT_ROOT/clean_keywords_{lang}.csv"
 ```
 
+- Pass the export as the service gave it: `.xlsx`, or CSV in UTF-8 or UTF-16 with commas, semicolons or
+  tabs, also with lines of the report above the column names, as Google Ads writes it.
+- Of an Excel file only the first sheet is read. The output names another sheet with rows: they are
+  keywords too.
+- Sheets of one language: put their rows into one file before you run the command.
+- An error names a line of the CSV or a row of the sheet: correct it in a copy of the export.
 - Before each run set `[volumes]` in `project.toml`, one pair for all files, to the columns of that export.
 - Run it for the exports of all languages first: section 3 moves rows between their files.
 - The two files of an earlier export: check that the shop's git has them committed, then delete them.

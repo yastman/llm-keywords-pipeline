@@ -28,7 +28,9 @@ def read_json(path: Path | str) -> Any:
 
 
 def parse_volume(cell: Any) -> int | None:
-    """Volume of an Excel or CSV cell ("1 900" is 1900); None when it holds no number."""
+    """Volume of an Excel or CSV cell ("1 900" is 1900); None when it holds no whole number."""
+    if isinstance(cell, float) and not cell.is_integer():
+        return None
     try:
         return int("".join(cell.split()) if isinstance(cell, str) else cell)
     except (ValueError, TypeError):

@@ -1,12 +1,13 @@
 """`llm-keywords clean`: a raw export in, a report and a result file out."""
 
+import codecs
 import csv
 import os
 import subprocess
 import sys
 
 import pytest
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 HEADER = ("Keyword", "Volume")
 ROWS = [
@@ -19,7 +20,7 @@ ROWS = [
     ("торт", 10),
     ("Торт", 20),
     ("цукерки 1,5 кг", 7),
-    ("халва", "-"),
+    ("халва", "—"),
 ]
 RESULT = [
     ["keyword", "volume", "status", "merged_into", "marks"],
@@ -127,6 +128,165 @@ def test_separator_and_bom(root, separator, encoding):
     assert _read(output) == [*RESULT, ["набір; 2 кг", "3", "kept", "", ""]]
 
 
+@pytest.mark.parametrize("bom", [codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE], ids=["le", "be"])
+def test_google_ads_file_as_it_is(root, bom):
+    """UTF-16 with tabs, two lines of the report above the column names."""
+    (root / "project.toml").write_text(
+        '[volumes]\nkeyword_column = "Keyword"\nvolume_column = "Avg. monthly searches"\n',
+        encoding="utf-8",
+    )
+    text = (
+        "Keyword Stats 2026-12-01 at 10_00_00\r\nDecember 1, 2025 - November 30, 2026\r\n"
+        "Keyword\tCurrency\tAvg. monthly searches\tTop of page bid (low range)\r\n"
+        "торт\tUAH\t170\t6,69\r\nхалва\tUAH\t30\t1,56\r\nзефір\tUAH\t\t\r\n"
+    )
+    export = root / "export.csv"
+    codec = "utf-16-le" if bom == codecs.BOM_UTF16_LE else "utf-16-be"
+    export.write_bytes(bom + text.encode(codec))
+    output = root / "result.csv"
+
+    result = _clean(root, export, "--lang", "uk", "--output", output)
+
+    assert (result.returncode, result.stderr) == (0, "")
+    assert [row[:3] for row in _read(output)[1:]] == [
+        ["торт", "170", "kept"],
+        ["халва", "30", "kept"],
+        ["зефір", "", "kept"],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("untidy", "tidy"),
+    [
+        ("Палатка", "палатка"),
+        ("цукерки оптом!", "цукерки оптом"),
+        ("цукерки, оптом", "цукерки оптом"),
+        ("цукерки  оптом", "цукерки оптом"),
+        ("м’ятні цукерки", "м'ятні цукерки"),
+        ('м"ятні цукерки', "м'ятні цукерки"),
+    ],
+)
+@pytest.mark.parametrize("volume", [100, "-"])
+def test_of_equal_volumes_the_tidy_spelling_stays(root, untidy, tidy, volume):
+    output = root / "result.csv"
+    export = _export(root, "csv", [(untidy, volume), (tidy, volume)])
+
+    _clean(root, export, "--lang", "uk", "--output", output)
+
+    assert [row[2:4] for row in _read(output)[1:]] == [["merged", tidy], ["kept", ""]]
+
+
+def test_a_sign_inside_a_word_is_tidy(root):
+    output = root / "result.csv"
+    export = _export(root, "csv", [("чай-латте 1,5 кг", 10), ("чай латте 1,5 кг", 10)])
+
+    _clean(root, export, "--lang", "uk", "--output", output)
+
+    assert [row[2] for row in _read(output)[1:]] == ["kept", "merged"]
+
+
+def test_other_sheets_with_data_are_named(root):
+    export = _export(root, "xlsx")
+    book = load_workbook(export)
+    book.create_sheet("Порожній")
+    other = book.create_sheet("Опт")
+    for row in [HEADER, ("вафлі", 5)]:
+        other.append(row)
+    book.save(export)
+
+    result = _clean(root, export, "--lang", "uk")
+
+    assert (result.returncode, result.stderr) == (0, "")
+    assert result.stdout.startswith(f"⚠️  Sheet «Опт» is not read, rows in it: 2\n{REPORT}")
+
+
+@pytest.mark.parametrize("kind", ["csv", "xlsx"])
+@pytest.mark.parametrize("header", [HEADER, ()], ids=["header only", "nothing"])
+def test_empty_export_is_named_empty(root, kind, header):
+    output = root / "result.csv"
+
+    result = _clean(
+        root, _export(root, kind, [], header=header), "--lang", "uk", "--output", output
+    )
+
+    assert (result.returncode, output.exists()) == (1, False)
+    assert "is empty" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("row", "message"),
+    [
+        ("вафлі,5,400", "line 3: more cells than columns: ['вафлі', '5', '400']"),
+        ("вафлі,5,", "line 3: more cells than columns: ['вафлі', '5', '']"),
+        ('"вафлі\nоптом",5', "line 3: a line break inside the cell 'Keyword'"),
+        ('"вафлі,5', "line 3: cannot read the file, is a quote not closed"),
+    ],
+)
+def test_csv_row_that_would_lose_data_is_named(root, row, message):
+    export = root / "export.csv"
+    export.write_text(f"Keyword,Volume\nторт,1\n{row}\nхалва,2\n", encoding="utf-8")
+    output = root / "result.csv"
+
+    result = _clean(root, export, "--lang", "uk", "--output", output)
+
+    assert (result.returncode, output.exists()) == (1, False)
+    assert message in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("row", "column"), [(("вафлі\nоптом", 720), "Keyword"), (("вафлі", "5\n400"), "Volume")]
+)
+def test_line_break_in_a_sheet_names_its_row(root, row, column):
+    output = root / "result.csv"
+    export = _export(root, "xlsx", [("торт", 1), row])  # row 2 of the sheet is blank
+
+    result = _clean(root, export, "--lang", "uk", "--output", output)
+
+    assert (result.returncode, output.exists()) == (1, False)
+    assert result.stderr == f"❌ {export}, row 4: a line break inside the cell '{column}'\n"
+
+
+@pytest.mark.parametrize("header", [HEADER, (*HEADER, None, " ")], ids=["short", "blank names"])
+@pytest.mark.parametrize("cell", [400, 0, "опт"])
+def test_cell_right_of_the_sheet_header_names_its_row(root, header, cell):
+    output = root / "result.csv"
+    export = _export(root, "xlsx", [("торт", 1), ("вафлі", 5, None, cell)], header=header)
+
+    result = _clean(root, export, "--lang", "uk", "--output", output)
+
+    assert (result.returncode, output.exists()) == (1, False)
+    assert result.stderr == (
+        f"❌ {export}, row 4: cells to the right of the last column name: ['{cell}']\n"
+    )
+
+
+def test_blank_cells_right_of_the_sheet_header_are_no_loss(root):
+    rows = [("торт", 1, None, " "), ("халва", 2)]
+
+    result = _clean(root, _export(root, "xlsx", rows), "--lang", "uk")
+
+    assert (result.returncode, result.stderr) == (0, "")
+    assert "Rows with a keyword: 2 = 2 kept" in result.stdout
+
+
+def test_column_without_a_name_inside_the_sheet_header_is_not_read(root):
+    export = _export(root, "xlsx", [("торт", "опт", 1)], header=("Keyword", None, "Volume"))
+
+    result = _clean(root, export, "--lang", "uk")
+
+    assert (result.returncode, result.stderr) == (0, "")
+    assert "Rows with a keyword: 1 = 1 kept" in result.stdout
+
+
+def test_line_break_in_another_column_stays(root):
+    rows = [("торт", 1, "one\ntwo"), ("халва", 2, None)]
+    for kind in ("csv", "xlsx"):
+        result = _clean(root, _export(root, kind, rows, header=(*HEADER, "Note")), "--lang", "uk")
+
+        assert (result.returncode, result.stderr) == (0, "")
+        assert "Rows with a keyword: 2 = 2 kept" in result.stdout
+
+
 def test_ukrainian_letters_are_marked_in_a_russian_list(root):
     export = _export(root, "csv", [("цукерки оптові", 1), ("ёлка", 2)])
 
@@ -177,11 +337,18 @@ def test_missing_column(root, kind, separator):
 
 
 @pytest.mark.parametrize("kind", ["csv", "xlsx"])
-def test_volume_that_is_not_a_number(root, kind):
-    result = _clean(root, _export(root, kind, [("торт", "багато")]), "--lang", "uk")
+@pytest.mark.parametrize("volume", ["багато", 90.5])
+def test_volume_that_is_not_a_number(root, kind, volume):
+    result = _clean(root, _export(root, kind, [("торт", volume)]), "--lang", "uk")
 
     assert result.returncode == 1
-    assert "the volume of «торт» is not a number: 'багато'" in result.stderr
+    assert f"the volume of «торт» is not a number: '{volume}'" in result.stderr
+
+
+def test_whole_float_of_excel_is_a_volume(root):
+    result = _clean(root, _export(root, "xlsx", [("торт", 90.0), ("торт!", 5)]), "--lang", "uk")
+
+    assert "  «торт» (90)\n" in result.stdout
 
 
 @pytest.mark.parametrize(
@@ -191,6 +358,7 @@ def test_volume_that_is_not_a_number(root, kind):
         ("no.xlsx", None, 1, "File not found"),
         ("bad.csv", "Keyword,Volume\nторт,1\n".encode("cp1251"), 2, "not UTF-8"),
         ("bad.xlsx", b"not a workbook", 1, "not a readable .xlsx file"),
+        ("empty.xlsx", b"", 1, "empty.xlsx: the file is empty"),
         ("old.xls", b"\xd0\xcf\x11\xe0", 1, "not a readable .xlsx file"),
         ("long.csv", b'Keyword,Volume\n"' + b"a" * 200_000, 1, "cannot read the file"),
     ],
