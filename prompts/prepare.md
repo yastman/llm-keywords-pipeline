@@ -50,7 +50,7 @@ your groups.
 | `primary` | the main terms; the first entry is the main keyword of the page, chosen by `prompts/structure.md`, section 4 |
 | `secondary` | related terms with the same intent |
 | `supporting` | long-tail and context phrases |
-| `commercial` | buy, price and order phrases, also with «оптом», «недорогий» or a city, each with `"use_in": "meta_only"` |
+| `commercial` | a phrase with any one of these: buy, price, order, «оптом», «недорогий», a city; each entry gets `"use_in": "meta_only"` |
 
 Not `commercial`: the main keyword, a phrase that `Page rules` of the brief put into the text, and on
 `home` the queries about the shop, «солодощі оптом».

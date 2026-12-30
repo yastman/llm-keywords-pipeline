@@ -117,13 +117,15 @@ Proposed: 2026-11-18. Status: waits for the owner.
 - «зефір»: 3 keywords, sum 700.
 
 ## Keywords without a category
-- Інформаційні: 11. Марка, якої немає в продажу: 3. Немає товару: 3.
+- Інформаційні, 2: «цукерки рецепт», «цукерки картинки».
+- Сторонні, 1: «робота кур'єром».
+- Немає товару, 3: «зефір», «зефір оптом», «купити зефір».
 
 ## Row count
-- uk: rows 214 = category 180 + none 17 + excluded 14 + pending 3.
+- uk: rows 203 = category 180 + none 6 + excluded 14 + pending 3.
 
 ## Questions
-- none
+- Чи є роздріб? Чекають 3: «цукерки роздріб», «шоколад роздріб», «льодяники поштучно».
 ```
 
 - Actions: `keep`, `create`, `merge`, `rename`, `do not create`. To remove a category is `merge`.
@@ -136,8 +138,8 @@ Proposed: 2026-11-18. Status: waits for the owner.
 - Products of a parent include those of its subcategories.
 - Two exports: main keyword and sum for each, as `uk: ... / ru: ...`; never add the languages up.
 
-Then **stop**: show the owner the table, the lists and the questions, and wait. Before the answer
-`brief.md`, `project.toml`, the master CSV and `categories/` stay as they are.
+Then **stop**: show the owner the table, the questions and the lists, with every `none` keyword by name,
+and wait. Before the answer `brief.md`, `project.toml`, the master CSV and `categories/` stay as they are.
 
 ## 5. After the owner's answer
 

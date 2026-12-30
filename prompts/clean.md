@@ -70,10 +70,10 @@ The first line that applies decides:
 | Retail, wholesale or a city: «цукерки роздріб» | The brief says the shop does not sell that way or there: exclude |
 | Any other that `Keyword rules` or `Bans` drops: «цукерки від виробника» | Exclude |
 | Two categories in one keyword: «цукерки та печиво оптом» | Nothing: it stays one `kept` row, `prompts/structure.md`, section 3, chooses its page |
-| Mark `different_volumes` | Nothing: the highest volume stays |
+| Mark `different_volumes` | Nothing: the row section 2 left `kept` stays |
 
-The brief is silent on the brands, the way of selling or the city, or you are not sure of the kind of a
-row: ask.
+The brief is silent on the languages, the brands, the way of selling or the city, an open question there
+decides the row, or you are not sure of its kind: ask, neither exclude nor move.
 
 **Exclude:** only by `brief.md`.
 
@@ -90,7 +90,7 @@ row: ask.
    nothing.
 
 - Example, from `uk` to `ru`: `moved to ru`, `clean_keywords_ru.csv`, `moved_from_uk`.
-- `Languages` of the brief lacks the language: exclude by that rule, no move. So with English words
+- The confirmed `Languages` of the brief lack the language: exclude by that rule, no move. So English words
   («candy shop»); a name in Latin letters is no other language: «marshmallow оптом», section 2.
 - The shop has `{other}` but no export of it: ask what to do with these keywords.
 
