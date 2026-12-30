@@ -121,36 +121,30 @@ class TestFullValidationPipeline:
         assert commercial["coverage_percent"] == 50.0
         assert commercial["found_keywords"] == [IN_TEXT[lang]]
 
-    def _check_density(self, run, files, lang, code, over_the_limit):
-        """over_the_limit: (stem, count, density) of each group with WARNING."""
+    def _check_density(self, run, files, lang):
         exit_code, result = self._density(run, files, lang)
 
         analysis = result["analysis"]
-        assert exit_code == code
+        assert exit_code == 0
         assert analysis["total_words"] == 257
         assert analysis["spam_detected"] is False
-        assert analysis["warning_detected"] is bool(over_the_limit)
-        assert [
-            (s["stem"], s["count"], s["density"])
-            for s in analysis["stem_frequencies"]
-            if s["status"] == "WARNING"
-        ] == over_the_limit
+        assert analysis["warning_detected"] is False
         assert [
             (k["keyword"], k["exact_count"], k["exact_density"], k["status"])
             for k in result["keywords_check"] or []
         ] == DENSITY[lang]
 
     def test_full_ru_validation_pipeline(self, run, data_root):
-        """RU category: meta and content PASS; density is WARNING, exit 1, for the stem «вод»."""
+        """RU category: meta, content and density PASS."""
         files = place_category(data_root, "ru", SLUG)
         self._check_meta_and_content_pass(run, files, "ru")
-        self._check_density(run, files, "ru", 1, [("вод*", 7, 2.72)])
+        self._check_density(run, files, "ru")
 
     def test_full_uk_validation_pipeline(self, run, data_root):
-        """UK category: meta and content PASS; density warns about one stem, exit 1."""
+        """UK category: meta, content and density PASS."""
         files = place_category(data_root, "uk", SLUG)
         self._check_meta_and_content_pass(run, files, "uk")
-        self._check_density(run, files, "uk", 1, [("вода*", 7, 2.72)])
+        self._check_density(run, files, "uk")
 
     @pytest.mark.parametrize("lang", ["ru", "uk"])
     def test_coverage_below_the_target_warns(self, run, data_root, lang):

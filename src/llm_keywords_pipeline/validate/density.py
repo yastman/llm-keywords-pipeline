@@ -7,7 +7,8 @@ validate/density.py — Keyword Density & Spam Checker
 
 Метрики:
 - Плотность ключа = (вхождения ключа / общее кол-во слов) * 100%
-- Переспам (>3%) по слову, stem-группе, подстроке primary и заданному ключу
+- Переспам (>3%) по слову, stem-группе, подстроке primary и заданному ключу;
+  до keyword_freq_max повторов включительно процент не проверяется
 - Stem-based анализ (аккумулятор* = аккумулятор, аккумуляторная, аккумуляторный, ...)
 
 Usage:
@@ -34,7 +35,7 @@ from typing import Any
 
 # Import from core
 from llm_keywords_pipeline.core.clean_json import read_json
-from llm_keywords_pipeline.core.config import get_data_path
+from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS, get_data_path
 from llm_keywords_pipeline.core.keywords import KeywordMatcher, MorphAnalyzer, significant_tokens
 from llm_keywords_pipeline.core.project import exit_on_broken_project, get_project
 from llm_keywords_pipeline.core.text import (
@@ -181,15 +182,17 @@ def check_keyword_density(text: str, keyword: str, lang: str = "ru") -> dict[str
         "partial_count": partial_count,
         "total_words": total_words,
         "exact_density": round(exact_density, 2),
-        "status": get_density_status(exact_density),
+        "status": get_density_status(exact_count, total_words),
     }
 
 
-def get_density_status(density: float) -> str:
-    """Get status based on density value."""
-    if density > SPAM_THRESHOLD:
+def get_density_status(count: int, total_words: int) -> str:
+    """Status by density; a count within keyword_freq_max is never over the limit."""
+    density = calculate_density(count, total_words)
+    over_count = count > QUALITY_THRESHOLDS["keyword_freq_max"]
+    if over_count and density > SPAM_THRESHOLD:
         return "SPAM"
-    elif density > WARNING_THRESHOLD:
+    elif over_count and density > WARNING_THRESHOLD:
         return "WARNING"
     elif density >= OPTIMAL_RANGE[0]:
         return "OK"
@@ -235,7 +238,7 @@ def analyze_text(
                 sub: {
                     "count": cnt,
                     "density": round(calculate_density(cnt, total_words), 2),
-                    "status": get_density_status(calculate_density(cnt, total_words)),
+                    "status": get_density_status(cnt, total_words),
                 }
                 for sub, cnt in primary_counts.items()
             },
@@ -259,7 +262,7 @@ def analyze_text(
 
     for word, count in word_freq:
         density = calculate_density(count, total_words)
-        status = get_density_status(density)
+        status = get_density_status(count, total_words)
 
         if status == "SPAM":
             spam_detected = True
@@ -279,7 +282,7 @@ def analyze_text(
     for stem, data in sorted(stem_freq.items(), key=lambda x: -x[1]["count"]):
         count = data["count"]
         density = calculate_density(count, total_words)
-        status = get_density_status(density)
+        status = get_density_status(count, total_words)
 
         if status == "SPAM":
             spam_detected = True
@@ -459,7 +462,10 @@ def format_report(
         lines.append("   1. Используйте синонимы вместо повторения одного слова")
         lines.append("   2. Замените часть вхождений на местоимения или описательные фразы")
         lines.append("   3. Оптимальная плотность: 1-2.5% для основного ключа")
-        lines.append("   4. Stem-группа (аккумулятор*) не должна превышать 3%")
+        lines.append(
+            "   4. Stem-группа (аккумулятор*) не должна превышать 3%, если повторов больше "
+            f"{QUALITY_THRESHOLDS['keyword_freq_max']}"
+        )
 
     return "\n".join(lines) + "\n"
 
