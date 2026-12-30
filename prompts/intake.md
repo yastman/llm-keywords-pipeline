@@ -148,9 +148,9 @@ remove the keyword from the groups of its file by hand.
 ```
 
 A keyword that fits no approved category (place `none` in `prompts/structure.md`) has no
-`_clean.json`: leave it out of the master CSV and, once the categories are approved, list it in `brief.md`
-under `Keyword rules`, one line per actual reason, without volumes. Sync does not apply that
-list. The category `uncategorized` is no place for it: `sync` skips such a row and the next `merge`
+`_clean.json`: leave it out of the master CSV and, once the categories are approved, list it in
+`brief.md` under `Keyword rules`, one line per actual reason, without volumes. Sync does not apply
+that list. The category `uncategorized` is no place for it: `sync` skips such a row and the next `merge`
 deletes it.
 
 Sync keeps top-level keys it does not own, and no command reads `excluded`, so the list

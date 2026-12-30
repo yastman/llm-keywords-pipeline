@@ -72,8 +72,8 @@ Copy every row of the export, in its order, into `structure_keywords_{lang}.csv`
 The slug: `AGENTS.md`, Workflow, step 2. A keyword of a merged or not created category carries the
 slug of the page that takes it.
 
-Reconcile: the rows of the export = `category` + `none` + `excluded`. Count them with a command, not
-by eye, and write the four numbers into `structure.md`. They differ: find the row first.
+Reconcile: the rows of the export = `category` + `none` + `excluded`. Count them with a command and
+write the four numbers into `structure.md`. They differ: find the row first.
 
 ## 4. Write the proposal
 
