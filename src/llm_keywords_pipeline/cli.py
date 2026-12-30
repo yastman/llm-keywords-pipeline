@@ -4,7 +4,12 @@ import argparse
 import importlib
 import sys
 
-from llm_keywords_pipeline.core.project import exit_on_broken_project, only_language
+from llm_keywords_pipeline.core.project import (
+    ProjectConfigError,
+    exit_on_broken_project,
+    get_project,
+    only_language,
+)
 
 # Fix Windows encoding
 if sys.platform == "win32":
@@ -38,11 +43,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     check.add_argument("slug", help="Category slug")
     lang = only_language()
+    try:
+        get_project()
+        required = lang is None
+    except ProjectConfigError:
+        required = False  # main() reports the broken file, after --help had its turn
     check.add_argument(
         "--lang",
         choices=["ru", "uk"],
         default=lang,
-        required=lang is None,
+        required=required,
         help="Language of the page; optional when [project] languages lists one",
     )
     return parser
