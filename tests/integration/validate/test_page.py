@@ -23,7 +23,13 @@ from llm_keywords_pipeline.validate import (
     structural,
     uniqueness,
 )
-from tests.fixtures.real_data import FAIL_SLUG, SLUG, WARNING_SLUG, place_category
+from tests.fixtures.real_data import (
+    FAIL_SLUG,
+    SLUG,
+    WARNING_SLUG,
+    fixture_file,
+    place_category,
+)
 
 VERDICTS = ["PASS", "WARNING", "FAIL"]
 # Verdict line of the page or of a separate command
@@ -130,6 +136,118 @@ def test_strict_phrase_is_a_warning_of_audit_brands(passing, capsys):
     assert "STRICT-ФРАЗЫ (1)" in out
     assert "WARNING text: word «Foamex» has no source" in out
     assert FOOTER.findall(out) == [f"RESULT: FAIL ({SLUG}, uk)"]
+
+
+def _set_h1(files, h1):
+    data = json.loads(files["meta"].read_text(encoding="utf-8"))
+    data["h1"] = h1
+    files["meta"].write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
+def test_h1_of_the_meta_other_than_in_the_text_is_a_warning(passing, capsys):
+    _set_h1(passing, "Активна піна для авто")
+
+    code, table, out = _check(capsys)
+
+    assert (code, table) == (1, {**dict.fromkeys(CHECKS, "PASS"), "validate.meta": "WARNING"})
+    assert (
+        "H1 differs: meta «Активна піна для авто», text «Активна піна для безконтактної мийки»"
+        in out
+    )
+
+
+def test_markup_and_typography_of_the_h1_are_no_difference(passing, capsys):
+    text = passing["content"].read_text(encoding="utf-8")
+    h1 = "Активна піна для безконтактної мийки"
+    assert f"# {h1}\n" in text
+    passing["content"].write_text(
+        text.replace(f"# {h1}\n", "# **Активна піна** для безконтактної мийки – «Х»\n"),
+        encoding="utf-8",
+    )
+    _set_h1(passing, f'{h1} - "Х"')
+
+    _, table, out = _check(capsys)
+
+    assert table["validate.meta"] == "PASS"
+    assert "H1 differs" not in out
+
+
+def test_missing_h1_is_not_an_h1_difference(passing, capsys):
+    text = passing["content"].read_text(encoding="utf-8")
+    h1 = "Активна піна для безконтактної мийки"
+    passing["content"].write_text(text.replace(f"# {h1}\n", ""), encoding="utf-8")
+    _, table, out = _check(capsys)
+    assert (table["validate.meta"], "H1 differs" in out) == ("PASS", False)
+
+    passing["content"].write_text(text, encoding="utf-8")
+    _set_h1(passing, "")
+    _, table, out = _check(capsys)
+    assert (table["validate.meta"], "H1 differs" in out) == ("FAIL", False)
+
+
+def test_h1_difference_does_not_soften_a_fail(passing, capsys):
+    _set_h1(passing, "Активна піна, широкий асортимент")
+
+    code, table, out = _check(capsys)
+
+    assert (code, table["validate.meta"]) == (2, "FAIL")
+    assert "H1 differs" in out
+    assert "h1: STRICT_BLACKLIST «широкий асортимент»" in out
+
+
+def test_wrong_type_in_the_meta_is_named(passing, capsys):
+    passing["meta"].write_text('{"h1": "x", "meta": null}', encoding="utf-8")
+
+    code, table, out = _check(capsys)
+
+    assert (code, table["validate.meta"]) == (2, "FAIL")
+    shown = out.split("##### validate.meta: FAIL")[1].split("#####")[0]
+    assert f"File: {passing['meta']}" in shown
+    assert "meta must be an object, not null" in shown
+    assert "TypeError" not in shown
+
+
+@pytest.fixture
+def no_water_limits(monkeypatch):
+    """The word lists of one language count the words of the other wrong."""
+    for key in ("water_target_max", "nausea_classic_target", "nausea_academic_max"):
+        monkeypatch.setitem(config.QUALITY_THRESHOLDS, key, 1000)
+    for key in ("water_target_min", "nausea_academic_min"):
+        monkeypatch.setitem(config.QUALITY_THRESHOLDS, key, 0)
+
+
+@pytest.mark.parametrize(("lang", "other"), [("ru", "uk"), ("uk", "ru")])
+def test_page_in_the_other_language_is_named(root, capsys, no_water_limits, lang, other):
+    files = place_category(root, lang, SLUG)
+    code, table, out = _check(capsys, lang=lang)
+    assert (table["validate.content"], table["validate.meta"]) == ("PASS", "PASS")
+    assert "Language of" not in out
+
+    for kind, path in files.items():
+        path.write_bytes(fixture_file(other, SLUG, kind).read_bytes())
+    code, table, out = _check(capsys, lang=lang)
+
+    assert (table["validate.content"], table["validate.meta"], code) == ("WARNING", "WARNING", 1)
+    for what in ("text", "meta"):
+        assert f"Language of the {what}: looks like {other}, the page is {lang}" in out
+
+    # The language warning does not soften a FAIL
+    with files["content"].open("a", encoding="utf-8") as f:
+        f.write(f"\n{config.STRICT_BLACKLIST_PHRASES[lang][0]}\n")
+    _, table, out = _check(capsys, lang=lang)
+    assert table["validate.content"] == "FAIL"
+    assert f"Language of the text: looks like {other}" in out
+
+
+def test_brand_of_the_other_language_is_not_a_language_warning(root, capsys):
+    files = place_category(root, "ru", SLUG)
+    data = json.loads(files["meta"].read_text(encoding="utf-8"))
+    data["meta"] = {name: f"{value} Світоч" for name, value in data["meta"].items()}
+    files["meta"].write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+    _, _, out = _check(capsys, lang="ru")
+
+    assert "Language of" not in out
 
 
 def test_numbers_of_the_report_are_shown_on_pass(passing, capsys):

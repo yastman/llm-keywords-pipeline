@@ -125,6 +125,48 @@ class TestAddedFluff:
         assert check_blacklist(sentence, lang)["ai_fluff"] == []
 
 
+@pytest.mark.parametrize(
+    ("lang", "text", "found"),
+    [
+        ("ru", "Магазин с широким ассортиментом сладостей.", "широким ассортиментом"),
+        ("ru", "Выбор из широкого\nассортимента.", "широкого ассортимента"),
+        ("ru", "Какао являлось неотъемлемой частью меню.", "являлось неотъемлемой частью"),
+        ("uk", "Крамниця з широким асортиментом.", "широким асортиментом"),
+        ("uk", "Какао було невід’ємною частиною меню.", "було невід’ємною частиною"),
+    ],
+)
+def test_strict_phrase_is_found_in_every_form(lang, text, found):
+    assert [s["entity"] for s in check_blacklist(text, lang)["strict_phrases"]] == [found]
+
+
+@pytest.mark.parametrize(
+    ("lang", "text"),
+    [
+        ("ru", "Чем шире ассортимент, тем дольше выбор."),
+        ("ru", "Широкий ассортиментный перечень."),
+        ("uk", "Пошив сучасному світі не заважає."),
+    ],
+)
+def test_words_like_a_strict_phrase_are_not_found(lang, text):
+    assert check_blacklist(text, lang)["strict_phrases"] == []
+
+
+def test_strict_phrase_is_found_as_written_without_morphology():
+    class NoMorph:
+        _morph = None
+
+        def __init__(self, lang):
+            pass
+
+    ner_brands._strict_regex.cache_clear()
+    try:
+        with patch.object(ner_brands, "MorphAnalyzer", NoMorph):
+            found = check_blacklist("Тут широкий ассортимент.")["strict_phrases"]
+        assert [s["entity"] for s in found] == ["широкий ассортимент"]
+    finally:
+        ner_brands._strict_regex.cache_clear()
+
+
 class TestCheckNerBrands:
     def test_is_false_positive_location(self):
         # "ровно" is in FALSE_POSITIVE_CITIES

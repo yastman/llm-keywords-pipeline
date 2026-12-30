@@ -14,6 +14,8 @@ validate/meta.py — Meta Tags Validation (v17.0)
 - Description містить фрази [meta] required_phrases з <data root>/project.toml
   (немає файлу або мови = фраза не потрібна)
 - Description містить фрази [meta] recommended_phrases (немає = WARNING, не FAIL)
+- Title, description і H1 без брендів, міст, AI-fluff (WARNING) і strict-фраз (FAIL):
+  ті самі правила, що для тексту в audit/ner_brands.py
 
 Usage:
     uv run python -m llm_keywords_pipeline.validate.meta <meta.json>
@@ -27,6 +29,7 @@ Exit codes:
     2 = FAIL, or a launch error
 """
 
+import argparse
 import json
 import os
 import re
@@ -34,6 +37,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from llm_keywords_pipeline.audit.ner_brands import check_blacklist
 from llm_keywords_pipeline.core import config
 from llm_keywords_pipeline.core.clean_json import main_keyword, read_json
 from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS
@@ -413,10 +417,26 @@ def validate_meta_file(
         results["errors"].append(f"Cannot load meta file: {e}")
         return results
 
-    # Extract values
-    title = meta.get("meta", {}).get("title", "")
-    description = meta.get("meta", {}).get("description", "")
-    h1 = (meta.get("h1") or "").strip()
+    # Extract values; a null or a wrong type is an error, a missing title or description is ""
+    data = meta if isinstance(meta, dict) else {}
+    tags = data.get("meta", {})
+    texts = tags if isinstance(tags, dict) else {}
+    title = texts.get("title", "")
+    description = texts.get("description", "")
+    h1 = data.get("h1") or ""
+    for name, value, kind, expected in (
+        ("the file", meta, dict, "an object"),
+        ("meta", tags, dict, "an object"),
+        ("meta.title", title, str, "a string"),
+        ("meta.description", description, str, "a string"),
+        ("h1", h1, str, "a string"),
+    ):
+        if not isinstance(value, kind):
+            shown = json.dumps(value, ensure_ascii=False)[:40]
+            results["errors"].append(f"Wrong meta file: {name} must be {expected}, not {shown}")
+    if results["errors"]:
+        return results
+    h1 = h1.strip()
 
     results["h1"] = {"value": h1}
 
@@ -426,19 +446,20 @@ def validate_meta_file(
         results["lang"] = lang
 
     # The keywords file when given, else keywords_in_content of the meta file
-    if keywords_path is not None:
-        try:
+    try:
+        if keywords_path is not None:
             primary_keywords = get_primary_keywords(read_json(keywords_path))
             if not primary_keywords:
                 results["errors"].append(f"No main keyword in keywords file: {keywords_path}")
-        except Exception as e:
-            results["errors"].append(f"Cannot load keywords file: {e}")
-        if results["errors"]:
-            if not h1:
-                results["errors"].append(H1_EMPTY)
-            return results
-    else:
-        primary_keywords = get_primary_keywords({"keywords": meta.get("keywords_in_content")})
+        else:
+            primary_keywords = get_primary_keywords({"keywords": meta.get("keywords_in_content")})
+    except Exception as e:
+        source = "load keywords file" if keywords_path is not None else "read keywords_in_content"
+        results["errors"].append(f"Cannot {source}: {e}")
+    if results["errors"]:
+        if not h1:
+            results["errors"].append(H1_EMPTY)
+        return results
 
     # Validate title (with language support)
     results["title"] = validate_title(title, primary_keywords, lang=lang)
@@ -468,17 +489,25 @@ def validate_meta_file(
     desc_ok = results["description"]["overall"] in ["PASS", "WARNING"]
 
     # H1 mismatch is WARNING, an empty H1 is FAIL
-    h1_ok = h1_validation["passed"]
-    if not h1_ok:
-        results["warnings"] = [f"H1 validation: {h1_validation['message']}"]
+    warnings = [] if h1_validation["passed"] else [f"H1 validation: {h1_validation['message']}"]
+
+    # The bans of the text: a strict phrase is FAIL, a brand, a city or AI fluff is WARNING
+    strict = False
+    for name, value in (("title", title), ("description", description), ("h1", h1)):
+        found = check_blacklist(value, lang)
+        strict = strict or bool(found["strict_phrases"])
+        hits = [hit for kind in found.values() for hit in kind]
+        warnings += dict.fromkeys(f"{name}: {hit['type']} «{hit['entity']}»" for hit in hits)
+    if warnings:
+        results["warnings"] = warnings
 
     if (
         results["title"]["overall"] == "PASS"
         and results["description"]["overall"] == "PASS"
-        and h1_ok
+        and not warnings
     ):
         results["overall"] = "PASS"
-    elif h1 and title_ok and desc_ok:
+    elif h1 and title_ok and desc_ok and not strict:
         results["overall"] = "WARNING"
     else:
         results["overall"] = "FAIL"
@@ -570,8 +599,8 @@ def print_results(results: dict[str, Any], footer: bool = True):
     # H1
     if results.get("h1"):
         print(f"ℹ️  H1: {results['h1']['value']}")
-        if not results["h1"]["validation"]["passed"]:
-            print(f"   ✗ {results['h1']['validation']['message']}")
+    for warning in results.get("warnings", []):
+        print(f"   ✗ {warning}")
     print()
 
     if not footer:
@@ -618,38 +647,27 @@ def print_summary(all_results: list[dict[str, Any]]):
 
 
 def main():
-    if len(sys.argv) < 2:
-        print(__doc__)
-        sys.exit(2)
-    if "-h" in sys.argv or "--help" in sys.argv:
-        print(__doc__)
-        sys.exit(0)
-
-    output_json = "--json" in sys.argv
-    validate_all = "--all" in sys.argv
-
-    # Parse --lang argument; precedence --lang > meta JSON "language" > path > ru
-    # is applied in validate_meta_file (lang=None when --lang is absent)
-    lang: str | None = None
-    if "--lang" in sys.argv:
-        idx = sys.argv.index("--lang")
-        if idx + 1 < len(sys.argv):
-            lang = sys.argv[idx + 1]
-            if lang not in ("ru", "uk"):
-                print(f"Invalid language: {lang}. Use 'ru' or 'uk'.")
-                sys.exit(2)
-
-    keywords_path = None
-    if "--keywords" in sys.argv:
-        idx = sys.argv.index("--keywords")
-        if idx + 1 == len(sys.argv) or sys.argv[idx + 1].startswith("--"):
-            print("--keywords needs a path to a _clean.json")
-            sys.exit(2)
-        keywords_path = sys.argv[idx + 1]
+    parser = argparse.ArgumentParser(
+        prog="uv run python -m llm_keywords_pipeline.validate.meta",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        allow_abbrev=False,
+    )
+    parser.add_argument("meta", nargs="?", help="Meta file (.json)")
+    parser.add_argument("--keywords", help="_clean.json with the main keyword")
+    parser.add_argument("--all", action="store_true", help="Every meta file of the shop folder")
+    # Precedence --lang > meta JSON "language" > path > ru is applied in validate_meta_file
+    parser.add_argument("--lang", choices=["ru", "uk"])
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args()
+    if args.all == (args.meta is not None):
+        parser.error("give either a meta file or --all")
+    if args.all and args.keywords is not None:
+        parser.error("--all takes the _clean.json of each category, not --keywords")
 
     exit_on_broken_project()
 
-    if validate_all:
+    if args.all:
         # Validate all meta files
         # Not an absolute base path: detect_language would read a uk/ above the shop folder
         os.chdir(config.PROJECT_ROOT)
@@ -661,10 +679,10 @@ def main():
 
         all_results = []
         for meta_path, clean_path in meta_files:
-            results = validate_meta_file(meta_path, clean_path, lang=lang)
+            results = validate_meta_file(meta_path, clean_path, lang=args.lang)
             all_results.append(results)
 
-            if not output_json:
+            if not args.json:
                 # Print short status
                 icon = (
                     "✅"
@@ -675,7 +693,7 @@ def main():
                 for reason in results["errors"] + results.get("warnings", []):
                     print(f"   {reason}")
 
-        if output_json:
+        if args.json:
             print(json.dumps(all_results, ensure_ascii=False, indent=2))
         else:
             print_summary(all_results)
@@ -689,10 +707,9 @@ def main():
 
     else:
         # Validate single file
-        meta_path = sys.argv[1]
-        results = validate_meta_file(meta_path, keywords_path, lang=lang)
+        results = validate_meta_file(args.meta, args.keywords, lang=args.lang)
 
-        if output_json:
+        if args.json:
             print(json.dumps(results, ensure_ascii=False, indent=2))
         else:
             print_results(results)

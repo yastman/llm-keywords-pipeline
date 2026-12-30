@@ -17,6 +17,27 @@ def test_short_help_exits_0(capsys):
     assert "Usage" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(
+    "args", [[], ["--json"], ["{file}", "--lang", "uk"], ["{file}", "{file}"], ["--jsn"]]
+)
+def test_wrong_arguments_exit_2_with_usage(tmp_path, capsys, args):
+    f = tmp_path / "good.md"
+    f.write_text("Нанесите пену.", encoding="utf-8")
+
+    assert main([arg.format(file=f) for arg in args]) == 2
+    out = capsys.readouterr().out
+    assert "Usage: uv run llm-keywords-audit-brands <file.md>" in out
+    assert "PASS" not in out
+
+
+def test_json_flag_may_stand_before_the_file(tmp_path, capsys):
+    f = tmp_path / "good.md"
+    f.write_text("Нанесите пену.", encoding="utf-8")
+
+    assert main(["--json", str(f)]) == 0
+    assert '"status": "PASS"' in capsys.readouterr().out
+
+
 def test_missing_file_exits_2(tmp_path, capsys):
     assert main([str(tmp_path / "missing.md")]) == 2
     assert "Файл не найден" in capsys.readouterr().out

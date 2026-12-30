@@ -1,11 +1,13 @@
 """Integration tests for llm_keywords_pipeline.validate.meta module."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
 
 from llm_keywords_pipeline.core import config
+from llm_keywords_pipeline.core.project import load_project
 
 
 class TestValidateMetaFile:
@@ -421,7 +423,9 @@ class TestVerdicts:
         self.monkeypatch.setattr("sys.argv", ["meta", *argv])
         with pytest.raises(SystemExit) as exc:
             meta.main()
-        return exc.value.code, self.capsys.readouterr().out
+        shown = self.capsys.readouterr()
+        self.err = shown.err
+        return exc.value.code, shown.out
 
     def test_good_meta_passes(self, lang):
         meta, clean = self._write(lang)
@@ -491,8 +495,106 @@ class TestVerdicts:
 
         code, out = self._run(meta, "--keywords", *tail)
 
-        assert code == 2, out
-        assert "--keywords needs a path" in out
+        assert (code, out) == (2, "")
+        assert "argument --keywords: expected one argument" in self.err
+
+    @pytest.mark.parametrize(
+        ("argv", "reason"),
+        [
+            (["{meta}", "{clean}"], "unrecognized arguments"),
+            (["{meta}", "--keyword", "{clean}"], "unrecognized arguments: --keyword"),
+            (["{meta}", "--keywords", "{clean}", "--lang"], "--lang: expected one argument"),
+            (["{meta}", "--all"], "either a meta file or --all"),
+            (["--json"], "either a meta file or --all"),
+            (["--all", "--keywords", "{clean}"], "not --keywords"),
+        ],
+    )
+    def test_wrong_arguments_are_a_launch_error(self, lang, argv, reason):
+        meta, clean = self._write(lang)
+
+        code, out = self._run(*[arg.format(meta=meta, clean=clean) for arg in argv])
+
+        assert (code, out) == (2, "")
+        assert reason in self.err
+
+    def test_options_may_stand_before_the_file(self, lang):
+        meta, clean = self._write(lang)
+
+        assert self._run("--keywords", clean, meta)[0] == 0
+
+    @pytest.mark.parametrize(
+        ("body", "reason"),
+        [
+            ('["x"]', 'the file must be an object, not ["x"]'),
+            ('{"h1": "x", "meta": null}', "meta must be an object, not null"),
+            ('{"h1": "x", "meta": {"title": null}}', "meta.title must be a string, not null"),
+            ('{"h1": "x", "meta": {"description": 5}}', "meta.description must be a string, not 5"),
+            ('{"h1": 5, "meta": {}}', "h1 must be a string, not 5"),
+        ],
+    )
+    def test_wrong_type_is_named_and_all_goes_on(self, lang, body, reason):
+        meta, clean = self._write(lang)
+        broken = Path(meta).parents[2] / "a" / "meta" / "a_meta.json"
+        broken.parent.mkdir(parents=True)
+        broken.write_text(body, encoding="utf-8")
+
+        code, out = self._run(str(broken), "--keywords", clean)
+        assert code == 2
+        assert f"File: {broken}\n" in out
+        assert reason in out
+
+        code, out = self._run("--all")
+        assert code == 2
+        assert f"❌ {broken}\n   Wrong meta file: {reason}\n" in out
+        assert f"✅ {meta}\n" in out
+
+    def test_wrong_type_of_own_keywords_is_a_fail(self, lang):
+        meta, _ = self._write(lang)
+        data = json.loads(Path(meta).read_text(encoding="utf-8"))
+        data["keywords_in_content"] = {"primary": [5]}
+        Path(meta).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+        code, out = self._run(meta)
+
+        assert code == 2
+        assert "Cannot read keywords_in_content" in out
+
+    @pytest.mark.parametrize("field", ["title", "description", "h1"])
+    @pytest.mark.parametrize(
+        ("phrase", "hit", "code"),
+        [
+            ({"ru": "Roshen", "uk": "Roshen"}, "BRAND «roshen»", 1),
+            ({"ru": "в Харькове", "uk": "у Харкові"}, ("«харьков»", "«харків»"), 1),
+            ({"ru": "Безусловно", "uk": "Безумовно"}, "AI_FLUFF", 1),
+            (
+                {"ru": "с широким ассортиментом", "uk": "з широким асортиментом"},
+                "STRICT_BLACKLIST «широким ас",
+                2,
+            ),
+        ],
+    )
+    def test_bans_of_the_text_hold_for_each_field(self, lang, field, phrase, hit, code):
+        Path("project.toml").write_text('[blacklist]\nbrands = ["Roshen"]\n', encoding="utf-8")
+        value = GOOD[lang][field].replace(" | SweetCo", "") + f" {phrase[lang]}"
+        meta, clean = self._write(lang, **{field: value})
+        hit = hit if isinstance(hit, str) else hit[lang == "uk"]
+
+        for argv in ([meta, "--keywords", clean], ["--all"]):
+            result, out = self._run(*argv)
+            assert result == code, out
+            assert re.search(rf"^   (?:✗ )?{field}: .*{re.escape(hit)}", out, re.M), out
+
+    def test_phrases_allow_holds_for_the_meta(self, lang):
+        phrase = {"ru": "широкий ассортимент", "uk": "широкий асортимент"}[lang]
+        meta, clean = self._write(lang, h1=f"{GOOD[lang]['h1']}, {phrase}")
+        assert self._run(meta, "--keywords", clean)[0] == 2
+
+        Path("project.toml").write_text(
+            f'[blacklist]\nphrases_allow = ["{phrase}"]\n', encoding="utf-8"
+        )
+        load_project.cache_clear()
+
+        assert self._run(meta, "--keywords", clean)[0] == 0
 
     def test_all_fails_a_meta_without_clean_json(self, lang):
         meta, clean = self._write(lang)
