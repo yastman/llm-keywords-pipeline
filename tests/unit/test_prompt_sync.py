@@ -7,6 +7,7 @@ Fix: update seo.py docstring to 150; add a note in deliver.md that thresholds co
 """
 
 import importlib
+import math
 import re
 import sys
 from pathlib import Path
@@ -113,6 +114,10 @@ class TestPromptNumbersMatchCode:
         density = _lines("produce.md", "stem group")
         assert f"more than {Q['keyword_freq_max']} times" in density[0]
         assert f"over {SPAM_THRESHOLD}% of the words" in density[0]
+        first_spam = Q["keyword_freq_max"] + 1
+        words = math.ceil(100 * first_spam / SPAM_THRESHOLD)
+        short_text = _lines("produce.md", "text under")
+        assert f"under {words} words the {first_spam}th use already fails" in short_text[0]
 
     def test_produce_meta_lengths(self):
         title = _lines("produce.md", "`title`:")

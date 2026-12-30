@@ -56,7 +56,7 @@ stands only under an H2, H4 only under an H3.
 3. **H2 assortment:** the types and brands this category sells, each with real
    attributes (weight, packing: piece, box, display).
 4. **H2 differences:** the attribute that changes the choice, what it changes and for whom
-   (buyer type, use, season).
+   (buyer type, use, season), as far as Facts below allow; no source: only the values side by side.
 5. **Links:** a Markdown link to each related category, inside the sentence that names it. Only to
    one with a URL in `brief.md`, section `Categories`, and no redirect waiting there; name any other
    without a link.
@@ -68,10 +68,11 @@ stands only under an H2, H4 only under an H3.
 **Keywords:**
 
 - `main_keyword` in H1, title and the first 150 characters of the text: missing there is a FAIL;
-- the whole phrase at most 7 times in the text: more is a WARNING, over 10 times a FAIL. There
+- the whole phrase at most 7 times, tables included: more is a WARNING, over 10 times a FAIL. There
   is no minimum: do not repeat it for the count;
-- a phrase, word or stem group used more than 7 times and over 3.0% of the words is a FAIL: in a
-  text under 267 words the 8th use already fails;
+- a phrase, word or stem group used more than 7 times and over 3.0% of the words is a FAIL, table
+  cells not counted: in a text under 267 words the 8th use already fails. So is a `primary` substring
+  of `[density.category_substrings]` in `project.toml`;
 - an H2 names what the buyer finds under it, with `main_keyword` only where it reads naturally;
 - secondary and supporting keys where their meaning fits. The coverage target that
   `llm-keywords brief` prints helps to notice a missed topic, it is not a quota: below it, look
@@ -95,6 +96,14 @@ and name it in the hand-over as a question for the owner.
 A flavouring is not the ingredient it is named after, the unit of sale is the one the shop sells,
 and a claim about buyers' behaviour needs a source.
 The delivered text is free of placeholders and markers such as `[ПІДТВЕРДИТИ]`.
+
+- **A keyword is demand, not a source:** «стакани для еспресо» in the export does not let the text say
+  that a cup is «під еспресо».
+- **Advice, a comparison and a conclusion from a number are facts too:** first into the brief, with
+  the source; without one, as an open question, and not into the text. «Самая лёгкая» needs the weight
+  of every model compared; «с запасом на одно место» does not follow from «3 места».
+- **Free of a source:** what a word means and how such a thing works by definition, «пьезоподжиг даёт
+  искру». It adds no number, no promise and no advice: «спички не нужны» already needs a source.
 
 **Length:** none is set. The text ends when the jobs above are done for this category.
 

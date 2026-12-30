@@ -47,6 +47,7 @@ uv run python -m llm_keywords_pipeline.generate.sql --lang uk   # UK: content_up
   the shop folder and list it in the `.gitignore` of that folder before the next commit there.
 - A value already exported in the shell wins over `--env-file`: compare the host and database that
   the uploader prints first with those of the shop.
+- The stock `oc_category_description` of OpenCart 3 is MyISAM, so the uploader's rollback undoes nothing: after an error correct the cause and upload the file again.
 - MySQL does not count a row that already holds the same values, so a repeated upload prints 0 rows.
 - 0 rows after a first upload: check the ids in the mapping and `language_ids`.
 
