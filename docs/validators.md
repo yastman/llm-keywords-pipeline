@@ -32,8 +32,8 @@ page: `prompts/deliver.md`.
   «500 шт».
 - `validate.sources` skips the sections `Bans` and `Open questions` (names in RU and UK:
   `prompts/intake.md`, section Output).
-- `validate.sources` accepts any mention in the other sections of `brief.md`, a date or a file name included: no finding
-  is not proof of a fact.
+- `validate.sources` accepts any mention in the other sections of `brief.md`, a date or a file
+  name included: no finding is not proof of a fact.
 - A banned name that also stands in another section, such as `Keyword rules`, still has a source, so
   the review compares the page with the bans (`prompts/deliver.md`, section Review).
 - `validate.sources` does not check the meaning of a phrase, brands in Cyrillic or converted units
