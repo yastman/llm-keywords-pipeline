@@ -45,11 +45,6 @@ type_skip_brands = ["haribo"]  # `llm-keywords meta`: entities with one are not 
 [markers]
 commercial = { uk = ["оптом"], ru = ["оптом"] }  # `llm-keywords brief`: split only keywords without a group
 
-[synonyms]
-strip_terms = ["солодощі"]     # `llm-keywords synonyms`: dropped from a keyword before comparing
-stems = { "шоколадн" = "шоколад" }  # `llm-keywords synonyms`: word prefix -> stem
-map = { "цукерки" = "конфеты" }    # `llm-keywords duplicates`: substring -> replacement
-
 [blacklist]
 brands = ["chupa chups"]      # llm-keywords-audit-brands: competitor brands reported in the text
 cities = true                 # its city check; false = off

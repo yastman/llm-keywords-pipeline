@@ -99,8 +99,8 @@ prompts/               the six steps: intake, clean, structure, prepare, produce
 project.toml.example   every shop setting, commented
 src/llm_keywords_pipeline/
   sync/                CSV to _clean.json and back, search volumes, cleanup of a raw export
-  core/                config, keyword matching, morphology, synonym cleanup
-  analyze/             category brief, duplicate keywords
+  core/                config, keyword matching, morphology, duplicate keywords
+  analyze/             category brief
   generate/            meta drafts, SQL export
   validate/, audit/    the checks
   extract/             Ukrainian texts to CSV

@@ -7,6 +7,7 @@ Every key, the module that reads it and an example: project.toml.example.
 """
 
 import re
+import sys
 import tomllib
 from dataclasses import dataclass, field
 from functools import cache
@@ -46,9 +47,6 @@ class ProjectConfig:
     description_template: dict[str, str] = field(default_factory=dict)
     slugs: dict[str, dict[str, str]] = field(default_factory=dict)
     commercial_markers: dict[str, tuple[str, ...]] = field(default_factory=dict)
-    synonym_strip_terms: tuple[str, ...] = ()
-    synonym_stems: dict[str, str] = field(default_factory=dict)
-    synonym_map: dict[str, str] = field(default_factory=dict)
     meta_type_skip_brands: tuple[str, ...] = ()
     blacklist_brands: tuple[str, ...] = ()
     blacklist_cities: bool = True
@@ -207,14 +205,13 @@ def load_project(root: Path) -> ProjectConfig:
     volumes = _table(data, "volumes", path)
     meta = _table(data, "meta", path)
     markers = _table(data, "markers", path)
-    synonyms = _table(data, "synonyms", path)
     blacklist = _table(data, "blacklist", path)
     niche = _table(data, "niche", path)
     opencart = _table(data, "opencart", path)
     cities = blacklist.get("cities", True)
     if not isinstance(cities, bool):
         raise ProjectConfigError(f"{path}: blacklist.cities must be true or false")
-    return ProjectConfig(
+    config = ProjectConfig(
         brand=_str(project, "brand", "project", path) or "",
         site=_str(project, "site", "project", path) or "",
         languages=_str_list(project.get("languages", []), "project.languages", path),
@@ -229,11 +226,6 @@ def load_project(root: Path) -> ProjectConfig:
         description_template=_description_template(meta, path),
         slugs=_slugs(data, path),
         commercial_markers=_lang_lists(markers, "commercial", "markers", path),
-        synonym_strip_terms=_str_list(
-            synonyms.get("strip_terms", []), "synonyms.strip_terms", path
-        ),
-        synonym_stems=_str_map(synonyms.get("stems", {}), "synonyms.stems", path),
-        synonym_map=_str_map(synonyms.get("map", {}), "synonyms.map", path),
         meta_type_skip_brands=tuple(
             b.lower()
             for b in _str_list(meta.get("type_skip_brands", []), "meta.type_skip_brands", path)
@@ -253,6 +245,14 @@ def load_project(root: Path) -> ProjectConfig:
         opencart_table_prefix=_str(opencart, "table_prefix", "opencart", path),
         opencart_language_ids=_language_ids(opencart, path),
     )
+    if "synonyms" in data:
+        print(
+            f"⚠️  {path}: [synonyms] is not read any more, delete it: duplicate keywords are found "
+            "by word forms, word order and prepositions; put any other variant into the "
+            "synonyms list of _clean.json",
+            file=sys.stderr,
+        )
+    return config
 
 
 def get_project() -> ProjectConfig:

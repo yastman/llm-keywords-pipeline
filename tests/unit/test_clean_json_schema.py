@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 from openpyxl import Workbook
 
-from llm_keywords_pipeline.analyze import duplicates as analyze_duplicates
 from llm_keywords_pipeline.core.clean_json import (
     keyword_entries,
     keyword_groups,
@@ -246,38 +245,9 @@ class TestReadersAcceptDict:
         rows = merge_master.collect_from_clean_json(write_clean(tmp_path, DICT_DATA))
         assert [r["keyword"] for r in rows] == ["главный", "второй"]
 
-    def test_analyze_duplicates_finds_across_groups(self, tmp_path):
-        data = copy.deepcopy(DICT_DATA)
-        data["keywords"]["secondary"].append({"keyword": "Главный", "volume": 1})
-        result = analyze_duplicates.analyze_category(write_clean(tmp_path, data))
-        assert result is not None
-        assert len(result["duplicates"]) == 1
-        assert len(result["all_keywords"]) == 3
-
     def test_all_meta_primary_keyword(self):
         assert get_primary_keyword(DICT_DATA) == "главный"
         assert get_primary_keyword(FLAT_DATA) == "главный"
-
-
-SHAPES = pytest.mark.parametrize("data", [DICT_DATA, FLAT_DATA], ids=["dict", "flat"])
-
-
-class TestReaderCallers:
-    """Each reader called on a dict and a flat file returns the same keywords."""
-
-    @SHAPES
-    def test_analyze_duplicates(self, tmp_path, data):
-        data = copy.deepcopy(data)
-        last_group = (
-            data["keywords"]
-            if isinstance(data["keywords"], list)
-            else data["keywords"]["secondary"]
-        )
-        last_group.append({"keyword": "Главный", "volume": 1})
-        result = analyze_duplicates.analyze_category(write_clean(tmp_path, data))
-        assert result is not None
-        assert [len(d["variants"]) for d in result["duplicates"]] == [2]
-        assert len(result["all_keywords"]) == 3
 
 
 class TestSourcePrecedence:

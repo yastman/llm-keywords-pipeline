@@ -5,6 +5,9 @@ rules (tests/fixtures/project_ultimate.toml). Both fixtures live in tests/confte
 """
 
 import json
+import os
+import subprocess
+import sys
 
 import pytest
 
@@ -40,9 +43,6 @@ def test_empty_config_has_no_niche_rules(data_root):
     assert project.slugs == {}
     assert project.commercial_markers == {}
     assert project.meta_type_skip_brands == ()
-    assert project.synonym_strip_terms == ()
-    assert project.synonym_map == {}
-    assert project.synonym_stems == {}
     assert project.blacklist_brands == ()
     assert project.blacklist_cities is True
     assert project.phrases_allow == ()
@@ -74,8 +74,6 @@ def test_ultimate_fixture_parses(ultimate_root):
         '[slugs]\nru = "x"\n',
         "[slugs.ru]\nx = 1\n",
         '[markers]\ncommercial = ["купить"]\n',
-        '[synonyms]\nstrip_terms = "авто"\n',
-        "[synonyms]\nmap = { a = 1 }\n",
         "[blacklist]\nbrands = [1]\n",
         '[meta]\ntype_skip_brands = "rupes"\n',
         '[blacklist]\ncities = "off"\n',
@@ -130,34 +128,35 @@ def test_commercial_markers_extend_generic_words(data_root):
     assert seo.get_commercial_modifiers("ru") == seo.COMMERCIAL_MODIFIERS
 
 
-@pytest.mark.parametrize("value", ['["киев"]', '"киев"'])
-def test_removed_synonyms_commercial_markers_key_is_ignored(tmp_path, value):
-    _toml(tmp_path, f'[synonyms]\ncommercial_markers = {value}\nstrip_terms = ["авто"]\n')
-
-    assert load_project(tmp_path).synonym_strip_terms == ("авто",)
+# --- removed [synonyms] ----------------------------------------------------------------
 
 
-# --- synonyms -------------------------------------------------------------------------
+def test_removed_synonyms_section_is_named_and_the_command_goes_on(tmp_path):
+    (tmp_path / "project.toml").write_text(
+        '[project]\nlanguages = ["uk"]\n[synonyms]\nmap = { a = 1 }\n', encoding="utf-8"
+    )
+
+    result = subprocess.run(
+        [sys.executable, "-m", "llm_keywords_pipeline.cli", "synonyms", "report"],
+        env={**os.environ, "LLM_KEYWORDS_PROJECT_ROOT": str(tmp_path), "PYTHONIOENCODING": "utf-8"},
+        capture_output=True,
+        encoding="utf-8",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "data" / "tasks" / "uk_synonym_cleanup_report.md").is_file()
+    lines = [line for line in result.stderr.splitlines() if "[synonyms]" in line]
+    assert len(lines) == 1
+    assert f"{tmp_path / 'project.toml'}: [synonyms] is not read any more" in lines[0]
+    assert "word forms, word order and prepositions" in lines[0]
 
 
-def test_core_synonyms_strip_and_stems_from_config(data_root):
-    from llm_keywords_pipeline.core.synonyms import normalize_keyword
+def test_config_without_synonyms_section_prints_nothing(tmp_path, capsys):
+    _toml(tmp_path, '[project]\nlanguages = ["uk"]\n')
 
-    assert normalize_keyword("полировка для авто") == "авто полировка"
+    load_project(tmp_path)
 
-    _toml(data_root, '[synonyms]\nstrip_terms = ["для авто"]\nstems = { "полиров" = "полир" }\n')
-
-    assert normalize_keyword("полировка для авто") == "полир"
-
-
-def test_duplicates_synonym_map_from_config(data_root):
-    from llm_keywords_pipeline.analyze.duplicates import normalize_keyword
-
-    assert normalize_keyword("мойка машины") == "мойка машины"
-
-    _toml(data_root, '[synonyms.map]\n"машины" = "авто"\n')
-
-    assert normalize_keyword("мойка машины") == "мойка авто"
+    assert capsys.readouterr() == ("", "")
 
 
 # --- brands, cities, strict phrases (audit.ner_brands) -------------------------------

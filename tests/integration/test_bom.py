@@ -13,7 +13,6 @@ COMMANDS = {
     "meta": ["validate.meta", "{meta}", "--keywords", "{clean}"],
     "structural": ["validate.structural"],
     "all_meta": ["generate.all_meta", "--dry-run", "--force", "--lang", "{lang}"],
-    "duplicates": ["analyze.duplicates", "--lang", "{lang}"],
 }
 
 

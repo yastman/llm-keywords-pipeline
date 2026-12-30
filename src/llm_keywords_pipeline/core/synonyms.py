@@ -5,7 +5,7 @@ core/synonyms.py — Unified tool for synonym analysis and cleanup.
 Usage:
     uv run llm-keywords synonyms report   # write the duplicates report
     uv run llm-keywords synonyms analyze  # same as report
-    uv run llm-keywords synonyms cleanup  # remove the duplicates
+    uv run llm-keywords synonyms cleanup  # move the duplicates to synonyms
 
 Each command takes --lang ru|uk after its name (default: the only one in
 [project] languages of project.toml, else ru).
@@ -13,14 +13,20 @@ Each command takes --lang ru|uk after its name (default: the only one in
 
 import argparse
 import copy
-import re
 from collections import defaultdict
 from pathlib import Path
 
-from llm_keywords_pipeline.core.clean_json import read_json, refresh_stats_totals, write_json_atomic
+from llm_keywords_pipeline.core.clean_json import (
+    FLAT_GROUP,
+    keyword_groups,
+    main_keyword,
+    read_json,
+    refresh_stats_totals,
+    write_json_atomic,
+)
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, TASKS_DIR, UK_CATEGORIES_DIR
-from llm_keywords_pipeline.core.coverage import keyword_key
-from llm_keywords_pipeline.core.project import get_project, only_language
+from llm_keywords_pipeline.core.duplicate_key import duplicate_key
+from llm_keywords_pipeline.core.project import exit_on_broken_project, only_language
 
 # =============================================================================
 # Configuration
@@ -30,59 +36,15 @@ CATEGORIES_DIR = PROJECT_ROOT / "categories"
 REPORT_FILE = TASKS_DIR / "synonym_cleanup_report.md"
 UK_REPORT_FILE = TASKS_DIR / "uk_synonym_cleanup_report.md"
 
-# Niche terms dropped before comparing and word stems: [synonyms] strip_terms / stems of
-# <data root>/project.toml (none by default).
-STOP_WORDS = {"для", "в", "на", "под", "с", "от"}
-
-# =============================================================================
-# Logic: Normalization
-# =============================================================================
-
-
-def normalize_keyword(keyword: str) -> str:
-    """
-    Creates a canonical fingerprint of the keyword for comparison.
-    1. keyword_key (casefold, NFKC, apostrophes, ё->е, spaces)
-    2. Remove [synonyms] strip_terms of project.toml
-    3. Remove stop words
-    4. Stem by [synonyms] stems of project.toml (word prefix -> stem)
-    5. Sort words
-    """
-    project = get_project()
-    text = keyword_key(keyword)
-
-    # 1. Remove configured niche terms
-    # Sort by length desc to handle multi-word phrases first
-    sorted_synonyms = sorted(project.synonym_strip_terms, key=len, reverse=True)
-    for syn in sorted_synonyms:
-        text = re.sub(rf"\b{re.escape(syn)}\b", " ", text)
-
-    # 2. Remove stop words
-    # Use word boundaries to avoid replacing inside words
-    for sw in STOP_WORDS:
-        text = re.sub(rf"\b{sw}\b", " ", text)
-
-    # 3. Clean up spaces and split
-    words = [w for w in re.split(r"\s+", text) if w.strip()]
-
-    # 4. Handle configured stemming/variations
-    normalized_words = []
-    for w in words:
-        stem = next((s for p, s in project.synonym_stems.items() if w.startswith(p)), w)
-        normalized_words.append(stem)
-
-    # 5. Sort to handle word order
-    normalized_words.sort()
-
-    return " ".join(normalized_words)
-
+# Groups whose duplicates are looked for, and the flat list of an old file; any other group stays
+SECTIONS = (FLAT_GROUP, "primary", "secondary", "supporting", "commercial")
 
 # =============================================================================
 # Logic: Analysis & Proposal
 # =============================================================================
 
 
-def analyze_category(category_path: Path) -> dict | None:
+def analyze_category(category_path: Path, lang: str) -> dict | None:
     """
     Analyzes a category for synonym clusters.
     Returns dict with proposed changes, or None when the category has no _clean.json.
@@ -98,23 +60,20 @@ def analyze_category(category_path: Path) -> dict | None:
     keywords_flat = []
 
     # Flatten all keywords with metadata
-    sections = ["primary", "secondary", "supporting", "commercial"]
-    for section in sections:
-        if section in data.get("keywords", {}):
-            for index, k in enumerate(data["keywords"][section]):
-                # Work with copy to not mutate original immediately if we passed a ref
-                k_copy = k.copy()
-                k_copy["original_section"] = section
-                k_copy["original_index"] = index
-                keywords_flat.append(k_copy)
+    groups = keyword_groups(data)
+    main = main_keyword(data)
+    for section in SECTIONS:
+        for index, k in enumerate(groups.get(section, [])):
+            # Work with copy to not mutate original immediately if we passed a ref
+            k_copy = k.copy()
+            k_copy["original_section"] = section
+            k_copy["original_index"] = index
+            k_copy["is_main"] = k is main
+            keywords_flat.append(k_copy)
 
-    # Group by normalized key
     clusters = defaultdict(list)
     for k in keywords_flat:
-        norm = normalize_keyword(k["keyword"])
-        if not norm:  # If empty (e.g. just "avto"), use original
-            norm = keyword_key(k["keyword"])
-        clusters[norm].append(k)
+        clusters[duplicate_key(k["keyword"], lang)].append(k)
 
     proposed_changes = []
 
@@ -123,10 +82,10 @@ def analyze_category(category_path: Path) -> dict | None:
             continue
 
         # Sort group to find winner:
-        # primary[0] (the main keyword), then primary, then high volume, then shorter length
+        # the main keyword, then primary, then high volume, then shorter length
         group.sort(
             key=lambda x: (
-                (x["original_section"], x["original_index"]) != ("primary", 0),
+                not x["is_main"],
                 x["original_section"] != "primary",
                 -(x.get("volume") or 0),
                 len(x["keyword"]),
@@ -167,7 +126,7 @@ def generate_report(lang: str = "ru"):
 
     for cat_path in cats:
         try:
-            result = analyze_category(cat_path)
+            result = analyze_category(cat_path, lang)
         except (OSError, ValueError) as e:
             print(f"Error reading {cat_path}: {e}")
             continue
@@ -185,7 +144,9 @@ def generate_report(lang: str = "ru"):
                 [f"`{loser['keyword']}` ({loser.get('volume') or 0})" for loser in c["losers"]]
             )
             w_vol = w.get("volume") or 0
-            details_list.append(f"**Keep**: `{w['keyword']}` ({w_vol}) vs **Drop**: {l_str}")
+            details_list.append(
+                f"**Keep**: `{w['keyword']}` ({w_vol}) vs **Move to synonyms**: {l_str}"
+            )
 
         details_str = "<br>".join(details_list)
         report_lines.append(
@@ -203,25 +164,49 @@ def generate_report(lang: str = "ru"):
 # =============================================================================
 
 
+def add_synonym(data: dict, entry: dict) -> None:
+    """Add a keyword entry to the synonyms list; one it has only gets what it lacks.
+
+    Compared by exact spelling: sync keeps every spelling of one key. The highest known
+    volume stays.
+    """
+    synonyms = data.setdefault("synonyms", [])
+    old = next((s for s in synonyms if s["keyword"] == entry["keyword"]), None)
+    if old is None:
+        synonyms.append(entry)
+        return
+    volumes = [e["volume"] for e in (old, entry) if e.get("volume") is not None]
+    old.update({**entry, **old})
+    if volumes:
+        old["volume"] = max(volumes)
+
+
+def _named(entry: dict) -> str:
+    section = entry["original_section"]
+    return f"'{entry['keyword']}'" + (f" ({section})" if section else "")
+
+
 def apply_cleanup(result: dict) -> int:
     """
-    Applies the changes analyze_category found in a single category.
-    Merges losers into winner (sum volume?) or just drops losers.
-    Current logic: Keep winner, drop losers.
+    Applies the changes analyze_category found in a single category: the winner stays as it is,
+    the losers move to the top-level synonyms list.
     """
     data = result["original_data"]
+    groups = keyword_groups(data)
 
-    # Entries to remove by position: the winner may have the same spelling as a loser
-    positions_to_remove = set()
+    # Entries to move by position: the winner may have the same spelling as a loser
+    positions_to_move = set()
     for c in result["changes"]:
         for loser in c["losers"]:
-            positions_to_remove.add((loser["original_section"], loser["original_index"]))
+            position = (loser["original_section"], loser["original_index"])
+            positions_to_move.add(position)
+            add_synonym(data, groups[position[0]][position[1]])
 
-    for section in {section for section, _ in positions_to_remove}:
-        data["keywords"][section] = [
+    for section in {section for section, _ in positions_to_move}:
+        groups[section][:] = [
             k
-            for index, k in enumerate(data["keywords"][section])
-            if (section, index) not in positions_to_remove
+            for index, k in enumerate(groups[section])
+            if (section, index) not in positions_to_move
         ]
 
     old_stats = copy.copy(data.get("stats"))
@@ -232,15 +217,12 @@ def apply_cleanup(result: dict) -> int:
     for c in result["changes"]:
         winner = c["winner"]
         for loser in c["losers"]:
-            print(
-                f"   {result['slug']}: removed '{loser['keyword']}' ({loser['original_section']}), "
-                f"kept '{winner['keyword']}' ({winner['original_section']})"
-            )
+            print(f"   {result['slug']}: moved {_named(loser)} to synonyms, kept {_named(winner)}")
 
     if data.get("stats") != old_stats:
         print(f"   {result['slug']}: stats {old_stats} → {data['stats']}")
 
-    return len(positions_to_remove)
+    return len(positions_to_move)
 
 
 def run_cleanup(lang: str = "ru"):
@@ -249,22 +231,22 @@ def run_cleanup(lang: str = "ru"):
     print("🧹 Running synonym cleanup...")
     cats = sorted([d for d in categories_dir.iterdir() if d.is_dir()])
 
-    total_removed = 0
+    total_moved = 0
     categories_affected = 0
 
     # Read every file before the first write: a broken one stops the run with nothing written
-    results = [analyze_category(cat_path) for cat_path in cats]
+    results = [analyze_category(cat_path, lang) for cat_path in cats]
 
     for result in results:
         if result and result["changes"]:
-            removed = apply_cleanup(result)
-            print(f"   Fixed {result['slug']}: removed {removed} duplicates")
-            total_removed += removed
+            moved = apply_cleanup(result)
+            print(f"   Fixed {result['slug']}: moved {moved} duplicates to synonyms")
+            total_moved += moved
             categories_affected += 1
 
     print("\n✅ Cleanup complete.")
     print(f"Categories affected: {categories_affected}")
-    print(f"Total duplicates removed: {total_removed}")
+    print(f"Total duplicates moved to synonyms: {total_moved}")
 
 
 # =============================================================================
@@ -290,9 +272,7 @@ def main(argv: list[str] | None = None):
     subparsers.add_parser("report", parents=[lang_option], help="Generate synonym overlap report")
 
     # Command: cleanup
-    subparsers.add_parser(
-        "cleanup", parents=[lang_option], help="Apply cleanup to remove duplicates"
-    )
+    subparsers.add_parser("cleanup", parents=[lang_option], help="Move the duplicates to synonyms")
 
     # Command: analyze (same as report)
     subparsers.add_parser(
@@ -300,6 +280,7 @@ def main(argv: list[str] | None = None):
     )
 
     args = parser.parse_args(argv)
+    exit_on_broken_project()
 
     if args.command == "report":
         generate_report(args.lang)

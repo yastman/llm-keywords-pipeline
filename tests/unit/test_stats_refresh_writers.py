@@ -45,7 +45,7 @@ def _synonym_category(tmp_path, data):
 
 
 def _synonym_keywords():
-    # The two keywords normalize alike ("для" is a stop word): the lower volume one goes
+    # Duplicates by "для": the one with the lower volume moves to synonyms
     return {
         "primary": [
             {"keyword": "шампунь для ручной мойки", "volume": 100},
@@ -60,7 +60,7 @@ def test_synonyms_cleanup_refreshes_stats(tmp_path):
         tmp_path, {"keywords": _synonym_keywords(), "stats": {"after": 3, "total_volume": 180}}
     )
 
-    assert apply_cleanup(analyze_category(cat)) == 1
+    assert apply_cleanup(analyze_category(cat, "ru")) == 1
 
     assert _read(cat / "data" / "cat_clean.json")["stats"] == {"after": 2, "total_volume": 130}
 
@@ -68,6 +68,6 @@ def test_synonyms_cleanup_refreshes_stats(tmp_path):
 def test_synonyms_cleanup_adds_no_stats(tmp_path):
     cat = _synonym_category(tmp_path, {"keywords": _synonym_keywords()})
 
-    assert apply_cleanup(analyze_category(cat)) == 1
+    assert apply_cleanup(analyze_category(cat, "ru")) == 1
 
     assert "stats" not in _read(cat / "data" / "cat_clean.json")

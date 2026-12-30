@@ -14,7 +14,6 @@ SEMANTICS = "sync.semantics"
 MERGE = "sync.merge_master"
 VOLUME = "sync.update_volume"
 SYNONYMS = "core.synonyms"
-DUPLICATES = "analyze.duplicates"
 WORDS = {"ru": "конфеты", "uk": "цукерки"}
 MASTER_VOLUME = {"ru": 70, "uk": 71}
 
@@ -76,8 +75,8 @@ def both(tmp_path):
         ([SEMANTICS, "--apply"], "", "{clean}", '"volume": {master_volume}'),
         ([MERGE], "", "data/{lang}_semantics_master.csv", "{word} оптом,5,"),
         ([VOLUME], "", "{clean}", '"volume": {volume}'),
-        ([SYNONYMS, "report"], "", "{report}", "**Drop**: `оптом {word}`"),
-        ([SYNONYMS, "analyze"], "", "{report}", "**Drop**: `оптом {word}`"),
+        ([SYNONYMS, "report"], "", "{report}", "**Move to synonyms**: `оптом {word}`"),
+        ([SYNONYMS, "analyze"], "", "{report}", "**Move to synonyms**: `оптом {word}`"),
         ([SYNONYMS, "cleanup"], "yes\n", "{clean}", "{word} оптом"),
     ],
     ids=["semantics", "merge", "volume", "report", "analyze", "cleanup"],
@@ -100,17 +99,6 @@ def test_command_changes_only_the_file_of_its_language(both, args, command, stdi
     path = changed.format(**names)
     assert [name for name in after if after[name] != before.get(name)] == [path]
     assert text.format(**names) in after[path]
-
-
-@pytest.mark.parametrize("args", [[], ["--lang", "ru"], ["--lang", "uk"]], ids=["none", "ru", "uk"])
-def test_duplicates_reads_its_language_and_an_empty_volume(both, args):
-    word = WORDS[args[-1] if args else "ru"]
-
-    out = _run(both, DUPLICATES, *args)
-
-    assert f"### {word} (`{SLUG}`)" in out
-    assert f"Оставить в keywords: `{word} оптом`" in out
-    assert f"Перенести в synonyms: `{word} Оптом`" in out
 
 
 def test_explicit_paths_win_over_lang(both):
@@ -157,7 +145,6 @@ def test_ukrainian_only_root_goes_from_the_csv_to_the_brief(tmp_path):
     _run(tmp_path, SYNONYMS, "report", *uk)
     _run(tmp_path, SYNONYMS, "cleanup", *uk, stdin="yes\n")
     _run(tmp_path, MERGE, *uk)
-    _run(tmp_path, DUPLICATES, *uk)
     brief = json.loads(_run(tmp_path, "analyze.category", SLUG, "--json", *uk))
 
     keywords = [(kw["keyword"], kw["volume"]) for kw in brief["keywords"]["all_keywords"]]
@@ -165,6 +152,7 @@ def test_ukrainian_only_root_goes_from_the_csv_to_the_brief(tmp_path):
     assert master.read_text(encoding="utf-8").splitlines()[1:] == [
         f"шоколадні цукерки,900,{SLUG},keyword,",
         f"шоколадне печиво,7,{SLUG},keyword,",
+        f"цукерки шоколадні,5,{SLUG},synonym,",
     ]
     assert set(_files(tmp_path)) == {
         "data/uk_semantics_master.csv",

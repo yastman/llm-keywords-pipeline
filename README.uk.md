@@ -98,8 +98,8 @@ prompts/               шість кроків: intake, clean, structure, prepar
 project.toml.example   усі налаштування магазину з коментарями
 src/llm_keywords_pipeline/
   sync/                CSV у _clean.json і назад, частотність, чищення сирого вивантаження
-  core/                налаштування, пошук ключів, морфологія, чищення синонімів
-  analyze/             бриф категорії, дублі ключів
+  core/                налаштування, пошук ключів, морфологія, дублі ключів
+  analyze/             бриф категорії
   generate/            чернетки meta, вивантаження в SQL
   validate/, audit/    перевірки
   extract/             українські тексти в CSV
