@@ -422,7 +422,8 @@ class TestMain:
     def test_broken_clean_json_keeps_old_csv(self, root, monkeypatch):
         broken = root / "categories" / "b" / "data" / "b_clean.json"
         broken.write_text('{"id": "b", "keywords": {},}', encoding="utf-8")
-        assert "b_clean.json" in self.assert_refused(monkeypatch, root)
+        lines = self.assert_refused(monkeypatch, root).splitlines()
+        assert [line.count(str(broken)) for line in lines] == [0, 1]
 
     def test_bom_in_json_and_old_csv(self, root, monkeypatch, capsys):
         for path in (root / "master.csv", *root.rglob("b_clean.json")):

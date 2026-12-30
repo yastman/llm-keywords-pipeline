@@ -10,7 +10,12 @@ from pathlib import Path
 from typing import Any
 
 from llm_keywords_pipeline.core import config
-from llm_keywords_pipeline.core.clean_json import keyword_entries, main_keyword, read_json
+from llm_keywords_pipeline.core.clean_json import (
+    keyword_entries,
+    main_keyword,
+    read_clean_json,
+    read_json,
+)
 from llm_keywords_pipeline.core.coverage import keyword_key
 from llm_keywords_pipeline.core.duplicate_key import duplicate_key, main_keyword_key
 from llm_keywords_pipeline.core.keywords import keyword_tokens
@@ -37,7 +42,11 @@ def load_category(category: Path, lang: str) -> dict[str, Any]:
     slug = category.name
 
     def keywords(path: Path) -> dict:
-        data = read_json(path)
+        try:
+            data = read_clean_json(path)
+        except ValueError as exc:  # it names the path itself
+            print(f"❌ {exc}")
+            raise SystemExit(2) from exc
         spellings = {
             duplicate_key(kw["keyword"], lang): kw["keyword"] for kw in keyword_entries(data)
         }

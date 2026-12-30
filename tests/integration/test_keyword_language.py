@@ -97,7 +97,7 @@ def test_command_changes_only_the_file_of_its_language(both, args, command, stdi
 
     after = _files(both)
     path = changed.format(**names)
-    assert [name for name in after if after[name] != before.get(name)] == [path]
+    assert {name for name, _ in before.items() ^ after.items()} == {path}
     assert text.format(**names) in after[path]
 
 

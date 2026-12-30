@@ -13,6 +13,7 @@ Each command takes --lang ru|uk after its name (default: the only one in
 
 import argparse
 import copy
+import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from llm_keywords_pipeline.core.clean_json import (
     FLAT_GROUP,
     keyword_groups,
     main_keyword,
-    read_json,
+    read_clean_json,
     refresh_stats_totals,
     write_json_atomic,
 )
@@ -47,15 +48,16 @@ SECTIONS = (FLAT_GROUP, "primary", "secondary", "supporting", "commercial")
 def analyze_category(category_path: Path, lang: str) -> dict | None:
     """
     Analyzes a category for synonym clusters.
-    Returns dict with proposed changes, or None when the category has no _clean.json.
+    Returns dict with proposed changes, or None, with a message, when it has no _clean.json.
     """
     slug = category_path.name
     clean_json_path = category_path / "data" / f"{slug}_clean.json"
 
     if not clean_json_path.exists():
+        print(f"⚠️  {slug}: skipped, no {clean_json_path}")
         return None
 
-    data = read_json(clean_json_path)
+    data = read_clean_json(clean_json_path)
 
     keywords_flat = []
 
@@ -118,8 +120,8 @@ def generate_report(lang: str = "ru"):
     report_lines.append("| Category | Total Keys | Clusters Found | Details |")
     report_lines.append("|---|---|---|---|")
 
-    # glob, not iterdir: a new data root may have no categories/ yet
-    cats = sorted([d for d in categories_dir.glob("*") if d.is_dir()])
+    cats = sorted([d for d in categories_dir.iterdir() if d.is_dir()])
+    failed = []
 
     count_cats = 0
     count_clusters = 0
@@ -128,7 +130,7 @@ def generate_report(lang: str = "ru"):
         try:
             result = analyze_category(cat_path, lang)
         except (OSError, ValueError) as e:
-            print(f"Error reading {cat_path}: {e}")
+            failed.append(f"❌ Not in the report: {e}")
             continue
         if not result or not result["changes"]:
             continue
@@ -140,13 +142,12 @@ def generate_report(lang: str = "ru"):
         details_list = []
         for c in result["changes"]:
             w = c["winner"]
-            l_str = ", ".join(
-                [f"`{loser['keyword']}` ({loser.get('volume') or 0})" for loser in c["losers"]]
-            )
-            w_vol = w.get("volume") or 0
-            details_list.append(
-                f"**Keep**: `{w['keyword']}` ({w_vol}) vs **Move to synonyms**: {l_str}"
-            )
+            # "-": the volume is not known, it is not 0
+            keep, *move = [
+                f"`{k['keyword']}` ({'-' if k.get('volume') is None else k['volume']})"
+                for k in (w, *c["losers"])
+            ]
+            details_list.append(f"**Keep**: {keep} vs **Move to synonyms**: {', '.join(move)}")
 
         details_str = "<br>".join(details_list)
         report_lines.append(
@@ -157,6 +158,8 @@ def generate_report(lang: str = "ru"):
     report_file.write_text("\n".join(report_lines), encoding="utf-8")
     print(f"✅ Report generated at {report_file}")
     print(f"Found {count_clusters} clusters in {count_cats} categories.")
+    if failed:
+        sys.exit("\n".join(failed))
 
 
 # =============================================================================
@@ -235,7 +238,10 @@ def run_cleanup(lang: str = "ru"):
     categories_affected = 0
 
     # Read every file before the first write: a broken one stops the run with nothing written
-    results = [analyze_category(cat_path, lang) for cat_path in cats]
+    try:
+        results = [analyze_category(cat_path, lang) for cat_path in cats]
+    except ValueError as e:
+        sys.exit(f"❌ Nothing written: {e}")
 
     for result in results:
         if result and result["changes"]:
@@ -282,11 +288,23 @@ def main(argv: list[str] | None = None):
     args = parser.parse_args(argv)
     exit_on_broken_project()
 
+    if args.command:
+        categories_dir = UK_CATEGORIES_DIR if args.lang == "uk" else CATEGORIES_DIR
+        if not categories_dir.is_dir():
+            sys.exit(f"❌ Directory not found: {categories_dir}")
+
     if args.command == "report":
         generate_report(args.lang)
     elif args.command == "cleanup":
         print("⚠️  This will modify _clean.json files. Make sure you have a backup!")
-        confirm = input("Type 'yes' to proceed: ")
+        try:
+            confirm = input("Type 'yes' to proceed: ")
+        except EOFError:
+            print()
+            sys.exit(
+                "❌ Nothing written, no answer. Check the report, then without a terminal: "
+                f"echo yes | uv run llm-keywords synonyms cleanup --lang {args.lang}"
+            )
         if confirm.lower() == "yes":
             run_cleanup(args.lang)
         else:

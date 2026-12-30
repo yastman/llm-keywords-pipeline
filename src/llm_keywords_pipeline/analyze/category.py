@@ -8,7 +8,7 @@ analyze/category.py — Category Analysis for LLM (Google 2025 Approach)
 D+E Fallback Pattern:
 1. Сначала ищет _clean.json (12 clustered keywords)
 2. Затем ищет raw .json (52 keywords)
-3. Fallback на CSV если JSON нет (только ru; uk без CSV)
+3. Fallback на структурный CSV если JSON нет (только ru: ключи в нём русские)
 
 Принцип (Google December 2025):
 - Depth over length
@@ -30,6 +30,7 @@ For --lang uk only uk/categories JSON is read (no CSV fallback).
 
 import argparse
 import csv
+import io
 import json
 import sys
 from datetime import UTC, datetime
@@ -42,7 +43,7 @@ from llm_keywords_pipeline.core.clean_json import (
     keyword_groups,
     main_keyword,
     parse_volume,
-    read_json,
+    read_clean_json,
 )
 from llm_keywords_pipeline.core.config import (
     PROJECT_ROOT,
@@ -55,12 +56,14 @@ from llm_keywords_pipeline.core.seo import (
     get_mappings_for_lang,
     slug_for,
 )
+from llm_keywords_pipeline.sync.update_volume import NO_VOLUME
 
 # =============================================================================
 # Configuration
 # =============================================================================
 
 DEFAULT_EDITORIAL_TONE = "эксперт-консультант магазина"
+NO_CSV = "⚠️  [paths] semantics_csv of project.toml: no file {}"
 
 
 # Language-specific paths
@@ -84,7 +87,7 @@ def load_keywords_file(slug: str, lang: str) -> tuple[list[dict], str, dict | No
     # 1. Try _clean.json first (preferred)
     clean_json = category_dir / f"{slug}_clean.json"
     if clean_json.exists():
-        data = read_json(clean_json)
+        data = read_clean_json(clean_json)
 
         # Extract keywords from clean format (clustered).
         # Clean JSON in this project includes 12 keywords total:
@@ -99,7 +102,7 @@ def load_keywords_file(slug: str, lang: str) -> tuple[list[dict], str, dict | No
                 keywords.append(
                     {
                         "keyword": kw["keyword"],
-                        "volume": kw.get("volume") or 0,
+                        "volume": kw.get("volume"),
                         "cluster": kw.get("cluster", "unknown"),
                         "target": target,
                         "group": category,
@@ -119,7 +122,7 @@ def load_keywords_file(slug: str, lang: str) -> tuple[list[dict], str, dict | No
     # 2. Try raw .json
     raw_json = category_dir / f"{slug}.json"
     if raw_json.exists():
-        data = read_json(raw_json)
+        data = read_clean_json(raw_json)
 
         # Extract keywords from raw format
         keywords = []
@@ -129,7 +132,7 @@ def load_keywords_file(slug: str, lang: str) -> tuple[list[dict], str, dict | No
                 keywords.append(
                     {
                         "keyword": kw["keyword"],
-                        "volume": kw.get("volume") or 0,
+                        "volume": kw.get("volume"),
                         "group": category,
                         "use_in": kw.get("use_in"),
                     }
@@ -163,9 +166,12 @@ def load_keywords_for_slug(slug: str, lang: str = "ru") -> tuple[list[dict], str
     if loaded:
         return loaded
 
-    # 3. Fallback to CSV (RU only: there is no uk semantics CSV; none without the key or file)
+    # 3. Fallback to the structure CSV; its keywords are Russian, so never for uk
     semantics_csv = config.SEMANTICS_CSV
-    if lang == "uk" or semantics_csv is None or not semantics_csv.is_file():
+    if lang == "uk" or semantics_csv is None:
+        return [], "none", None
+    if not semantics_csv.is_file():
+        print(NO_CSV.format(semantics_csv), file=sys.stderr)
         return [], "none", None
 
     categories = read_semantics_csv(str(semantics_csv))
@@ -184,11 +190,29 @@ def load_keywords_for_slug(slug: str, lang: str = "ru") -> tuple[list[dict], str
 def read_semantics_csv(csv_path: str) -> dict[str, list[dict]]:
     """
     Читает CSV семантики и возвращает keywords по категориям L3.
+
+    Тире вместо частоты: нет данных, volume None. Ключ с другой ячейкой без числа пропускается
+    и называется в stderr. Файл не в UTF-8 или с «;»: ValueError с путём.
     """
     categories: dict[str, list[dict]] = {}
     current_l3: str | None = None
+    skipped: list[str] = []
 
-    with open(csv_path, encoding="utf-8-sig") as f:
+    try:
+        text = Path(csv_path).read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as e:
+        raise ValueError(f"{csv_path}: not UTF-8; save it as CSV in UTF-8") from e
+    # A row phrase;count;volume, whatever commas the phrase holds; «;» inside a phrase gives none
+    for cells in csv.reader(io.StringIO(text), delimiter=";"):
+        if len(cells) < 3:
+            continue
+        count, volume = cells[1].strip(), cells[2].strip()
+        if (not count or count.isdigit()) and (
+            volume in NO_VOLUME or parse_volume(volume) is not None
+        ):
+            raise ValueError(f"{csv_path}: the separator is «;»; save it as CSV with commas")
+
+    with io.StringIO(text) as f:
         reader = csv.reader(f)
         for row in reader:
             if not row or all((not cell) or (not cell.strip()) for cell in row):
@@ -234,13 +258,18 @@ def read_semantics_csv(csv_path: str) -> dict[str, list[dict]]:
             if count_str and not volume_str:
                 continue
 
-            # Regular keyword requires numeric volume
             volume = parse_volume(volume_str)
-            if volume is None:
+            if volume is None and (not volume_str or volume_str not in NO_VOLUME):
+                skipped.append(f"«{phrase}» {volume_str!r}")
                 continue
 
             categories[current_l3].append({"keyword": phrase, "volume": volume})
 
+    if skipped:
+        print(
+            f"⚠️  {csv_path}: keywords skipped, the volume is not a number: {', '.join(skipped)}",
+            file=sys.stderr,
+        )
     return categories
 
 
@@ -302,13 +331,13 @@ def analyze_keywords(keywords: list[dict], lang: str = "ru") -> dict:
         Dict с метриками и рекомендациями
     """
     count = len(keywords)
-    total_volume = sum(kw["volume"] for kw in keywords)
+    total_volume = sum(kw["volume"] or 0 for kw in keywords)
 
     # Sort by volume
-    sorted_kws = sorted(keywords, key=lambda x: -x["volume"])
+    sorted_kws = sorted(keywords, key=lambda x: -(x["volume"] or 0))
 
     # High volume keywords (>100)
-    high_volume = [kw for kw in keywords if kw["volume"] > 100]
+    high_volume = [kw for kw in keywords if (kw["volume"] or 0) > 100]
 
     # Split by intent (v8.4)
     core_keywords, commercial_keywords = split_keywords_by_intent(keywords, lang)
@@ -521,8 +550,11 @@ def list_all_categories(lang: str = "ru"):
     print()
 
     semantics_csv = config.SEMANTICS_CSV
-    if lang == "uk" or semantics_csv is None or not semantics_csv.is_file():
-        # No structure CSV (uk never has one): list categories from <categories>/*/data JSON
+    if lang != "uk" and semantics_csv is not None and not semantics_csv.is_file():
+        print(NO_CSV.format(semantics_csv), file=sys.stderr)
+        semantics_csv = None
+    if lang == "uk" or semantics_csv is None:
+        # No structure CSV, or uk, which never reads it: list categories from their JSON files
         _, slug_to_name = get_mappings_for_lang(lang)
         entries = []
         source = categories_dir = get_categories_dir(lang)
@@ -606,7 +638,10 @@ def main(argv: list[str] | None = None):
     exit_on_broken_project()
 
     if args.list:
-        list_all_categories(args.lang)
+        try:
+            list_all_categories(args.lang)
+        except ValueError as e:
+            sys.exit(f"❌ {e}")
         sys.exit(0)
 
     if not args.slug:
@@ -616,7 +651,10 @@ def main(argv: list[str] | None = None):
     output_json = args.json
     lang = args.lang
 
-    result = analyze_category(slug, lang)
+    try:
+        result = analyze_category(slug, lang)
+    except ValueError as e:
+        sys.exit(f"❌ {e}")
 
     if "error" in result:
         print(f"❌ {result['error']}")
@@ -656,7 +694,8 @@ def main(argv: list[str] | None = None):
         print(f"   Count: {kw['count']}")
         print(f"   Total Volume: {kw['total_volume']}")
         if kw["primary"]:
-            print(f'   Primary: "{kw["primary"]["keyword"]}" (vol: {kw["primary"]["volume"]})')
+            volume = "-" if kw["primary"]["volume"] is None else kw["primary"]["volume"]
+            print(f'   Primary: "{kw["primary"]["keyword"]}" (vol: {volume})')
         else:
             print("   Primary: not set (the `primary` group is empty)")
         print(f"   High Volume (>100): {kw['high_volume_count']}")
@@ -671,7 +710,8 @@ def main(argv: list[str] | None = None):
             print(f"   {group or 'no group'} ({len(items)}):")
             for item in items:
                 meta_only = ", meta only" if item.get("use_in") == "meta_only" else ""
-                print(f"      - {item['keyword']} (vol: {item['volume']}{meta_only})")
+                volume = "-" if item["volume"] is None else item["volume"]
+                print(f"      - {item['keyword']} (vol: {volume}{meta_only})")
         print()
 
         # Show clustering stats if from clean.json; every key of stats is optional

@@ -402,7 +402,8 @@ def test_missing_file_exits_2_with_its_path(passing, capsys, kind):
     [
         ('{"keywords": {"primary": []}}', "no main keyword"),
         ('{"keywords": {"primary": [{"keyword": ""}]}}', "no main keyword"),
-        ('{"keywords": ', "JSONDecodeError"),
+        ('{"keywords": ', "Expecting value"),
+        ('{"keywords": [{"keyword": "піна", "volume": "1K"}]}', "the volume of «піна» is not a"),
     ],
 )
 def test_no_main_keyword_exits_2_with_the_path(passing, capsys, body, reason):
@@ -411,7 +412,21 @@ def test_no_main_keyword_exits_2_with_the_path(passing, capsys, body, reason):
     assert main(["check", SLUG, "--lang", "uk"]) == 2
     out = capsys.readouterr().out
     assert out.startswith(f"❌ {passing['clean']}: {reason}")
+    assert out.count(str(passing["clean"])) == 1
     assert "PASS" not in out
+
+
+@pytest.mark.parametrize("other", [500, "500"])
+def test_flat_list_takes_its_main_keyword_by_the_number(passing, capsys, other):
+    data = json.loads(passing["clean"].read_text(encoding="utf-8"))
+    main_kw = data["keywords"]["primary"][0]["keyword"]
+    entries = [{"keyword": "віск", "volume": other}, {"keyword": main_kw, "volume": "1 900"}]
+    passing["clean"].write_text(json.dumps({**data, "keywords": entries}), encoding="utf-8")
+
+    _, table, out = _check(capsys)
+
+    assert f"main keyword «{main_kw}»" in out
+    assert (table["validate.meta"], table["validate.uniqueness"]) == ("PASS", "PASS")
 
 
 def test_uniqueness_counts_only_pairs_of_the_page(passing, root, capsys):

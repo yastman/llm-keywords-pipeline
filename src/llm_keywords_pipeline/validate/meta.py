@@ -39,7 +39,7 @@ from typing import Any
 
 from llm_keywords_pipeline.audit.ner_brands import check_blacklist
 from llm_keywords_pipeline.core import config
-from llm_keywords_pipeline.core.clean_json import main_keyword, read_json
+from llm_keywords_pipeline.core.clean_json import main_keyword, read_clean_json, read_json
 from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS
 from llm_keywords_pipeline.core.keywords import KeywordMatcher, keyword_matches_text
 from llm_keywords_pipeline.core.project import exit_on_broken_project, get_project
@@ -448,7 +448,7 @@ def validate_meta_file(
     # The keywords file when given, else keywords_in_content of the meta file
     try:
         if keywords_path is not None:
-            primary_keywords = get_primary_keywords(read_json(keywords_path))
+            primary_keywords = get_primary_keywords(read_clean_json(keywords_path))
             if not primary_keywords:
                 results["errors"].append(f"No main keyword in keywords file: {keywords_path}")
         else:

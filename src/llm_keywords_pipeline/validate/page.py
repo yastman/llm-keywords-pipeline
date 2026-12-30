@@ -10,7 +10,7 @@ from pathlib import Path
 from llm_keywords_pipeline.analyze.category import analyze_category
 from llm_keywords_pipeline.audit import ner_brands, water
 from llm_keywords_pipeline.core import config
-from llm_keywords_pipeline.core.clean_json import keyword_groups, main_keyword, read_json
+from llm_keywords_pipeline.core.clean_json import keyword_groups, main_keyword, read_clean_json
 from llm_keywords_pipeline.core.keywords import KeywordMatcher
 from llm_keywords_pipeline.core.project import get_project
 from llm_keywords_pipeline.core.text import clean_markdown, extract_h1, strip_front_matter
@@ -158,10 +158,10 @@ def check_page(slug: str, lang: str) -> int:
             print(f"❌ File not found: {path}")
         return 2
     try:
-        data = read_json(clean)
+        data = read_clean_json(clean)
         keyword = (main_keyword(data) or {}).get("keyword")
-    except (OSError, ValueError, TypeError, AttributeError) as exc:
-        print(f"❌ {clean}: {type(exc).__name__}: {exc}")
+    except (OSError, ValueError) as exc:
+        print(f"❌ {exc}")
         return 2
     if not keyword:
         print(f"❌ {clean}: no main keyword")

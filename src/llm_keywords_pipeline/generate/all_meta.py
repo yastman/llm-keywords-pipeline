@@ -23,7 +23,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from llm_keywords_pipeline.core.clean_json import main_keyword, read_json
+from llm_keywords_pipeline.core.clean_json import main_keyword, read_clean_json, read_json
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, QUALITY_THRESHOLDS
 from llm_keywords_pipeline.core.project import (
     exit_on_broken_project,
@@ -55,15 +55,13 @@ DESCRIPTION_FILLER = {
 }
 
 
-def load_json(filepath: Path, silent: bool = False) -> dict | None:
+def load_json(filepath: Path) -> dict | None:
     """Load JSON file safely."""
     try:
         return read_json(filepath)
     except FileNotFoundError:
-        if not silent:
-            print(f"  ⚠️ File not found: {filepath.name}")
         return None
-    except json.JSONDecodeError as e:
+    except ValueError as e:
         print(f"  ❌ JSON error in {filepath.name}: {e}")
         return None
 
@@ -155,6 +153,7 @@ def build_description(lang: str, primary_kw: str, name: str, types: list[str]) -
                 break
             description = f"{description} {sentence}"
     if len(description) > DESC_MAX_LENGTH:
+        print(f"  ⚠️ «{primary_kw}»: description cut from {len(description)} chars")
         description = description[: DESC_MAX_LENGTH - 3] + "..."
     return description
 
@@ -216,6 +215,8 @@ def process_categories(
     generated, skipped, preserved = 0, 0, 0
     previewed = 0
     no_main_keyword: list[str] = []
+    broken: list[str] = []
+    own_tail = load_project(PROJECT_ROOT).title_tail.get(lang) or TITLE_TAIL[lang]
 
     for category_dir in sorted(categories_dir.iterdir()):
         if not category_dir.is_dir():
@@ -225,10 +226,14 @@ def process_categories(
         data_file = category_dir / "data" / f"{slug}_clean.json"
         meta_file = category_dir / "meta" / f"{slug}_meta.json"
 
-        data = load_json(data_file, silent=True)
-        if not data:
+        if not data_file.exists():
             print(f"  ⚠️ {slug}: No _clean.json, skipping")
             skipped += 1
+            continue
+        try:
+            data = read_clean_json(data_file)
+        except ValueError as e:
+            broken.append(f"❌ No meta: {e}")
             continue
 
         if not get_primary_keyword(data):
@@ -236,7 +241,7 @@ def process_categories(
             skipped += 1
             continue
 
-        existing_meta = load_json(meta_file, silent=True)
+        existing_meta = load_json(meta_file)
 
         # Skip existing unless --force
         if meta_file.exists() and not force:
@@ -258,12 +263,26 @@ def process_categories(
                 generated += 1
             else:
                 skipped += 1
+                continue
+
+        title, description = meta["meta"]["title"], meta["meta"]["description"]
+        if not TITLE_MIN_LENGTH <= len(title) <= TITLE_MAX_LENGTH:
+            limits = f"{TITLE_MIN_LENGTH}-{TITLE_MAX_LENGTH}"
+            print(f"      ⚠️ title: {len(title)} chars, the limits are {limits}: {title}")
+        elif f" — {own_tail}" not in title:
+            print(f"      ⚠️ title: no room for the ending «{own_tail}»: {title}")
+        if not DESC_MIN_LENGTH <= len(description) <= DESC_MAX_LENGTH:
+            limits = f"{DESC_MIN_LENGTH}-{DESC_MAX_LENGTH}"
+            print(f"      ⚠️ description: {len(description)} chars, the limits are {limits}")
 
     if no_main_keyword:
         print(
             "\n⚠️ Skipped, no main keyword (the `primary` group is empty): "
             + ", ".join(no_main_keyword)
         )
+
+    if broken:
+        sys.exit("\n".join(broken))
 
     if not (generated or preserved or previewed):
         sys.exit(f"❌ No meta generated or preserved in {categories_dir}")
