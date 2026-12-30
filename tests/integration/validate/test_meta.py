@@ -438,6 +438,7 @@ class TestVerdicts:
         ("clean", "reason"),
         [
             ("{ broken", "Cannot load keywords file"),
+            ({"keywords": {"primary": ["x"]}}, "x_clean.json: primary: must be {"),
             (
                 {"keywords": {"primary": [], "supporting": [{"keyword": "x"}]}},
                 "No main keyword in keywords file",

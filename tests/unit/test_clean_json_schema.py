@@ -11,9 +11,11 @@ from pathlib import Path
 import pytest
 from openpyxl import Workbook
 
+from llm_keywords_pipeline.core import synonyms
 from llm_keywords_pipeline.core.clean_json import (
     keyword_entries,
     keyword_groups,
+    read_clean_json,
     read_json,
     write_json_atomic,
 )
@@ -240,6 +242,59 @@ class TestFiles:
         assert read(path) == DICT_DATA
 
 
+class TestReadCleanJson:
+    @pytest.mark.parametrize("place", ["primary", "synonyms", "flat"])
+    @pytest.mark.parametrize("volume", ["1 900", "1\u00a0900", "1900"])
+    def test_a_volume_written_as_text_is_a_number(self, tmp_path, place, volume):
+        entries = [{"keyword": "ключ", "volume": volume}]
+        data = {"keywords": entries if place == "flat" else {"primary": []}}
+        if place != "flat":
+            (data["keywords"] if place == "primary" else data)[place] = entries
+        read_data = read_clean_json(write_clean(tmp_path, data))
+        found = read_data["synonyms"] if place == "synonyms" else keyword_entries(read_data)
+        assert found == [{"keyword": "ключ", "volume": 1900}]
+
+    @pytest.mark.parametrize("volume", [None, 0, 7, 7.0])
+    def test_other_volumes_stay_as_they_are(self, tmp_path, volume):
+        data = {"keywords": [{"keyword": "ключ", "volume": volume}, {"keyword": "без"}]}
+        assert read_clean_json(write_clean(tmp_path, data)) == data
+
+    @pytest.mark.parametrize(
+        ("data", "reason"),
+        [
+            (["x"], "must hold a JSON object"),
+            ({"keywords": "x"}, "keywords must be a list, not 'x'"),
+            ({"keywords": {"primary": {"keyword": "a"}}}, "primary must be a list, not {"),
+            ({"synonyms": None}, "synonyms must be a list, not None"),
+            ({"keywords": {"primary": ["a"]}}, 'primary: must be {"keyword": "..."}, not \'a\''),
+            ({"synonyms": [{"volume": 1}]}, 'synonyms: must be {"keyword": "..."}, not {'),
+            (
+                {"keywords": [{"keyword": "ключ", "volume": "1K – 10K"}]},
+                "the volume of «ключ» is not a number: '1K – 10K'",
+            ),
+            (
+                {"keywords": [{"keyword": "ключ", "volume": [1]}]},
+                "the volume of «ключ» is not a number: [1]",
+            ),
+        ],
+    )
+    def test_a_file_that_would_lose_an_entry_is_named(self, tmp_path, data, reason):
+        path = write_clean(tmp_path, data)
+        with pytest.raises(ValueError, match="_clean") as exc:
+            read_clean_json(path)
+        assert str(exc.value).startswith(f"{path}: {reason}")
+
+    def test_every_keyword_command_reads_a_text_volume(self, tmp_path):
+        data = {"id": "cat", "keywords": {"primary": [{"keyword": "ключ", "volume": "1 900"}]}}
+        path = write_clean(tmp_path, data)
+        assert merge_master.collect_from_clean_json(path)[0]["volume"] == 1900
+        assert update_volume.update_category(path, {"ключ": 1900})[1] == []
+        rows = [{"keyword": "ключ", "volume": 1900, "type": "keyword", "use_in": ""}]
+        assert sync_category("cat", rows, tmp_path / "categories")["changes"] == []
+        found = synonyms.analyze_category(path.parents[1], "ru")
+        assert found["original_data"]["keywords"]["primary"][0]["volume"] == 1900
+
+
 class TestReadersAcceptDict:
     def test_merge_master_collects_every_group(self, tmp_path):
         rows = merge_master.collect_from_clean_json(write_clean(tmp_path, DICT_DATA))
@@ -277,19 +332,19 @@ class TestSourcePrecedence:
         rows = self._run_merge(tmp_path, monkeypatch, sources, clean)
         assert rows == [("ключ", 1), ("Новый", 2)]
 
-    def _load_volumes(self, tmp_path, monkeypatch, capsys, lines: list[str]):
+    def _load_volumes(self, tmp_path, capsys, lines: list[str]):
         csv_file = tmp_path / "key_all.csv"
         csv_file.write_text("Ключевое слово,Показов в месяц\n" + "\n".join(lines) + "\n", "utf-8")
         volumes = update_volume.load_csv_volumes(csv_file)
         return volumes, capsys.readouterr().out
 
-    def test_update_volume_keys_once_and_warns(self, tmp_path, monkeypatch, capsys):
-        volumes, out = self._load_volumes(tmp_path, monkeypatch, capsys, ["Ёлка,10", "елка,20"])
+    def test_update_volume_keys_once_and_warns(self, tmp_path, capsys):
+        volumes, out = self._load_volumes(tmp_path, capsys, ["Ёлка,10", "елка,20"])
         assert volumes == {"елка": 20}
         assert "'Ёлка'" in out
         assert "'елка'" in out
 
-    def test_update_volume_same_volume_no_warning(self, tmp_path, monkeypatch, capsys):
-        volumes, out = self._load_volumes(tmp_path, monkeypatch, capsys, ["Ёлка,10", "елка,10"])
+    def test_update_volume_same_volume_no_warning(self, tmp_path, capsys):
+        volumes, out = self._load_volumes(tmp_path, capsys, ["Ёлка,10", "елка,10"])
         assert volumes == {"елка": 10}
         assert out == ""

@@ -12,7 +12,7 @@ from llm_keywords_pipeline.core.clean_json import (
     keyword_entries,
     keyword_groups,
     parse_volume,
-    read_json,
+    read_clean_json,
     refresh_stats_totals,
     set_keyword_groups,
     write_json_atomic,
@@ -252,7 +252,7 @@ def sync_category(category: str, rows: list[dict], categories_dir: Path) -> dict
         clean_path = categories_dir / category / "data" / f"{category}_clean.json"
         existing: dict = {"id": category, "name": category}
     else:
-        existing = read_json(clean_path)
+        existing = read_clean_json(clean_path)
 
     # Build new keywords/synonyms
     new_keywords = build_keywords_list(rows)
@@ -369,10 +369,13 @@ def main(argv: list[str] | None = None):
         del grouped["uncategorized"]
 
     # Read every file before the first write: a broken one stops the run with nothing written
-    plans = [
-        (cat_rows, sync_category(category, cat_rows, categories_dir))
-        for category, cat_rows in sorted(grouped.items())
-    ]
+    try:
+        plans = [
+            (cat_rows, sync_category(category, cat_rows, categories_dir))
+            for category, cat_rows in sorted(grouped.items())
+        ]
+    except ValueError as e:
+        sys.exit(f"❌ {e}")
 
     updated = 0
     totals: Counter[tuple[str, str]] = Counter()

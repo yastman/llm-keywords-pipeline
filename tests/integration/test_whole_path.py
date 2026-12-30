@@ -284,7 +284,7 @@ def test_each_command_takes_what_the_one_before_it_wrote(tmp_path, site, lang):
         ("palatki", group, entry["keyword"]): entry["volume"]
         for group, entries in keywords["groups"].items()
         for entry in entries
-    } == {k: v or 0 for k, v in expected.items() if k[0] == "palatki" and k[1] != "synonyms"}
+    } == {k: v for k, v in expected.items() if k[0] == "palatki" and k[1] != "synonyms"}
     assert keywords["primary"]["keyword"] == main
     assert keywords["total_volume"] == shop["total_volume"]
     [commercial] = shop["places"]["palatki"]["commercial"]

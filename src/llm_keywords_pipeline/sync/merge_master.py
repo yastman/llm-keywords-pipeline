@@ -11,7 +11,7 @@ from pathlib import Path
 from llm_keywords_pipeline.core.clean_json import (
     keyword_entries,
     parse_volume,
-    read_json,
+    read_clean_json,
     write_text_atomic,
 )
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, UK_CATEGORIES_DIR
@@ -35,7 +35,7 @@ def find_clean_json_files(categories_dir: Path) -> list[Path]:
 
 def collect_from_clean_json(clean_file: Path) -> list[dict]:
     """Собирает ключи из одного _clean.json файла; категория: имя файла, как в sync."""
-    data = read_json(clean_file)
+    data = read_clean_json(clean_file)
     category = clean_file.name.removesuffix("_clean.json")
     if data.get("id", category) != category:
         print(f"⚠️  {clean_file}: id {data['id']!r} is not the file name, category: {category}")
@@ -244,8 +244,8 @@ def main(argv: list[str] | None = None):
         try:
             rows = collect_from_clean_json(f)
             all_rows.extend(rows)
-        except Exception as e:
-            failed.append(f"{f}: {e}")
+        except (OSError, ValueError) as e:
+            failed.append(str(e))
 
     print(f"   Collected {len(all_rows)} keywords")
 

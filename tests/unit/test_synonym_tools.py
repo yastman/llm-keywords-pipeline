@@ -307,6 +307,7 @@ class TestAllCategories:
         broken = root / "categories" / "zzz" / "data" / "zzz_clean.json"
         broken.parent.mkdir(parents=True)
         broken.write_text("{", encoding="utf-8")
+        return broken
 
     def test_cleanup_reads_a_bom(self, root):
         path = _category(root, self.DUPLICATES)
@@ -316,45 +317,88 @@ class TestAllCategories:
 
     def test_cleanup_with_a_broken_file_writes_nothing(self, root, capsys):
         path = _category(root, self.DUPLICATES)
-        self._broken(root)
+        broken = self._broken(root)
         before = path.read_bytes()
-        with pytest.raises(json.JSONDecodeError):
+        with pytest.raises(SystemExit) as exc:
             synonyms.run_cleanup()
+        assert str(exc.value.code).startswith(f"❌ Nothing written: {broken}: ")
         assert path.read_bytes() == before
         assert "moved" not in capsys.readouterr().out
 
-    def test_report_shows_empty_volume_as_zero_and_names_a_broken_file(self, root, capsys):
+    def test_report_shows_an_unknown_volume_as_a_dash_and_stops_on_a_broken_file(self, root):
         _category(root, self.DUPLICATES)
-        self._broken(root)
+        broken = self._broken(root)
+        with pytest.raises(SystemExit) as exc:
+            synonyms.generate_report()
+        assert str(exc.value.code).startswith(f"❌ Not in the report: {broken}: ")
+        assert "\n" not in str(exc.value.code)
+        report = (root / "report.md").read_text(encoding="utf-8")
+        assert "**Move to synonyms**: `оптом конфеты` (-), `оптом конфеты` (-)" in report
+
+    def test_report_keeps_a_known_zero(self, root):
+        _category(root, {"primary": [{"keyword": "вафли", "volume": 0}, {"keyword": "вафля"}]})
         synonyms.generate_report()
         report = (root / "report.md").read_text(encoding="utf-8")
-        assert "**Move to synonyms**: `оптом конфеты` (0), `оптом конфеты` (0)" in report
-        assert f"Error reading {root / 'categories' / 'zzz'}" in capsys.readouterr().out
+        assert "**Keep**: `вафли` (0) vs **Move to synonyms**: `вафля` (-)" in report
+
+    @pytest.mark.parametrize("command", ["generate_report", "run_cleanup"])
+    def test_a_category_without_its_file_is_named(self, root, capsys, command):
+        _category(root, self.DUPLICATES)
+        (root / "categories" / "typo").mkdir()
+        getattr(synonyms, command)()
+        path = root / "categories" / "typo" / "data" / "typo_clean.json"
+        assert f"⚠️  typo: skipped, no {path}\n" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("command", ["report", "analyze"])
-@pytest.mark.parametrize("with_category", [True, False])
-def test_report_on_new_data_root(tmp_path, command, with_category):
-    if with_category:
-        _category(
-            tmp_path,
-            {
-                "primary": [{"keyword": "конфеты оптом", "volume": 900}],
-                "supporting": [{"keyword": "оптом конфеты", "volume": 3000}],
-            },
-        )
-
-    result = subprocess.run(
-        [sys.executable, "-m", "llm_keywords_pipeline.core.synonyms", command],
-        env={**os.environ, "LLM_KEYWORDS_PROJECT_ROOT": str(tmp_path), "PYTHONIOENCODING": "utf-8"},
+def _run_process(root, *command, stdin=""):
+    return subprocess.run(
+        [sys.executable, "-m", "llm_keywords_pipeline.core.synonyms", *command],
+        env={**os.environ, "LLM_KEYWORDS_PROJECT_ROOT": str(root), "PYTHONIOENCODING": "utf-8"},
+        input=stdin,
         capture_output=True,
-        text=True,
         encoding="utf-8",
     )
 
+
+@pytest.mark.parametrize("command", ["report", "analyze"])
+def test_report_on_new_data_root(tmp_path, command):
+    _category(tmp_path, TestAllCategories.DUPLICATES)
+
+    result = _run_process(tmp_path, command)
+
     assert result.returncode == 0, result.stderr
     report = (tmp_path / "data" / "tasks" / "synonym_cleanup_report.md").read_text(encoding="utf-8")
-    assert ("**Keep**: `конфеты оптом` (900)" in report) is with_category
+    assert "**Keep**: `конфеты оптом` (900)" in report
+
+
+@pytest.mark.parametrize("command", ["report", "analyze", "cleanup"])
+def test_no_categories_folder_is_one_line_and_writes_nothing(tmp_path, command):
+    result = _run_process(tmp_path, command, stdin="yes\n")
+
+    assert result.returncode == 1
+    assert result.stderr == f"❌ Directory not found: {tmp_path / 'categories'}\n"
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_no_command_prints_the_help_without_a_categories_folder(tmp_path):
+    result = _run_process(tmp_path)
+
+    assert (result.returncode, result.stderr) == (0, "")
+    assert result.stdout.startswith("usage: ")
+
+
+def test_cleanup_without_a_terminal_says_how_to_answer(tmp_path):
+    path = _category(tmp_path, TestAllCategories.DUPLICATES)
+    before = path.read_bytes()
+
+    result = _run_process(tmp_path, "cleanup")
+
+    assert result.returncode == 1
+    assert result.stderr == (
+        "❌ Nothing written, no answer. Check the report, then without a terminal: "
+        "echo yes | uv run llm-keywords synonyms cleanup --lang ru\n"
+    )
+    assert path.read_bytes() == before
 
 
 def test_report_file_lives_under_config_tasks_dir():

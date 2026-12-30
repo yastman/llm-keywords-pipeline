@@ -152,3 +152,86 @@ def test_category_without_a_main_keyword_is_named_and_not_written(
     assert counts == (1, 1, 0)
     [line] = [ln for ln in capsys.readouterr().out.splitlines() if "no main keyword" in ln]
     assert line.endswith(": pusta")
+
+
+def _uk_clean(root, slug, keyword):
+    path = root / "uk" / "categories" / slug / "data" / f"{slug}_clean.json"
+    path.parent.mkdir(parents=True)
+    data = {"name": "Набори", "keywords": {"primary": [{"keyword": keyword}]}}
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "cp1251"])
+def test_broken_clean_json_is_the_only_reason_and_the_others_are_written(
+    tmp_path, monkeypatch, capsys, encoding
+):
+    monkeypatch.setattr(all_meta, "PROJECT_ROOT", tmp_path)
+    _uk_clean(tmp_path, "good", "набори цукерок")
+    broken = _uk_clean(tmp_path, "aaa", "набори")
+    broken.write_text('{"name": "Набори"', encoding=encoding)
+
+    with pytest.raises(SystemExit) as exc:
+        all_meta.process_categories(lang="uk")
+
+    assert str(exc.value.code).startswith(f"❌ No meta: {broken}: ")
+    assert "\n" not in str(exc.value.code)
+    out = capsys.readouterr().out
+    assert "aaa" not in out
+    assert "good: Generated" in out
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+@pytest.mark.parametrize(
+    ("keyword", "meta", "warnings"),
+    [
+        ("набори цукерок", "", []),
+        (
+            "подарункові набори шоколадних цукерок гурт",
+            'title_tail = { uk = "купити оптом для магазину" }',
+            [
+                "title: no room for the ending «купити оптом для магазину»: "
+                "Подарункові набори шоколадних цукерок гурт — купити"
+            ],
+        ),
+        (
+            "набори " + "а" * 63,
+            "",
+            ["title: 70 chars, the limits are 30-60: Набори " + "а" * 63],
+        ),
+        (
+            "набори цукерок",
+            'description_template = { uk = "{keyword} оптом." }',
+            ["description: 21 chars, the limits are 100-160"],
+        ),
+        (
+            "набори цукерок",
+            f'description_template = {{ uk = "{{keyword}} {"а" * 160}" }}',
+            ["«Набори цукерок»: description cut from 175 chars"],
+        ),
+        (
+            "набори цукерок",
+            f'description_template = {{ uk = "{{keyword}} {"а" * 142}..." }}',
+            [],
+        ),
+    ],
+    ids=[
+        "fits",
+        "own ending replaced",
+        "long title",
+        "short description",
+        "cut description",
+        "160 chars with dots",
+    ],
+)
+def test_meta_that_does_not_fit_is_named(
+    tmp_path, monkeypatch, capsys, keyword, meta, warnings, dry_run
+):
+    monkeypatch.setattr(all_meta, "PROJECT_ROOT", tmp_path)
+    (tmp_path / "project.toml").write_text(f"[meta]\n{meta}\n", encoding="utf-8")
+    _uk_clean(tmp_path, "nabory", keyword)
+
+    all_meta.process_categories(lang="uk", dry_run=dry_run)
+
+    lines = capsys.readouterr().out.splitlines()
+    assert [line.strip().removeprefix("⚠️ ") for line in lines if "⚠️" in line] == warnings

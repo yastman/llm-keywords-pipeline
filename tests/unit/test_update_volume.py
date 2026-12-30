@@ -293,8 +293,11 @@ class TestCommand:
 
     def test_broken_file_stops_before_any_write(self, run, tmp_path, capsys):
         data = {"keywords": [{"keyword": "a", "volume": 1}]}
-        with pytest.raises(json.JSONDecodeError):
+        with pytest.raises(SystemExit) as exc:
             run({"cat": data, "zzz": "{"}, {"a": 10})
+        broken = tmp_path / "categories" / "zzz_clean.json"
+        assert str(exc.value.code).startswith(f"❌ {broken}: Expecting property name")
+        assert "\n" not in str(exc.value.code)
         path = tmp_path / "categories" / "cat_clean.json"
         assert json.loads(path.read_text(encoding="utf-8")) == data
         assert "→" not in capsys.readouterr().out
