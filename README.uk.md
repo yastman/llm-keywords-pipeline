@@ -14,9 +14,10 @@ LLM-агент (Claude Code, Codex або інший, який читає фай
 | Крок | Хто | Результат |
 | --- | --- | --- |
 | 1. Вступні дані: факти про магазин | агент питає, власник відповідає | `brief.md`, `project.toml` |
-| 2. Ключі: очистити, розкласти за категоріями, згрупувати | агент і `uv run llm-keywords sync` | `{slug}_clean.json` на категорію |
-| 3. Текст і meta | агент | `{slug}_ru.md` або `{slug}_uk.md`, `{slug}_meta.json` |
-| 4. Перевірка | валідатори; агент виправляє й запускає знову | текст, який пройшов перевірки |
+| 2. Структура категорій: залишити, створити, об'єднати, перейменувати | агент пропонує, власник затверджує | `structure.md`, затверджений список у `brief.md` |
+| 3. Ключі: очистити, розкласти за категоріями, згрупувати | агент і `uv run llm-keywords sync` | `{slug}_clean.json` на категорію |
+| 4. Текст і meta | агент | `{slug}_ru.md` або `{slug}_uk.md`, `{slug}_meta.json` |
+| 5. Перевірка | валідатори; агент виправляє й запускає знову | текст, який пройшов перевірки |
 
 Результат — це файли, їх можна опублікувати на будь-якій платформі. Для OpenCart є
 необов'язкове [вивантаження в SQL](docs/opencart.md).
@@ -91,7 +92,7 @@ uv run llm-keywords-audit-brands tests/fixtures/valid_content.md   # пробн�
 
 ```text
 AGENTS.md              інструкція для агента: магазини, де дані, порядок роботи
-prompts/               чотири кроки: intake, prepare, produce, deliver
+prompts/               п'ять кроків: intake, structure, prepare, produce, deliver
 project.toml.example   усі налаштування магазину з коментарями
 src/llm_keywords_pipeline/
   sync/                CSV у _clean.json і назад, частотність

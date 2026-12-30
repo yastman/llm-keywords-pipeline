@@ -57,7 +57,10 @@ stands only under an H2, H4 only under an H3.
    attributes (weight, packing: piece, box, display).
 4. **H2 differences:** the attribute that changes the choice, what it changes and for whom
    (buyer type, use, season).
-5. **Links:** a Markdown link to each related category, inside the sentence that names it.
+5. **Links:** a Markdown link to each related category, inside the sentence that names it. Only to
+   one with a URL in `brief.md`, section `Categories`, and no redirect waiting there; name any other
+   without a link.
+   No check finds such a link: a category folder alone counts as its source.
 6. **H2 FAQ:** only product questions (choice, storage, shelf life, packing) that the text
    has not answered and whose answer has a source. There is no minimum; with none, leave the
    section out. Each question is an H3.
@@ -81,7 +84,7 @@ stands only under an H2, H4 only under an H3.
 - written for the store's main key cluster, the broadest keys of the whole catalog;
 - the opening says explicitly what the store sells and how (wholesale, retail: by
   `brief.md`);
-- every active catalog section, each with a link;
+- every active catalog section, each with a link by item 5 above;
 - who the store is for and what sets it apart, from sourced facts only;
 - delivery, payment and registration: one line of links to their pages.
 

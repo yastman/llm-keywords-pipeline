@@ -1,7 +1,7 @@
 # PREPARE: keywords of one category
 
-**Input:** `brief.md`, the owner's keyword export (a file in `sources/`), `{slug}` and the category
-name.
+**Input:** `brief.md`, the keywords of the approved categories (`prompts/structure.md`), `{slug}` and
+the category name.
 **Output:** `{dir}/data/{slug}_clean.json` with the keywords in four groups.
 
 Before you drop a keyword: `prompts/intake.md`, section Excluding keywords.
@@ -9,7 +9,7 @@ Before you drop a keyword: `prompts/intake.md`, section Excluding keywords.
 ## 1. Get the keywords into the file
 
 **The language has its own export** (the main path, Russian and Ukrainian alike): from its master
-CSV (`AGENTS.md`, Workflow, step 1). Dry run first, then write:
+CSV (`AGENTS.md`, Workflow, step 2). Dry run first, then write:
 
 ```bash
 uv run llm-keywords sync --lang {lang} --categories {slug}
@@ -65,7 +65,7 @@ uv run llm-keywords synonyms cleanup --lang {lang}   # after you checked the rep
 - Rows that `--excel` adds get the category `uncategorized`, which `sync` skips: give
   each row you keep a real category.
 - `volumes` writes the volumes of `key_all.csv` (`uk_key_all.csv` for `uk`) into the
-  files. This volume export is a second file, not the keyword export of step 1, whose volumes are
+  files. This volume export is a second file, not the keyword export in `sources/`, whose volumes are
   already in the master CSV: you need it only to refresh volumes later. It lies in the shop folder
   itself, not in `sources/`, with that name.
 - The volume export is a CSV in UTF-8 with commas between the cells, the column names in the first

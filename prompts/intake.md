@@ -17,7 +17,8 @@ the keyword or the claim stays out until the owner answers.
 Gather these first, so the questions to the owner cover only what the site cannot tell.
 
 - **Categories:** each category of the site with its URL and product count; empty and
-  near-empty categories marked. A keyword is kept only for a category that sells it.
+  near-empty categories marked. None on the site yet: write that. Which categories to keep or
+  create is the next step, `prompts/structure.md`.
 - **Info pages:** about, delivery, payment, terms, contacts. Copy the facts they state:
   addresses, warehouses, pickup points, min order, payment and delivery terms, who may buy.
 - **Current meta:** title, description and H1 of the home page and each category, so new
@@ -71,7 +72,12 @@ Site: https://shop.example. Collected: 2026-11-17.
 - uk first, then ru; own keyword export: uk. Source: owner, 2026-11-17.
 
 ## Categories
-| Category | URL | Products |
+Source: https://shop.example, 2026-11-17. Approved: owner, 2026-11-19, «...», structure.md.
+
+| Category | Slug | Parent | URL | Products | Status |
+| --- | --- | --- | --- | --- | --- |
+| Шоколадні цукерки | shokoladni-tsukerky | - | https://shop.example/shokoladni-tsukerky | 42 | on the site |
+| Подарункові набори | podarunkovi-nabory | - | - | 18 | not on the site yet |
 
 ## Assortment
 - Бренди: X, Y. Source: https://shop.example/brands
@@ -102,6 +108,9 @@ Write a fact in the language of the texts, its number with the unit as the page 
 `validate.sources` finds no source for «1 шт» in "1 piece". With two languages, give the unit in both
 where the words differ.
 
+**Categories.** The intake lists what the site has. The line `Approved` and the categories not yet
+on the site come only after the owner's answer in `prompts/structure.md`.
+
 **Bans.** Each ban stands in `brief.md`. Repeat it in `project.toml` only where a command can
 check it:
 
@@ -124,7 +133,8 @@ question table names, and
 
 ## 4. Excluding keywords
 
-Drop a keyword only by a rule of `brief.md`. It goes out of
+Drop a keyword only by a rule of `brief.md`; until the owner approves the categories, a drop is only
+a row of `structure_keywords_{lang}.csv` (`prompts/structure.md`). It goes out of
 `$LLM_KEYWORDS_PROJECT_ROOT/data/{lang}_semantics_master.csv` (a key left there
 comes back into `supporting` on the next sync) and into a top-level `excluded`
 list of the category's `_clean.json` with a reason that cites the brief; no such file yet: add the
@@ -137,10 +147,11 @@ remove the keyword from the groups of its file by hand.
 ]
 ```
 
-A keyword that fits no category of the shop has no `_clean.json`: leave it out of the master CSV and
-list it in `brief.md` under `Keyword rules`, one line per reason, without volumes. Sync
-does not apply that list. The category `uncategorized` is no place for it: `sync` skips such a row and the next
-`merge` deletes it.
+A keyword that fits no approved category (place `none` in `prompts/structure.md`) has no
+`_clean.json`: leave it out of the master CSV and, once the categories are approved, list it in
+`brief.md` under `Keyword rules`, one line per actual reason, without volumes. Sync does not apply
+that list. The category `uncategorized` is no place for it: `sync` skips such a row and the next `merge`
+deletes it.
 
 Sync keeps top-level keys it does not own, and no command reads `excluded`, so the list
 stays as written. An Excel import can add an excluded key back to the master CSV: delete its row.

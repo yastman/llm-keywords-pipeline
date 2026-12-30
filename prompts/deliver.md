@@ -52,7 +52,8 @@ No check reads grammar or the meaning of a fact. The agent who reviews the text 
 - **Unnatural phrase**, a forced keyword or a language error: rewrite it as a seller would say it.
 - **Repetition**, one thought twice or one word over twice in a paragraph: keep the best one.
 - **Main keyword not answered**, what is sold and how to choose is unclear: rewrite that section.
-- **Structure**, links, terms, or keywords in one cluster: correct by `prompts/produce.md`.
+- **Structure**, links (also one to a category not on the site yet), terms, or keywords in one
+  cluster: correct by `prompts/produce.md`.
 
 ## 4. Fix and rerun
 

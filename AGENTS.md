@@ -40,6 +40,8 @@ change to `brief.md` or `project.toml`; add no remote unless the owner asks.
 $LLM_KEYWORDS_PROJECT_ROOT/
   brief.md                                   everything about the shop
   project.toml                               what a command reads, see Shop settings
+  structure.md                               proposed categories and the owner's answer
+  structure_keywords_{lang}.csv              place of each keyword of the export
   sources/                                   files of the owner: price lists, answers, keyword exports
   categories/{slug}/data/{slug}_clean.json   grouped keywords (RU)
   categories/{slug}/content/{slug}_ru.md     category text (RU)
@@ -64,18 +66,22 @@ directory, not the data root.
 
 0. **Intake**, once per shop, by `prompts/intake.md`: `brief.md` and `project.toml` come before
    any keyword is grouped or dropped.
-1. **Keywords in**, for each language that has its own export. The slug of a category is the last
-   part of its URL; with no readable URL, transliterate the category name. Give each keyword of
-   the export a category slug and a type (`keyword` or `synonym`) and write
+1. **Category structure** by `prompts/structure.md`. Once per shop, also for one with no categories
+   yet: you propose which categories to keep, create, merge, rename or not create, and stop until the
+   owner approves. For each export: every keyword gets its place in `structure_keywords_{lang}.csv`.
+2. **Keywords in**, for each language that has its own export. The slug of a category is the last
+   part of its URL; with no readable URL, transliterate the category name. Once approved it never
+   changes, even when the URL does. Give each keyword that `structure_keywords_{lang}.csv` places in
+   an approved category its slug and a type (`keyword` or `synonym`) and write
    `data/{lang}_semantics_master.csv`. Before you drop a keyword, also one that fits no category:
    `prompts/intake.md`, section Excluding keywords.
-2. **Per-category JSON** by `prompts/prepare.md`, also for a language with no export.
-3. **Text and meta** by `prompts/produce.md`. Meta drafts from a template:
+3. **Per-category JSON** by `prompts/prepare.md`, also for a language with no export.
+4. **Text and meta** by `prompts/produce.md`. Meta drafts from a template:
    `uv run llm-keywords meta --dry-run [--lang uk]`; without `--dry-run` it writes every missing
    file of the language, with `--force` it also overwrites existing ones, edited or not.
-4. **Check, review and report** by `prompts/deliver.md`: it alone says how to run the checks
+5. **Check, review and report** by `prompts/deliver.md`: it alone says how to run the checks
    and when a page is ready.
-5. **Hand over** the files under the data root. An OpenCart shop can also take them as SQL:
+6. **Hand over** the files under the data root. An OpenCart shop can also take them as SQL:
    `docs/opencart.md`.
 
 ## Validators
