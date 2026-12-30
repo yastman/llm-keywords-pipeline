@@ -89,11 +89,12 @@ def main(argv: list[str] | None = None) -> int:
         else:
             listed[_key(row.url, hosts)] = row.slug
     addresses = _BRIEF_ADDRESS_RE.findall(_NO_FACTS_RE.sub("", brief))
-    others = {_key(address, hosts) for address in addresses} - unlisted
+    info_pages = {_key(address, hosts) for address in addresses} - unlisted
 
     findings = []
     linked = set()
     for file in texts:
+        page = file.parents[1].name
         text = _read(file, _read_text)
         body = strip_front_matter(text)
         for m in _LINK_RE.finditer(body):
@@ -103,13 +104,15 @@ def main(argv: list[str] | None = None) -> int:
             if " ".join(split_words(label.lower())) in _GENERIC:
                 findings.append(f"{where}: generic link text «{label}»")
             key = _key(address, hosts)
-            if key is None:
+            if key is None or not key[0]:  # external or the home page
                 continue
             keys = (key, (key[0], ""))  # a filter or a tag in the query is the same page
             if slug := next((listed[k] for k in keys if k in listed), None):
-                if slug != file.parents[1].name:
+                if slug != page:
                     linked.add(slug)
-            elif others.isdisjoint(keys):
+            # Only the home text links to info pages; elsewhere the address may be a category's
+            # old one that brief.md still cites as a source
+            elif page != "home" or info_pages.isdisjoint(keys):
                 findings.append(f"{where}: {address} is not in the category list of brief.md")
     findings += [
         f"{slug}: no other text links to it"

@@ -100,6 +100,29 @@ def test_info_page_home_and_external_link_are_not_reported(shop, address):
     assert shop(home=f"{BOTH} [Умови доставки]({address})") == (0, [])
 
 
+@pytest.mark.parametrize("address", ["/", SITE, "/ua/", "https://other.example/x", "#faq"])
+def test_category_text_may_link_to_home_and_outside_the_site(shop, data_root, address):
+    brief = BRIEF.replace(f"| Головна | home | - | {SITE}/ | - | on the site |\n", "")
+    (data_root / "brief.md").write_text(brief, encoding="utf-8")
+
+    assert shop(home=BOTH, tsukerky=f"[SweetBox]({address})") == (0, [])
+
+
+@pytest.mark.parametrize("address", ["/karamel-na-palychtsi", "/dostavka"])
+def test_address_cited_as_a_source_is_no_target_for_a_category_text(shop, data_root, address):
+    """After a rename a fact keeps the old address of the category as its source."""
+    brief = BRIEF + f"\n## Assortment\n- Льодяники: 15 г. Source: {SITE}/karamel-na-palychtsi\n"
+    (data_root / "brief.md").write_text(brief, encoding="utf-8")
+
+    assert shop(home=BOTH, tsukerky=f"# Цукерки\n\n[Льодяники]({address})\n") == (
+        1,
+        [
+            f"WARNING uk/categories/tsukerky/content/tsukerky_uk.md:3: {address} "
+            "is not in the category list of brief.md"
+        ],
+    )
+
+
 def test_site_without_a_single_category_url(shop, data_root):
     (data_root / "project.toml").write_text(f'[project]\nsite = "{SITE}"\n', encoding="utf-8")
     (data_root / "brief.md").write_text(

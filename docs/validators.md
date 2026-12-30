@@ -35,8 +35,10 @@ page: `prompts/deliver.md`.
 - Of the `[X]` rows of `validate.structural` only `L2 Forbidden` makes it exit 2: read the others
   in the output.
 - `links` tells a category by the last part of its URL, so `/ua/{slug}` and `/{slug}/` are one page.
-- `links` counts as outside the list a category with URL `-` or with a redirect waiting, and an
-  internal address that `brief.md` does not name, a product page included.
+- `links` counts as outside the list a category with URL `-` or with a redirect waiting, and any
+  other internal address except the home page, a product page included.
+- In the home text `links` takes an address named in `brief.md` for an information page, so an old
+  category address cited there as a source goes unnoticed in that text.
 - `validate.sources` wants the word after a number in `brief.md` too: «500 г» has no source in
   «500 шт».
 - `validate.sources` skips the sections `Bans` and `Open questions` (names in RU and UK:
