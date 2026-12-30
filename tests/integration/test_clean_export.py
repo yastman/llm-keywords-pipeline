@@ -59,11 +59,11 @@ def root(tmp_path):
     return tmp_path
 
 
-def _export(root, kind, rows=ROWS, header=HEADER):
+def _export(root, kind, rows=ROWS, header=HEADER, separator=",", encoding="utf-8-sig"):
     path = root / f"export.{kind}"
     if kind == "csv":
-        with open(path, "w", encoding="utf-8-sig", newline="") as f:
-            csv.writer(f).writerows([header, *rows])
+        with open(path, "w", encoding=encoding, newline="") as f:
+            csv.writer(f, delimiter=separator).writerows([header, *rows])
     else:
         book = Workbook()
         for row in [header, (), *rows]:
@@ -108,6 +108,25 @@ def test_report_and_result(root, kind):
     assert export.read_bytes() == before
 
 
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+@pytest.mark.parametrize("separator", [",", ";"])
+def test_separator_and_bom(root, separator, encoding):
+    rows = [*ROWS, ("набір; 2 кг", 3)]
+    output = root / "result.csv"
+
+    result = _clean(
+        root,
+        _export(root, "csv", rows, separator=separator, encoding=encoding),
+        *("--lang", "uk", "--output", output),
+    )
+
+    assert (result.returncode, result.stderr) == (0, "")
+    assert (
+        "Rows with a keyword: 10 = 6 kept + 4 merged\nRows without a keyword: 1\n" in result.stdout
+    )
+    assert _read(output) == [*RESULT, ["набір; 2 кг", "3", "kept", "", ""]]
+
+
 def test_ukrainian_letters_are_marked_in_a_russian_list(root):
     export = _export(root, "csv", [("цукерки оптові", 1), ("ёлка", 2)])
 
@@ -147,9 +166,11 @@ def test_output_in_a_missing_folder_is_one_line(root):
     assert "cannot write the file" in result.stderr
 
 
-@pytest.mark.parametrize("kind", ["csv", "xlsx"])
-def test_missing_column(root, kind):
-    result = _clean(root, _export(root, kind, header=("Keyword", "Count")), "--lang", "uk")
+@pytest.mark.parametrize(("kind", "separator"), [("csv", ","), ("csv", ";"), ("xlsx", None)])
+def test_missing_column(root, kind, separator):
+    export = _export(root, kind, header=("Keyword", "Count"), separator=separator)
+
+    result = _clean(root, export, "--lang", "uk")
 
     assert result.returncode == 1
     assert "no column 'Volume', the file has 'Keyword', 'Count'" in result.stderr

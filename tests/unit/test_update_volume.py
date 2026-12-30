@@ -2,11 +2,13 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 
 import pytest
 
+from llm_keywords_pipeline.core.coverage import keyword_key
 from llm_keywords_pipeline.sync import update_volume
 from llm_keywords_pipeline.sync.update_volume import update_category
 
@@ -177,6 +179,21 @@ class TestCommand:
         result = run({"cat": data}, {"a": 10}, encoding="utf-8-sig")
         assert result["cat"]["keywords"] == [{"keyword": "a", "volume": 10}]
 
+    @pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+    @pytest.mark.parametrize(
+        ("export", "keyword"),
+        [
+            ("#;Ключевое слово;Показов в месяц\n1;набір 1,5 кг;10\n2;b;20\n", "набір 1,5 кг"),
+            ('#,Ключевое слово,Показов в месяц\n1,"набір; кг",10\n2,b,20\n', "набір; кг"),
+        ],
+        ids=["semicolon", "comma"],
+    )
+    def test_separator_of_the_header(self, tmp_path, encoding, export, keyword):
+        """The other separator inside a keyword does not split it."""
+        path = tmp_path / "key_all.csv"
+        path.write_text(export, encoding=encoding)
+        assert update_volume.load_csv_volumes(path) == {keyword_key(keyword): 10, "b": 20}
+
     @pytest.mark.parametrize("space", [" ", "\u00a0", "\u202f"], ids=["space", "nbsp", "narrow"])
     def test_volume_with_a_space(self, run, space):
         data = {"keywords": [{"keyword": "a", "volume": 1}]}
@@ -258,7 +275,8 @@ class TestExportColumns:
         clean.parent.mkdir(parents=True)
         clean.write_text('{"keywords": [{"keyword": "a", "volume": 1}]}', encoding="utf-8")
         export = root / ("uk_key_all.csv" if uk else "key_all.csv")
-        export.write_text(f"{header}\n1,a,10\n" if header else "", encoding="utf-8")
+        row = "1;a;10" if ";" in header else "1,a,10"
+        export.write_text(f"{header}\n{row}\n" if header else "", encoding="utf-8")
         if project:
             (root / "project.toml").write_text(project, encoding="utf-8")
         result = subprocess.run(
@@ -281,8 +299,9 @@ class TestExportColumns:
             ("#,Keyword,Volume", BOTH),
             ("#,Ключевое слово,Volume", '[volumes]\nvolume_column = "Volume"\n'),
             ("#,Keyword,Показов в месяц", '[volumes]\nkeyword_column = "Keyword"\n'),
+            ("#;Keyword;Volume", BOTH),
         ],
-        ids=["default", "both", "volume only", "keyword only"],
+        ids=["default", "both", "volume only", "keyword only", "semicolon"],
     )
     def test_reads_the_named_columns(self, tmp_path, lang, header, project):
         code, lines, volume = self._run(tmp_path, lang, header, project)
@@ -296,14 +315,17 @@ class TestExportColumns:
             ("#,Ключевое слово,Volume", None, ["Показов в месяц"]),
             ("#,Keyword,Показов в месяц", BOTH, ["Volume"]),
             ("", BOTH, ["Keyword", "Volume"]),
+            ("#;Keyword;Count", BOTH, ["Volume"]),
         ],
-        ids=["both", "volume", "configured", "empty file"],
+        ids=["both", "volume", "configured", "empty file", "semicolon"],
     )
     def test_missing_column_is_named_in_one_line(self, tmp_path, lang, header, project, missing):
         code, lines, volume = self._run(tmp_path, lang, header, project)
 
         assert (code, len(lines), volume) == (1, 1, 1), lines
-        assert f"no column {', '.join(map(repr, missing))}, the file has" in lines[0]
+        cells = re.findall("[^,;]+", header)
+        no, has = (", ".join(map(repr, names)) for names in (missing, cells))
+        assert f"no column {no}, the file has {has}; set the names" in lines[0]
 
     def test_broken_project_toml_is_one_line(self, tmp_path, lang):
         code, lines, volume = self._run(tmp_path, lang, "#,Keyword,Volume", "[volumes\n")
