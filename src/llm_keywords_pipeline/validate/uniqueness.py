@@ -32,22 +32,24 @@ def _read(path: Path, parse: Callable[[Path], dict | set]) -> Any:
 
 
 def load_category(category: Path, lang: str) -> dict[str, Any]:
-    """What the category has to compare; a missing file leaves its part empty."""
+    """What the category has to compare; a missing file leaves its part empty.
+
+    "cleared" is the path of a _clean.json with no keywords, else None.
+    """
     slug = category.name
+    clean = category / "data" / f"{slug}_clean.json"
 
     def keywords(path: Path) -> dict:
         data = read_clean_json(path)
         spellings = {
             duplicate_key(kw["keyword"], lang): kw["keyword"] for kw in keyword_entries(data)
         }
-        if not spellings:
-            raise ValueError("no keywords")
         main_key = main_words = None
         if main := main_keyword(data):
             main_key = duplicate_key(main["keyword"], lang)
             spellings[main_key] = main["keyword"]
             main_words = main_keyword_key(main["keyword"], lang)
-        return {"main": main_key, "main_words": main_words, "all": spellings}
+        return spellings and {"main": main_key, "main_words": main_words, "all": spellings}
 
     def meta(path: Path) -> dict:
         data = read_json(path)
@@ -64,9 +66,11 @@ def load_category(category: Path, lang: str) -> dict[str, Any]:
         words = keyword_tokens(strip_front_matter(read_text(path)))
         return set(zip(*(words[i:] for i in range(SHINGLE_WORDS)), strict=False))
 
+    found = _read(clean, keywords)
     return {
         "slug": slug,
-        "keywords": _read(category / "data" / f"{slug}_clean.json", keywords),
+        "cleared": clean if clean.exists() and not found else None,
+        "keywords": found,
         "meta": _read(category / "meta" / f"{slug}_meta.json", meta),
         "text": _read(category / "content" / f"{slug}_{lang}.md", shingles),
     }
@@ -121,6 +125,10 @@ def main(argv: list[str] | None = None) -> int:
         lang: [load_category(path, lang) for path in sorted(root.glob("*/"))]
         for lang, root in dirs.items()
     }
+    if cleared := [c["cleared"] for items in categories.values() for c in items if c["cleared"]]:
+        for path in cleared:
+            print(f"❌ {path}: no keywords")
+        return 2
     if not any(c[part] for items in categories.values() for c in items for part in PARTS):
         what = "keywords, meta or texts" if any(categories.values()) else "categories"
         print(f"❌ No {what} in {', '.join(map(str, dirs.values()))}")

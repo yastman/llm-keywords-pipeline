@@ -104,6 +104,17 @@ def test_category_without_a_main_keyword_is_compared(data_root, capsys):
     assert _run(capsys) == (1, ["WARNING [ru] aaa / bbb: same keyword «мармелад» = «мармелад»"])
 
 
+@pytest.mark.parametrize("cleared", [["aaa"], ["aaa", "bbb"]])
+def test_cleared_categories_are_named_and_exit_2(data_root, capsys, cleared):
+    for slug in ("aaa", "bbb", "ccc"):
+        groups = {"primary": [], "supporting": []} if slug in cleared else _groups(slug)
+        _category(data_root, slug, groups)
+
+    assert main([]) == 2
+    paths = [data_root / "categories" / slug / "data" / f"{slug}_clean.json" for slug in cleared]
+    assert capsys.readouterr().out.splitlines() == [f"❌ {path}: no keywords" for path in paths]
+
+
 def test_different_keywords_and_unused_lists_pass(data_root, capsys):
     _category(data_root, "aaa", _groups("шоколадные конфеты"))
     path = _category(data_root, "bbb", _groups("шоколадное печенье")) / "data" / "bbb_clean.json"

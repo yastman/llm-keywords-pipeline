@@ -26,8 +26,8 @@ page: `prompts/deliver.md`.
   audit-brands exits 1 for any hit, and audit-water exits 0 on a WARNING, 1 on a BLOCKER.
 - A file a check cannot use is exit 2 with one line naming it: not UTF-8, a folder in its place,
   broken JSON, or a `_clean.json` with no keywords or with an entry that has no phrase.
-- So one category with no keywords in its `_clean.json` stops `validate.uniqueness`, and `check` of
-  every other page of that language fails, until you add keywords or remove the file.
+- A category cleared by `prompts/prepare.md` does not hold the other pages: their `check` names its
+  `_clean.json`, on PASS too, and compares the rest.
 - An empty text is never a PASS: audit-water exits 1 on it, the other checks of one text 2.
 - `density` and `audit-water` do not count table cells: a table repeats a unit or a type name in
   each row for the reader, and with the cells a good comparison table would be spam.
