@@ -530,6 +530,11 @@ class TestVerdicts:
             ('{"h1": "x", "meta": {"title": null}}', "meta.title must be a string, not null"),
             ('{"h1": "x", "meta": {"description": 5}}', "meta.description must be a string, not 5"),
             ('{"h1": 5, "meta": {}}', "h1 must be a string, not 5"),
+            ('{"h1": null, "meta": {}}', "h1 must be a string, not null"),
+            ('{"h1": 0, "meta": {}}', "h1 must be a string, not 0"),
+            ('{"h1": false, "meta": {}}', "h1 must be a string, not false"),
+            ('{"h1": [], "meta": {}}', "h1 must be a string, not []"),
+            ('{"h1": {}, "meta": {}}', "h1 must be a string, not {}"),
         ],
     )
     def test_wrong_type_is_named_and_all_goes_on(self, lang, body, reason):
@@ -542,6 +547,12 @@ class TestVerdicts:
         assert code == 2
         assert f"File: {broken}\n" in out
         assert reason in out
+
+        code, out = self._run(str(broken), "--keywords", clean, "--json")
+        assert code == 2
+        result = json.loads(out)
+        assert result["file"] == str(broken)
+        assert result["errors"] == [f"Wrong meta file: {reason}"]
 
         code, out = self._run("--all")
         assert code == 2

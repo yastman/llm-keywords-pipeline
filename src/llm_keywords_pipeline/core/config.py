@@ -190,7 +190,8 @@ AI_FLUFF_PATTERNS: dict[str, list[str]] = {
     ],
 }
 
-# Strict phrases (plain substrings, lowercase) that should trigger FAIL, by text language.
+# Strict phrases (lowercase) that trigger FAIL in the text and the meta, by language. Each is found
+# in any case, number and verb form of its words.
 # [blacklist] phrases_allow of <data root>/project.toml drops a phrase from the check.
 # UK is a direct translation of RU (both в/у forms and both apostrophes).
 STRICT_BLACKLIST_PHRASES: dict[str, list[str]] = {

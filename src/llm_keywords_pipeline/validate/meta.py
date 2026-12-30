@@ -417,13 +417,13 @@ def validate_meta_file(
         results["errors"].append(f"Cannot load meta file: {e}")
         return results
 
-    # Extract values; a null or a wrong type is an error, a missing title or description is ""
+    # Extract values; a null or a wrong type is an error, a missing key is ""
     data = meta if isinstance(meta, dict) else {}
     tags = data.get("meta", {})
     texts = tags if isinstance(tags, dict) else {}
     title = texts.get("title", "")
     description = texts.get("description", "")
-    h1 = data.get("h1") or ""
+    h1 = data.get("h1", "")
     for name, value, kind, expected in (
         ("the file", meta, dict, "an object"),
         ("meta", tags, dict, "an object"),

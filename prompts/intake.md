@@ -120,8 +120,11 @@ check it:
 | A topic of one category | `[structure.l2_forbidden]`, lowercase regexes per slug | FAIL; reads the text and the keywords |
 | City names | `[blacklist] cities`, on when unset | WARNING; only the large cities listed in `audit/ner_brands.py` |
 
-None of these checks reads the meta, and a ban with no key has no check at all: the review of
-`prompts/deliver.md` compares the page with every ban.
+- `[blacklist]` checks the text and the title, description and H1 of the meta.
+- It finds a city and a built-in strict phrase in any word form, a brand only as listed.
+- `[structure.l2_forbidden]` does not read the meta.
+- A ban with no key has no check at all: the review of `prompts/deliver.md` compares the page with
+  every ban.
 
 `project.toml` keys the brief fills (shape and comments: `project.toml.example`): those the
 question table names, and
