@@ -7,7 +7,7 @@ import sys
 import pytest
 from openpyxl import Workbook
 
-from llm_keywords_pipeline.sync import merge_master
+from llm_keywords_pipeline.sync import merge_master, semantics
 from llm_keywords_pipeline.sync.merge_master import (
     collect_from_clean_json,
     find_clean_json_files,
@@ -169,6 +169,12 @@ class TestLoadExcelKeywords:
 
         assert load_excel_keywords(tmp_path / "test.xlsx") == {"а": 1}
         assert "Sheet «Sheet1» is not read" in capsys.readouterr().out
+
+    def test_first_of_two_columns_with_one_name_is_read(self, tmp_path):
+        header = ("Ключевое слово", "Частота", "Ключевое слово", "Частота")
+        excel = save_excel(tmp_path / "test.xlsx", header, ("а", 40, "б", 3))
+
+        assert load_excel_keywords(excel) == {"а": 40}
 
     @pytest.mark.parametrize("header", [("Ключевое слово", "x"), ("x", "Частота")])
     def test_missing_column_is_an_error(self, tmp_path, header):
@@ -458,12 +464,16 @@ class TestMain:
         ("content", "message"),
         [
             (OLD_CSV.replace("500", "много"), "the volume of «ключ а» is not a number: 'много'"),
+            (
+                OLD_CSV.replace("ключ а,500,a,keyword,", "ключ 1,5,500,a,keyword"),
+                "the type of «ключ 1» is not keyword or synonym: 'a'",
+            ),
             (OLD_CSV.replace("type", "kind"), "no column 'type'"),
             (OLD_CSV.replace("ключ а", "ключ, а"), "line 2: more cells than columns: ['ключ'"),
             (OLD_CSV.encode("cp1251"), "not UTF-8"),
             (OLD_CSV.encode("utf-16"), "not UTF-8"),
         ],
-        ids=["volume", "no type", "comma", "cp1251", "utf16"],
+        ids=["volume", "unknown type", "no type", "comma", "cp1251", "utf16"],
     )
     def test_unreadable_old_csv_is_one_line_and_stays(
         self, root, monkeypatch, capsys, content, message
@@ -479,6 +489,21 @@ class TestMain:
         assert message in error
         assert "\n" not in error
         assert (root / "master.csv").read_bytes() == content
+
+    def test_volume_emptied_in_the_csv_stays_empty_after_sync(self, root, monkeypatch):
+        path = root / "categories" / "a" / "data" / "a_clean.json"
+        entries = [{"keyword": "ключ а", "volume": 500}, {"keyword": "Ключ А", "volume": 40}]
+        path.write_text(json.dumps({"keywords": {"primary": entries}}), encoding="utf-8")
+        master = root / "master.csv"
+        master.write_text(OLD_CSV.replace("500", ""), encoding="utf-8")
+
+        semantics.main(
+            ["--csv", str(master), "--categories-dir", str(root / "categories")]
+            + ["--apply", "--categories", "a"]
+        )
+        self.run(monkeypatch, root)
+
+        assert self.volumes(root) == {"ключ а": "", "ключ б": "1900"}
 
     def test_old_csv_with_semicolons_is_read(self, root, monkeypatch, capsys):
         (root / "master.csv").write_text(OLD_CSV.replace(",", ";"), encoding="utf-8")

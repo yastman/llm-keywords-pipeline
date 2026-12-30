@@ -46,13 +46,11 @@ def slug_error(slug: str | None) -> str | None:
 
 
 def row_errors(rows: list[dict]) -> list[str]:
-    """Rows that sync cannot place: a bad category or a type other than ROW_TYPES."""
+    """Rows that sync cannot place: a bad category."""
     errors = []
     for row in rows:
         if error := slug_error(row["category"]):
             errors.append(f"{row['keyword']!r}: {error}")
-        if row["type"] not in ROW_TYPES:
-            errors.append(f"{row['keyword']!r}: type {row['type']!r} is not keyword or synonym")
     return errors
 
 
@@ -72,6 +70,11 @@ def load_master_csv(csv_path: Path) -> list[dict]:
         if cell and volume is None:
             errors.append(
                 f"❌ {csv_path}: the volume of «{row['keyword']}» is not a number: {cell!r}"
+            )
+        elif row["type"] not in ROW_TYPES:
+            errors.append(
+                f"❌ {csv_path}: the type of «{row['keyword']}» is not keyword or synonym: "
+                f"{row['type']!r}"
             )
         rows.append({**row, "volume": volume, "category": (row["category"] or "").strip()})
     if errors:
@@ -153,8 +156,9 @@ def merge_entries(
     entry the file lacks is appended to new_group; one whose keyword_key is already used is
     a repeat: it only raises the volume to the highest.
 
-    A file entry the CSV lacks is dropped, but a second spelling of a used key stays as is:
-    merge_master writes one row for all spellings of a key.
+    A file entry the CSV lacks is dropped, but a second spelling of a used key stays:
+    merge_master writes one row for all spellings of a key. It stays as is, only a key with
+    no volume in the CSV loses it in every spelling, else merge_master brings it back.
 
     changes: (sign, text) with "+" added, "-" dropped, "~" changed, "=" note, no change.
     """
@@ -212,6 +216,10 @@ def merge_entries(
                 result[group].append(new)
             elif keyword_key(old["keyword"]) in used and by_spelling[old["keyword"]] == (group, i):
                 changes.append(("=", f"{name}: kept, the CSV has another spelling of it"))
+                volume = old.get("volume")
+                if volume is not None and used[keyword_key(old["keyword"])]["volume"] is None:
+                    changes.append(("~", f"{name}: volume {volume} → None"))
+                    old = {**old, "volume": None}
                 result[group].append(old)
             else:
                 changes.append(("-", f"{name} ({old.get('volume')})"))

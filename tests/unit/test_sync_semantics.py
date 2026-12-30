@@ -481,7 +481,7 @@ class TestCommand:
     )
     def test_bad_row_stops_before_any_write(self, run, tmp_path, bad_row):
         data = {"keywords": {"primary": [{"keyword": "b", "volume": 1}]}}
-        with pytest.raises(SystemExit, match="'b': "):
+        with pytest.raises(SystemExit, match="'b': |«b»"):
             run({"cat": data}, ["a,1,cat,keyword,", bad_row], "--apply")
         assert self.read_all(tmp_path) == {"cat": data}
 
@@ -526,6 +526,38 @@ class TestCommand:
         assert "~ keyword 'a' [supporting]: volume 5 → None" in out
         assert "+ keyword 'new' [supporting] (None)" in out
 
+    @pytest.mark.parametrize("args", [(), ("--apply",)], ids=["dry-run", "apply"])
+    @pytest.mark.parametrize("kind", ["keyword", "synonym"])
+    def test_empty_csv_volume_empties_every_spelling(self, run, args, kind):
+        def data(first, second):
+            entries = [
+                {"keyword": "щетка", "volume": first, "intent": "info"},
+                {"keyword": "Щётка", "volume": second, "use_in": "meta_only"},
+            ]
+            return {"keywords": entries} if kind == "keyword" else {"synonyms": entries}
+
+        before = {"keywords": [], **data(40, 30)}
+        out, files = run({"cat": before}, [f"щетка,,cat,{kind},"], *args)
+        assert f"~ {kind} 'щетка': volume 40 → None" in out
+        assert f"~ {kind} 'Щётка': volume 30 → None" in out
+        assert files["cat"] == ({"keywords": [], **data(None, None)} if args else before)
+
+    @pytest.mark.parametrize("stored", [{"volume": None}, {}], ids=["null", "missing"])
+    def test_other_spelling_without_a_volume_is_no_change(self, run, stored):
+        entries = [{"keyword": k, **stored} for k in ("щетка", "Щётка")]
+        data = {"keywords": {"primary": entries}}
+        out, files = run({"cat": data}, ["щетка,,cat,keyword,"], "--apply")
+        assert "Updated: 0 categories" in out
+        assert "~ keyword" not in out
+        assert files["cat"] == data
+
+    def test_known_volume_of_one_csv_row_keeps_the_other_spellings(self, run):
+        entries = [{"keyword": k, "volume": 40} for k in ("щетка", "щётка", "Щетка")]
+        rows = ["щетка,,cat,keyword,", "щётка,40,cat,keyword,"]
+        _, files = run({"cat": {"keywords": {"primary": entries}}}, rows, "--apply")
+        volumes = {e["keyword"]: e["volume"] for e in files["cat"]["keywords"]["primary"]}
+        assert volumes == {"щетка": None, "щётка": 40, "Щетка": 40}
+
     def test_null_volumes_count_as_nothing_in_stats(self, run):
         data = {
             "keywords": {"primary": [{"keyword": "a", "volume": 5}]},
@@ -546,6 +578,10 @@ class TestCommand:
             (f"{HEADER}\nключ,—,cat,keyword,\n", "the volume of «ключ» is not a number: '—'"),
             (f"{HEADER}\nключ,90.5,cat,keyword,\n", "the volume of «ключ» is not a number: '90.5'"),
             (f"{HEADER}\nключ, вафли,4,cat,keyword\n", "the volume of «ключ» is not a number"),
+            (
+                f"{HEADER}\nключ 1,5,40,cat,keyword\n",
+                "the type of «ключ 1» is not keyword or synonym: 'cat'",
+            ),
             (f"{HEADER}\nключ, вафли,4,cat,keyword,\n", "line 2: more cells than columns: ['ключ'"),
             (f"{HEADER}\nключ,1,cat,keyword,\n".encode("cp1251"), "not UTF-8; save it as CSV"),
             (f"{HEADER}\nключ,1,cat,keyword,\n".encode("utf-16"), "not UTF-8; save it as CSV"),
@@ -557,6 +593,7 @@ class TestCommand:
             "dash",
             "fraction",
             "comma",
+            "comma in a number",
             "comma 6",
             "cp1251",
             "utf16",
@@ -591,8 +628,8 @@ class TestCommand:
 
     def test_bad_row_names_the_csv(self, run, tmp_path):
         with pytest.raises(SystemExit) as exc:
-            run({}, ["a,1,cat,typo,"], "--apply")
-        assert f"  {tmp_path / 'master.csv'}: 'a': type 'typo'" in exc.value.code
+            run({}, ["a,1,c*t,keyword,"], "--apply")
+        assert f"  {tmp_path / 'master.csv'}: 'a': category 'c*t'" in exc.value.code
 
     def test_header_alone_still_clears_a_selected_category(self, run):
         out, files = run({"cat": self.KEPT}, [], "--apply", "--categories", "cat")
