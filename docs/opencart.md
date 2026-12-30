@@ -25,7 +25,9 @@ uv run python -m llm_keywords_pipeline.generate.sql --lang uk   # UK: content_up
 ```
 
 - The file appears in the shop folder.
-- Exit 1 with "SQL сохранён" means the file is written without the listed slugs, as expected in the one-category trial.
+- Exit 1 with "SQL сохранён" means the file is written without the listed slugs and fields.
+- "Not exported" is expected in the one-category trial.
+- "Left out of the SQL" names a mapped category with no text, or without a part of it or of its meta: the shop keeps its old value. Finish the files and rerun before the upload.
 - `home` is not a category and has no id: once it has a text, it is always listed. Publish its text by hand.
 
 ## Upload
@@ -43,8 +45,8 @@ uv run python -m llm_keywords_pipeline.generate.sql --lang uk   # UK: content_up
 
 - The env file holds the `DB_HOST`, `DB_PORT` and `MYSQL_*` names of `.env.example`. Keep it in
   the shop folder and list it in the `.gitignore` of that folder before the next commit there.
-- The uploader reads these names from the environment. A value already exported in the shell wins
-  over `--env-file`; the demo values only fill the names that are still missing.
+- A value already exported in the shell wins over `--env-file`: compare the host and database that
+  the uploader prints first with those of the shop.
 - MySQL does not count a row that already holds the same values, so a repeated upload prints 0 rows.
 - 0 rows after a first upload: check the ids in the mapping and `language_ids`.
 

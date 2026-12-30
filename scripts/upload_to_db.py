@@ -14,15 +14,23 @@ import os
 import sys
 from pathlib import Path
 
+USAGE = "Usage: uv run --env-file .env python scripts/upload_to_db.py <file.sql>"
+ENV_NAMES = ("DB_HOST", "DB_PORT", "MYSQL_DATABASE", "MYSQL_USER", "MYSQL_PASSWORD")
+
 
 def get_connection_config() -> dict:
-    """Read DB credentials from environment variables."""
+    """Read DB credentials from environment variables; a missing one stops the upload."""
+    if missing := [name for name in ENV_NAMES if name not in os.environ]:
+        raise SystemExit(f"❌ Not set: {', '.join(missing)}. {USAGE}")
+    host, port, database, user, password = (os.environ[name] for name in ENV_NAMES)
+    if not port.isdecimal():
+        raise SystemExit("❌ DB_PORT is not a number")
     return {
-        "host": os.getenv("DB_HOST", "127.0.0.1"),
-        "port": int(os.getenv("DB_PORT", "3306")),
-        "database": os.getenv("MYSQL_DATABASE", "demo_db"),
-        "user": os.getenv("MYSQL_USER", "demo_user"),
-        "password": os.getenv("MYSQL_PASSWORD", "demo_pass"),
+        "host": host,
+        "port": int(port),
+        "database": database,
+        "user": user,
+        "password": password,
     }
 
 
@@ -71,7 +79,7 @@ def split_statements(sql: str) -> list[str]:
 
 def execute_sql_file(conn, sql_path: Path) -> tuple[int, int]:
     """Execute SQL statements from a file. Returns counts of statements and changed rows."""
-    sql = sql_path.read_text(encoding="utf-8")
+    sql = sql_path.read_text(encoding="utf-8-sig")
     statements = split_statements(sql)
     cursor = conn.cursor()
     changed_rows = 0
@@ -85,29 +93,36 @@ def execute_sql_file(conn, sql_path: Path) -> tuple[int, int]:
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
-    if not args:
-        print("Usage: uv run --env-file .env python scripts/upload_to_db.py <file.sql>")
+    if "--help" in args or "-h" in args:
+        print(USAGE)
+        return 0
+    if len(args) != 1:
+        print(f"❌ Give one file, got {len(args)}. {USAGE}")
         return 1
 
     sql_path = Path(args[0])
-    if not sql_path.exists():
+    if not sql_path.is_file():
         print(f"❌ File not found: {sql_path}")
         return 1
 
     config = get_connection_config()
+    target = f"{config['host']}:{config['port']}, database {config['database']}"
+    print(f"Uploading {sql_path} to {target}")
+    conn = None
     try:
         conn = connect(config)
-    except ImportError as exc:
-        print(f"❌ {exc}")
-        return 1
-
-    try:
         count, changed_rows = execute_sql_file(conn, sql_path)
-    except Exception:
-        conn.rollback()
-        raise
+    except Exception as exc:
+        if conn:
+            conn.rollback()
+        print(f"❌ {sql_path} to {target}: {' '.join(str(exc).split())}")
+        return 1
     finally:
-        conn.close()
+        if conn:
+            conn.close()
+    if not count:
+        print(f"❌ No SQL statements in {sql_path}")
+        return 1
     print(f"✅ Executed {count} statement(s) from {sql_path}, changed {changed_rows} row(s)")
     return 0
 

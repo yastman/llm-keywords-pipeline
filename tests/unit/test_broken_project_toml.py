@@ -116,8 +116,7 @@ def _shop(root: Path) -> None:
 
 def _command(root: Path, module: str, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        # -W: a package that imports its module makes `python -m` warn, whatever the settings
-        [sys.executable, "-W", "ignore::RuntimeWarning:runpy", "-m", f"{PACKAGE}.{module}", *args],
+        [sys.executable, "-m", f"{PACKAGE}.{module}", *args],
         env={**os.environ, "LLM_KEYWORDS_PROJECT_ROOT": str(root), "PYTHONIOENCODING": "utf-8"},
         capture_output=True,
         encoding="utf-8",
