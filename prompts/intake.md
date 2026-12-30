@@ -45,7 +45,7 @@ confirm it where it is ambiguous. Each answer decides keywords or text:
 | Min order, payment methods, deferral, prices shown to guests? | Keys with «мінімальне замовлення», «відтермінування», «ціна» |
 | Assortment: which categories and brands are sold; which competitor brands are never named? | Trademark keys only for brands the shop sells; `[blacklist] brands` |
 | Phrases the owner bans or requires? | Required in the description: `[meta] required_phrases` (FAIL when missing), `recommended_phrases` (WARNING); none required: leave both unset. Banned: section Bans below |
-| Languages, and which is primary? | `[project] languages`, a single one is the default of `--lang`; which texts come first |
+| Languages, and which is primary? | `[project] languages`, a single one is the default of `--lang`, except in `validate.uniqueness` and `validate.meta` (`docs/validators.md`); which texts come first |
 | Which languages have their own keyword export? | The path of each language in `prompts/prepare.md`, section 1 |
 | Tone and audience of the texts? | Section `Tone and audience` of `brief.md` |
 | Rules for the pages: form of title and H1, what every text has? | Section `Page rules` of `brief.md` |

@@ -200,3 +200,13 @@ class TestSubstringAnalysisLang:
         out = capsys.readouterr().out
         assert "Substring Analysis" not in out
         assert "'пен*'" not in out
+
+
+def test_report_names_no_word_absent_from_the_page():
+    """The advice once showed a car-battery stem to every shop."""
+    from llm_keywords_pipeline.validate.density import analyze_text, format_report
+
+    report = format_report(analyze_text("Шоколадные конфеты оптом. " * 8))
+
+    assert "Рекомендации" in report
+    assert "аккумулятор" not in report

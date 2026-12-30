@@ -87,6 +87,8 @@ def test_no_meta_section_requires_no_phrase(tmp_path):
         '[project]\nlanguages = "uk"\n',
         "[project]\nlanguages = [1]\n",
         "[paths]\nsemantics_csv = 5\n",
+        "[volumes]\nkeyword_column = 5\n",
+        "[volumes]\nvolume_column = []\n",
         "project = 1\n",
         'meta = "x"\n',
         '[meta]\nrequired_phrases = ["опт"]\n',

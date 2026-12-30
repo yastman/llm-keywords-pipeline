@@ -28,11 +28,13 @@ Exit codes:
 """
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
 from typing import Any
 
+from llm_keywords_pipeline.core import config
 from llm_keywords_pipeline.core.clean_json import main_keyword, read_json
 from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS
 from llm_keywords_pipeline.core.keywords import KeywordMatcher, keyword_matches_text
@@ -646,6 +648,8 @@ def main():
 
     if validate_all:
         # Validate all meta files
+        # Not an absolute base path: detect_language would read a uk/ above the shop folder
+        os.chdir(config.PROJECT_ROOT)
         meta_files = find_all_meta_files()
 
         if not meta_files:

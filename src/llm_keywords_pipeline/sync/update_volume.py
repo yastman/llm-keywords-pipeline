@@ -17,7 +17,7 @@ from llm_keywords_pipeline.core.clean_json import (
 )
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, UK_CATEGORIES_DIR
 from llm_keywords_pipeline.core.coverage import keyword_key
-from llm_keywords_pipeline.core.project import only_language
+from llm_keywords_pipeline.core.project import exit_on_broken_project, get_project, only_language
 
 ROOT = PROJECT_ROOT
 CSV_FILE = ROOT / "key_all.csv"
@@ -26,18 +26,26 @@ CATEGORIES_DIR = ROOT / "categories"
 
 
 def load_csv_volumes(csv_file: Path) -> dict[str, int]:
-    """Загружает keyword_key -> volume из CSV.
+    """Загружает keyword_key -> volume из CSV; имена колонок: [volumes] в project.toml.
 
     Два написания одного ключа: берётся последнее по CSV; при разных volume печатается
     предупреждение с обоими написаниями.
     """
+    project = get_project()
+    columns = (project.keyword_column, project.volume_column)
     volumes: dict[str, int] = {}
     spellings: dict[str, str] = {}
     with open(csv_file, encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
+        header = reader.fieldnames or []
+        if missing := [name for name in columns if name not in header]:
+            sys.exit(
+                f"❌ {csv_file}: no column {', '.join(map(repr, missing))}, the file has "
+                f"{', '.join(map(repr, header))}; set the names in [volumes] of project.toml"
+            )
         for row in reader:
-            keyword = row["Ключевое слово"].strip().strip('"')
-            cell = row["Показов в месяц"]
+            keyword = row[project.keyword_column].strip().strip('"')
+            cell = row[project.volume_column]
             # int() raises on a cell with no number
             volume = parse_volume(cell) or int(cell)
             key = keyword_key(keyword)
@@ -93,6 +101,7 @@ def main(argv: Sequence[str] = ()) -> None:
         help="language (default %(default)s)",
     )
     args = parser.parse_args(argv)
+    exit_on_broken_project()
     uk = args.lang == "uk"
     csv_file = UK_CSV_FILE if uk else CSV_FILE
     categories_dir = UK_CATEGORIES_DIR if uk else CATEGORIES_DIR
@@ -101,9 +110,8 @@ def main(argv: Sequence[str] = ()) -> None:
     if not categories_dir.is_dir():
         sys.exit(f"❌ Directory not found: {categories_dir}")
 
-    print(f"📊 Обновление частотности из {csv_file.name}...\n")
-
     volumes = load_csv_volumes(csv_file)
+    print(f"📊 Обновление частотности из {csv_file.name}...\n")
     print(f"✅ Загружено {len(volumes)} ключей из CSV\n")
 
     total_updated = 0

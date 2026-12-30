@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from llm_keywords_pipeline.core import config
+
 
 class TestValidateMetaFile:
     """Tests for validate_meta_file function."""
@@ -245,9 +247,12 @@ class TestMainLanguageFromPath:
         return out if isinstance(out, list) else [out]
 
     def test_all_from_data_root_checks_uk_as_uk(self, tmp_path, monkeypatch, capsys):
-        self._write_meta(tmp_path, "uk/categories")
-        self._write_meta(tmp_path, "categories")
+        """From another directory; a uk/ above the shop folder does not make its RU files UK."""
+        root = tmp_path / "uk" / "shop"
+        self._write_meta(root, "uk/categories")
+        self._write_meta(root, "categories")
         monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(config, "PROJECT_ROOT", root)
 
         results = self._run_main(monkeypatch, capsys, ["--all"])
 
@@ -284,6 +289,7 @@ class TestMainLanguageFromPath:
     def test_explicit_lang_wins_over_uk_path_with_all(self, tmp_path, monkeypatch, capsys):
         self._write_meta(tmp_path, "uk/categories")
         monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(config, "PROJECT_ROOT", tmp_path)
 
         results = self._run_main(monkeypatch, capsys, ["--all", "--lang", "ru"])
 
@@ -329,6 +335,7 @@ class TestMainLanguagePrecedence:
     def test_explicit_lang_wins_over_json_language_all(self, tmp_path, monkeypatch, capsys):
         self._write_meta(tmp_path, "categories", "uk")
         monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(config, "PROJECT_ROOT", tmp_path)
 
         [result] = self._run_main(monkeypatch, capsys, ["--all", "--lang", "ru"])
 
@@ -353,6 +360,7 @@ class TestMainLanguagePrecedence:
     def test_json_language_wins_over_ru_path_all(self, tmp_path, monkeypatch, capsys):
         self._write_meta(tmp_path, "categories", "uk")
         monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(config, "PROJECT_ROOT", tmp_path)
 
         [result] = self._run_main(monkeypatch, capsys, ["--all"])
 
@@ -387,8 +395,6 @@ class TestVerdicts:
 
     @pytest.fixture(autouse=True)
     def _root(self, tmp_path, monkeypatch, capsys):
-        from llm_keywords_pipeline.core import config
-
         monkeypatch.setattr(config, "PROJECT_ROOT", tmp_path)
         monkeypatch.chdir(tmp_path)
         self.monkeypatch, self.capsys = monkeypatch, capsys

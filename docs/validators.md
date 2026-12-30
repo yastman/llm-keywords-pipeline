@@ -25,8 +25,10 @@ page: `prompts/deliver.md`.
   audit-brands exits 1 for any hit, and audit-water exits 0 on a WARNING, 1 on a BLOCKER.
 - A broken `project.toml` is exit 2 in `check` and in all eight, with one line naming
   the file and the key or the parse error.
-- `validate.meta --all` scans `./categories` and `./uk/categories` of the current directory:
-  run it from the shop folder with `uv run --project <repo> ...`, `<repo>` as an absolute path.
+- `LLM_KEYWORDS_PROJECT_ROOT` with no folder at its path is exit 2 in every command, with one line
+  naming the path.
+- `validate.meta --all` checks every meta of the shop folder, RU and UK, and prints paths relative
+  to it.
 - With `[structure.l2_forbidden]` set there is a ninth command,
   `uv run python -m llm_keywords_pipeline.validate.structural`. It takes no arguments and exits
   2 only on an `L2 Forbidden` line; read its other `[X]` rows in the output.

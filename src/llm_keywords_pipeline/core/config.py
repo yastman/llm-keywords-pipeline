@@ -10,6 +10,7 @@ Updated: 2025-12-15
 """
 
 import os
+import sys
 from pathlib import Path
 
 from llm_keywords_pipeline.core.project import load_project
@@ -23,6 +24,10 @@ _FILE_DIR = Path(__file__).parent.resolve()
 _ENV_ROOT = os.environ.get("LLM_KEYWORDS_PROJECT_ROOT")
 if _ENV_ROOT:
     PROJECT_ROOT = Path(_ENV_ROOT).resolve()
+    # Here, not in each main(): every command imports this module before it reads or writes
+    if not PROJECT_ROOT.is_dir():
+        print(f"❌ LLM_KEYWORDS_PROJECT_ROOT: no such folder: {PROJECT_ROOT}", file=sys.stderr)
+        raise SystemExit(2)
 elif _FILE_DIR.name == "core" and _FILE_DIR.parent.name == "llm_keywords_pipeline":
     # src/llm_keywords_pipeline/core/ → go up 3 levels to project root
     # core → llm_keywords_pipeline → src → llm-keywords-pipeline (project root)
