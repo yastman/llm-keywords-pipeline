@@ -1,11 +1,12 @@
 # Prompts
 
-The five steps an agent follows for a shop, in this order. `AGENTS.md` holds the data
+The six steps an agent follows for a shop, in this order. `AGENTS.md` holds the data
 layout, `docs/validators.md` the full table of checks.
 
 | File | Once per |
 | --- | --- |
 | [intake.md](intake.md) | shop |
+| [clean.md](clean.md) | keyword export |
 | [structure.md](structure.md) | shop; its section 3, keyword export |
 | [prepare.md](prepare.md) | category and language |
 | [produce.md](produce.md) | category and language |

@@ -1,13 +1,14 @@
 # STRUCTURE: which categories the shop needs
 
-Step 1 of the workflow in `AGENTS.md`. You propose, the owner approves; only then are keywords split.
+Step 2 of the workflow in `AGENTS.md`. You propose, the owner approves; only then are keywords split.
 
 - The proposal: once per shop, again when a new export calls for a category the approved list lacks
   or the owner asks. Keywords already split: the categories in `brief.md` count as approved.
 - Each export: section 3, then section 5 from item 3, also when it needs no proposal.
 
-**Input:** `brief.md` (sections `Categories`, `Assortment`, `Bans`, `Keyword rules`) and the keyword
-export of each language, a file in `sources/`.
+**Input:** `brief.md` (sections `Categories`, `Assortment`, `Bans`, `Keyword rules`, `Open questions`)
+and for each export the two files of `prompts/clean.md`: `clean_keywords_{lang}.csv` with all its rows,
+`structure_keywords_{lang}.csv` with the `excluded` ones.
 **Output:** two kinds of files in `$LLM_KEYWORDS_PROJECT_ROOT/`:
 
 - `structure.md`: the proposal for the owner, one for all languages;
@@ -60,13 +61,16 @@ menu → category → subcategory → product. A top category has the parent `-`
 
 ## 3. Give each keyword one place
 
-Copy every row of the export, in its order, into `structure_keywords_{lang}.csv` with the columns
-`keyword,volume,place,category,counted_in,reason`. The first line that applies is its place:
+Bring every row of `clean_keywords_{lang}.csv`, in its order, into `structure_keywords_{lang}.csv` with
+the columns `keyword,volume,place,category,counted_in,reason`. A row with the status `excluded` is
+there already: keep its place and reason, add the `category` its line of the table asks for. For any
+other row the first line that applies is its place:
 
 | `place` | When | `category` | `counted_in` | `reason` |
 | --- | --- | --- | --- | --- |
-| `excluded` | The same string as an earlier row, letter case and spaces aside | empty | empty | `repeat` |
-| `none` | No goods for it, a brand or a service the shop does not sell, no goods named («робота кур'єром»), stock not known, informational, or declined by the owner and no page takes it; also when `brief.md` already says so | empty | empty | the actual one |
+| `excluded` | The status `merged` | empty | empty | `repeat` |
+| `excluded` | Moved to the list of the other language by `prompts/clean.md` | empty | empty | `moved to {lang}` |
+| `none` | No goods for it, a brand or a service the shop does not sell, no goods named («робота кур'єром»), stock not known, a question about it in `Open questions`, informational, or declined by the owner and no page takes it; also when `brief.md` already says so | empty | empty | the actual one |
 | `excluded` | Another rule of `brief.md` drops it | slug of the page it fits | empty | the rule |
 | `category` | A page takes it | slug of that page | slug of its table row | empty |
 
@@ -75,7 +79,7 @@ Copy every row of the export, in its order, into `structure_keywords_{lang}.csv`
 - A keyword of a merged, declined or not created category goes to the page that takes it, `counted_in`
   keeps the slug of its own row. Everywhere else the two slugs are the same.
 
-Reconcile: the rows of the export = `category` + `none` + `excluded`. Count them with a command and
+Reconcile: the rows of `clean_keywords_{lang}.csv` = `category` + `none` + `excluded`. Count them with a command and
 write the four numbers into `structure.md`. They differ: find the row first.
 
 ## 4. Write the proposal
@@ -102,7 +106,7 @@ Proposed: 2026-11-18. Status: waits for the owner.
 - Інформаційні: 11. Марка, якої немає в продажу: 3. Немає товару: 3.
 
 ## Row count
-- uk: export 214 = category 183 + none 17 + excluded 14.
+- uk: rows 214 = category 183 + none 17 + excluded 14.
 
 ## Questions
 - none
@@ -110,7 +114,7 @@ Proposed: 2026-11-18. Status: waits for the owner.
 
 - Actions: `keep`, `create`, `merge`, `rename`, `do not create`. To remove a category is `merge`.
 - `merge`: the row is the page that goes, the reason names the page that takes its address.
-- Slug, by `AGENTS.md`, Workflow, step 2: a new category gets it here, a renamed one keeps its own.
+- Slug, by `AGENTS.md`, Workflow, step 3: a new category gets it here, a renamed one keeps its own.
 - Main keyword: the most frequent of the row's keywords that a seller would write as the heading of
   this page: «шоколадні цукерки», not «цукерки шоколад», even if the second has more volume. None
   such: the category name; add it to the master CSV with an empty volume.
@@ -131,8 +135,8 @@ Then **stop**: show the owner the table, the lists and the questions, and wait. 
    - Merged or renamed: the old URL stays until the owner confirms the new one and the redirect, status
      `waits for the redirect to {new URL}`.
 3. Copy the reasons of `none` and `excluded` by `prompts/intake.md`, section Excluding keywords;
-   a `repeat` needs no record.
-4. Go on with `AGENTS.md`, Workflow, step 2: the rows with the place `category` go into the master
+   a `repeat` or `moved to {lang}` needs no record.
+4. Go on with `AGENTS.md`, Workflow, step 3: the rows with the place `category` go into the master
    CSV. One that exists already is edited, not replaced: its `type` and `use_in` stay.
 
 You do not create categories or redirects on the site: name them to the owner as their part.
