@@ -1,6 +1,7 @@
 # PREPARE: keywords of one category
 
-**Input:** `brief.md`, the owner's keyword export, `{slug}` and the category name.
+**Input:** `brief.md`, the owner's keyword export (a file in `sources/`), `{slug}` and the category
+name.
 **Output:** `{dir}/data/{slug}_clean.json` with the keywords in four groups.
 
 Before you drop a keyword: `prompts/intake.md`, section Excluding keywords.
@@ -34,7 +35,9 @@ uv run llm-keywords sync --lang {lang} --apply --categories {slug}
 
 ## 2. Group them
 
-Move each keyword into one group:
+After the first sync every keyword is in `supporting`, the only group of the file. No command groups
+them: edit the JSON by hand, add the other groups and move each keyword into one. Later syncs keep
+your groups.
 
 | Group | What goes there |
 | --- | --- |
@@ -61,7 +64,10 @@ uv run llm-keywords synonyms cleanup --lang {lang}   # after you checked the rep
 - Rows that `--excel` adds get the category `uncategorized`, which `sync` skips: give
   each row you keep a real category.
 - `volumes` writes the volumes of `key_all.csv` (`uk_key_all.csv` for `uk`) into the
-  files. Run `merge` after it, or the next sync writes the old CSV volumes back.
+  files. This volume export is a second file, not the keyword export of step 1, whose volumes are
+  already in the master CSV: you need it only to refresh volumes later. It lies in the shop folder
+  itself, not in `sources/`, with that name and the two columns `AGENTS.md` lists. Run `merge`
+  after `volumes`, or the next sync writes the old CSV volumes back.
 - `synonyms cleanup` removes near-duplicates, also those that differ in word order or in
   one of the words «для», «в», «на», «под», «с», «от», in every category of the language.
 - Before it, check each `Drop` in the file that `report` names: it means the same as its `Keep`.

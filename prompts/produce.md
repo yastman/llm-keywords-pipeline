@@ -5,7 +5,8 @@
 language `{lang}`.
 
 You are an experienced SEO copywriter for online shops. Write a text that does the jobs of
-section Why the text exists, for this page only.
+section Why the text exists, for this page only. A rule of `brief.md`, a ban or a prescribed form,
+wins over this file, but not over a check (`AGENTS.md`, section Shops).
 
 ## 1. Context
 
@@ -15,8 +16,8 @@ section Why the text exists, for this page only.
    uv run llm-keywords brief {slug} --lang {lang}
    ```
 
-   prints the keyword groups and the coverage target. The tone is `[niche] tone` of
-   `project.toml`.
+   prints the keyword groups and the coverage target. The tone is in `brief.md`, section
+   `Tone and audience`.
 2. **Web research, only for a gap:** the keywords and `brief.md` do not tell how the types
    differ or what buyers ask. Search for that gap alone, for example `{main_keyword}` with
    "отзывы" / "відгуки" or "форум". No gap: write at once.
@@ -48,7 +49,8 @@ subsections are optional, the H3 questions of the FAQ are not. No heading level 
 stands only under an H2, H4 only under an H3.
 
 1. **H1:** the category name if it holds `main_keyword`; else `main_keyword`, the name's other
-   words in the first H2.
+   words in the first H2. Another case, number or word order counts, as in the checks: «Наборы
+   шоколадных конфет» holds «шоколадные конфеты», «Конфеты из шоколада» does not.
 2. **Opening paragraph:** its first sentence holds `main_keyword` and says what the
    section sells. A short clear opening is enough.
 3. **H2 assortment:** the types and brands this category sells, each with real
@@ -105,7 +107,8 @@ Create `{dir}/meta/{slug}_meta.json` in the shape `validate.meta` reads:
 {"h1": "...", "meta": {"title": "...", "description": "..."}}
 ```
 
-* A shop rule in `brief.md`, a ban or a prescribed form, wins over this file.
+An optional top-level `"language": "ru"` or `"uk"` names the language of the file.
+
 * `h1`: the same as in the Markdown; an empty one is a FAIL.
 * `title`: 30-60 chars including the ` | {brand}` suffix (`[project] brand` of `project.toml`;
   no brand, no suffix). Contains the main keyword. A colon is a FAIL; words such as «быстро»,

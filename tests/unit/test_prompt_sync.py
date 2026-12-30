@@ -166,8 +166,10 @@ def test_usage_names_a_runnable_command(module, command, monkeypatch, capsys):
 
 def test_density_command_loads_the_category_keywords():
     """Only --with-keywords makes density report the main keyword phrase."""
-    agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    assert "`uv run llm-keywords-density <file.md> --slug <slug> --with-keywords <slug>`" in agents
+    validators = (ROOT / "docs" / "validators.md").read_text(encoding="utf-8")
+    assert (
+        "`uv run llm-keywords-density <file.md> --slug <slug> --with-keywords <slug>`" in validators
+    )
 
 
 def test_docs_name_the_keyword_files_of_both_languages():
@@ -192,7 +194,7 @@ def test_prepare_commands_pass_the_language():
 def test_only_deliver_tells_how_to_run_the_checks():
     """A second copy of the run and ready rules would drift from deliver.md."""
     assert _lines("deliver.md", "uv run llm-keywords check {slug} --lang {lang}")
-    for path in (ROOT / "AGENTS.md", PROMPTS / "produce.md"):
+    for path in (ROOT / "AGENTS.md", ROOT / "docs" / "validators.md", PROMPTS / "produce.md"):
         text = path.read_text(encoding="utf-8")
         assert "uv run llm-keywords check" not in text, path.name
         assert "prompts/deliver.md" in text, path.name
@@ -213,4 +215,4 @@ def test_review_list_has_at_most_six_lines():
 
 def test_docs_name_the_brand_as_a_source():
     """validate.sources takes Latin words from [project] brand too, not only from brief.md."""
-    assert "`[project] brand`" in (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    assert "`[project] brand`" in (ROOT / "docs" / "validators.md").read_text(encoding="utf-8")

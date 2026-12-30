@@ -1,0 +1,37 @@
+# Validators
+
+What each separate command checks, its language and exit codes. One command runs them all for a
+page: `prompts/deliver.md`.
+
+`LLM_KEYWORDS_PROJECT_ROOT` points at the shop folder: `AGENTS.md`, section Shops.
+
+| Command | Checks | Language |
+| --- | --- | --- |
+| `uv run llm-keywords-check-seo <file.md> "<main_keyword>"` | Main keyword in intro, upper limits of its frequency; H2 with it as information | from the path: `/uk/` in it or `uk/categories/` at its start → uk, else ru |
+| `uv run llm-keywords-density <file.md> --slug <slug> --with-keywords <slug>` | Density of each category keyword except `commercial`, of words, stem groups and category substrings; spam | `--lang ru\|uk`, default ru |
+| `uv run llm-keywords-audit-brands <file.md>` | Brands, cities, strict phrases, AI fluff | from the path |
+| `uv run llm-keywords-audit-water <file.md>` | Water, classic and academic nausea | `--lang ru\|uk`, default ru |
+| `uv run python -m llm_keywords_pipeline.validate.content <file.md> "<main_keyword>" --with-analysis <slug>` | H1/H2 structure, keyword in H1 and intro, core coverage, water, blacklist, markdown lint; as information: `commercial` phrases found in the text, word count, FAQ | `--lang ru\|uk`, default ru |
+| `uv run python -m llm_keywords_pipeline.validate.meta <meta.json> --keywords <_clean.json>` | H1 not empty and with the main keyword; title and description: length, main keyword, marketing words; colon in the title; client phrases in the description. Verdicts and the rules it does not check: `prompts/produce.md`, section Meta | `--lang ru\|uk`, else the meta's `"language"`, else the path, else ru |
+| `uv run python -m llm_keywords_pipeline.validate.uniqueness` | All categories of the data root against each other: same main keyword, H1, title or description (FAIL), same other keyword or similar text (WARNING) | RU and UK, each apart; `--lang ru\|uk` for one |
+| `uv run python -m llm_keywords_pipeline.validate.sources <file.md> --meta <meta.json>` | Text and meta against `brief.md`: leftover `[ПІДТВЕРДИТИ…]`, `[ПОДТВЕРДИТЬ…]` or placeholder such as `{main_keyword}` (FAIL); number, Latin word or internal link with no source (WARNING). Latin words may also come from `[project] brand`, links from the category folders of the language | from the path |
+
+- `--lang` also picks the RU or UK `_clean.json`.
+- Always pass the keyword source (`--with-keywords`, `--with-analysis`, `--keywords`): without
+  it coverage and the meta keyword check pass on zero keywords, and density counts no phrase.
+- Exit codes of the separate commands: 0 PASS, 1 WARNING, 2 FAIL. Exceptions:
+  audit-brands exits 1 for any hit, and audit-water exits 0 on a WARNING, 1 on a BLOCKER.
+- A broken `project.toml` is exit 2 in `check` and in all eight, with one line naming
+  the file and the key or the parse error.
+- `validate.meta --all` scans `./categories` and `./uk/categories` of the current directory:
+  run it from the shop folder with `uv run --project <repo> ...`.
+- With `[structure.l2_forbidden]` set there is a ninth command,
+  `uv run python -m llm_keywords_pipeline.validate.structural`. It takes no arguments and exits
+  2 only on an `L2 Forbidden` line; read its other `[X]` rows in the output.
+- `validate.sources` wants the word after a number in `brief.md` too: «500 г» has no source in
+  «500 шт».
+- `validate.sources` accepts any mention in `brief.md`, a date or a file name included: no finding
+  is not proof of a fact. A mention in a ban or an open question counts as a source too, so the
+  review compares the page with the bans (`prompts/deliver.md`, section Review).
+- `validate.sources` does not check the meaning of a phrase, brands in Cyrillic or converted units
+  (0,5 кг for 500 г).

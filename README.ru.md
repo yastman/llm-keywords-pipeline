@@ -34,21 +34,26 @@ uv run llm-keywords-audit-brands tests/fixtures/valid_content.md   # пробн�
 
 ## Как запустить для своего магазина
 
-1. Создайте папку для данных магазина вне клона и укажите её пакету:
+1. Держите магазины в одной папке вне клона, каждый магазин в своей папке, и сделайте на неё
+   ссылку `shops` в клоне (git её не видит):
 
    ```bash
-   export LLM_KEYWORDS_PROJECT_ROOT=/path/to/shop-data
+   mkdir -p /path/to/shops/sweetbox/sources
+   ln -s /path/to/shops shops
    ```
+
+   Выгрузки ключей и прайсы положите в `sources/` магазина.
 
 2. Запустите агента в клоне и напишите ему, например:
 
-   > Прочитай AGENTS.md. Магазин https://shop.example, ключи в keywords.csv
-   > в папке с данными.
+   > Прочитай AGENTS.md. Работаем с SweetBox, сайт https://shop.example, ключи в
+   > sources/keywords.csv.
    > Начни с вводных, потом напиши текст и meta для одной категории.
 
 3. Каждую страницу агент проверяет одной командой, её можно запустить и самому:
 
    ```bash
+   export LLM_KEYWORDS_PROJECT_ROOT="$PWD/shops/sweetbox"
    uv run llm-keywords check <slug> --lang ru   # PASS, WARNING, FAIL
    ```
 
@@ -57,9 +62,10 @@ uv run llm-keywords-audit-brands tests/fixtures/valid_content.md   # пробн�
 4. Каждый текст перед сдачей проверяет агент по списку из
    [prompts/deliver.md](prompts/deliver.md#3-review); вас он спрашивает только об открытых фактах.
 
-В коде нет правил конкретного магазина или ниши. Они лежат в двух файлах папки с данными:
-`brief.md` (факты, которые можно писать в текстах) и `project.toml` (бренд, слаги,
-обязательные фразы, запрещённые бренды, тон; см. [project.toml.example](project.toml.example)).
+В коде нет правил конкретного магазина или ниши. Они лежат в папке магазина:
+`brief.md` — единственный документ о магазине (факты, условия, запреты, тон), в `project.toml` то,
+что читают команды (бренд, слаги, обязательные фразы, запрещённые бренды; см.
+[project.toml.example](project.toml.example)).
 
 ## Что проверяется
 
@@ -71,7 +77,7 @@ uv run llm-keywords-audit-brands tests/fixtures/valid_content.md   # пробн�
 - одинаковые ключи, meta или тексты в разных категориях;
 - числа, слова латиницей и внутренние ссылки без источника, забытые метки.
 
-Команды и коды выхода: [AGENTS.md](AGENTS.md#validators).
+Команды и коды выхода: [docs/validators.md](docs/validators.md).
 
 ## Ограничения
 
@@ -84,7 +90,7 @@ uv run llm-keywords-audit-brands tests/fixtures/valid_content.md   # пробн�
 ## Репозиторий
 
 ```text
-AGENTS.md              инструкция для агента: где данные, команды, проверки
+AGENTS.md              инструкция для агента: магазины, где данные, порядок работы
 prompts/               четыре шага: intake, prepare, produce, deliver
 project.toml.example   все настройки магазина с комментариями
 src/llm_keywords_pipeline/
@@ -94,7 +100,7 @@ src/llm_keywords_pipeline/
   generate/            черновики meta, выгрузка в SQL
   validate/, audit/    проверки
   extract/             украинские тексты в CSV
-docs/                  тесты и git-хуки, выгрузка в OpenCart
+docs/                  каждая проверка отдельно, тесты и git-хуки, выгрузка в OpenCart
 ```
 
 Перед правкой кода прочитайте [docs/testing.md](docs/testing.md).

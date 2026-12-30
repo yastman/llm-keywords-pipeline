@@ -35,21 +35,26 @@ uv run llm-keywords-audit-brands tests/fixtures/valid_content.md   # try a check
 
 ## Use it for your shop
 
-1. Make a folder for the shop's data outside the clone and point the package at it:
+1. Keep your shops in one folder outside the clone, each shop in its own folder, and link it into
+   the clone as `shops` (git ignores the link):
 
    ```bash
-   export LLM_KEYWORDS_PROJECT_ROOT=/path/to/shop-data
+   mkdir -p /path/to/shops/sweetbox/sources
+   ln -s /path/to/shops shops
    ```
+
+   Put your keyword exports and price lists into `sources/` of the shop.
 
 2. Start your agent in the clone and tell it, for example:
 
-   > Read AGENTS.md. The shop is https://shop.example, the keywords are in keywords.csv
-   > of the data folder.
+   > Read AGENTS.md. Work on SweetBox, the site is https://shop.example, the keywords are in
+   > sources/keywords.csv.
    > Start with the intake, then write the text and meta for one category.
 
 3. The agent checks each page with one command; you can run it too:
 
    ```bash
+   export LLM_KEYWORDS_PROJECT_ROOT="$PWD/shops/sweetbox"
    uv run llm-keywords check <slug> --lang ru   # PASS, WARNING, FAIL
    ```
 
@@ -58,9 +63,10 @@ uv run llm-keywords-audit-brands tests/fixtures/valid_content.md   # try a check
 4. An agent reviews every text before the hand-over, by the list in
    [prompts/deliver.md](prompts/deliver.md#3-review); it asks you only about open facts.
 
-The code has no rules of a particular shop or niche. They all live in two files of the data
-folder: `brief.md` (facts the texts may state) and `project.toml` (brand, slugs, required
-phrases, banned brands, tone; see [project.toml.example](project.toml.example)).
+The code has no rules of a particular shop or niche. They all live in the shop's folder: `brief.md`
+is the one document about the shop (facts, conditions, bans, tone), `project.toml` holds what a
+command reads (brand, slugs, required phrases, banned brands; see
+[project.toml.example](project.toml.example)).
 
 ## What is checked
 
@@ -72,7 +78,7 @@ phrases, banned brands, tone; see [project.toml.example](project.toml.example)).
 - the same keywords, meta or text in different categories;
 - numbers, Latin words and internal links with no source, leftover markers.
 
-Commands and exit codes: [AGENTS.md](AGENTS.md#validators).
+Commands and exit codes: [docs/validators.md](docs/validators.md).
 
 ## Limits
 
@@ -85,7 +91,7 @@ Commands and exit codes: [AGENTS.md](AGENTS.md#validators).
 ## Repository
 
 ```text
-AGENTS.md              instructions for the agent: data layout, commands, checks
+AGENTS.md              instructions for the agent: shops, data layout, workflow
 prompts/               the four steps: intake, prepare, produce, deliver
 project.toml.example   every shop setting, commented
 src/llm_keywords_pipeline/
@@ -95,7 +101,7 @@ src/llm_keywords_pipeline/
   generate/            meta drafts, SQL export
   validate/, audit/    the checks
   extract/             Ukrainian texts to CSV
-docs/                  testing and git hooks, OpenCart export
+docs/                  the checks one by one, testing and git hooks, OpenCart export
 ```
 
 To change the code, read [docs/testing.md](docs/testing.md) first.

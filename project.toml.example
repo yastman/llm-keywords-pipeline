@@ -1,5 +1,5 @@
 # Shop settings, with an invented sweets shop as the example.
-# Copy the keys you need to project.toml in the data folder ($LLM_KEYWORDS_PROJECT_ROOT).
+# Copy the keys you need to project.toml in the shop folder ($LLM_KEYWORDS_PROJECT_ROOT).
 # Every key is optional: without it the rule is off, except the city check, which stays on.
 # A command that cannot run without a key stops before it writes anything and names the key.
 # A full example of another niche: tests/fixtures/project_ultimate.toml
@@ -58,7 +58,7 @@ evergreen_math = false
 warnings = false
 
 [niche]
-tone = "эксперт по оптовым поставкам сладостей"  # `llm-keywords brief <slug> --json`: editorial tone
+tone = "эксперт по оптовым поставкам сладостей"  # printed by `llm-keywords brief <slug> --json`; texts follow the tone in brief.md
 
 [opencart]                    # generate.sql
 table_prefix = "oc_"          # table <prefix>category_description

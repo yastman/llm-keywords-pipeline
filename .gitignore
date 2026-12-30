@@ -10,6 +10,8 @@ tmp/
 *.orig
 
 # Keyword data and client texts (public repo: kept outside git)
+# No slash at the end: shops is a symlink, and `shops/` would match only a directory
+/shops
 /categories/
 /uk/
 /data/
