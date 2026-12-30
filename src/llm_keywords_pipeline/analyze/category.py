@@ -645,7 +645,7 @@ def main(argv: list[str] | None = None):
         )
         if meta.get("needs_clean"):
             slug_clean = f"{result['meta']['slug']}_clean.json"
-            print(f"   ⚠️  Рекомендуется: сгруппировать ключи в {slug_clean} (AGENTS.md, шаг 2)")
+            print(f"   ⚠️  Рекомендуется: сгруппировать ключи в {slug_clean} (AGENTS.md, шаг 4)")
         print()
 
         kw = result["keywords"]

@@ -14,10 +14,10 @@ key.
 
 | Step | Who | Result |
 | --- | --- | --- |
-| 1. Intake: facts about the shop | agent asks, the owner answers | `brief.md`, `project.toml` |
-| 2. Keyword cleanup: duplicates, typos, junk | `uv run llm-keywords clean`, then the agent | `clean_keywords_{lang}.csv` |
-| 3. Category structure: keep, create, merge, rename | agent proposes, the owner approves | `structure.md`, the approved list in `brief.md` |
-| 4. Keywords: split by category, group | agent and `uv run llm-keywords sync` | `{slug}_clean.json` per category |
+| 0. Intake: facts about the shop | agent asks, the owner answers | `brief.md`, `project.toml` |
+| 1. Keyword cleanup: duplicates, typos, junk | `uv run llm-keywords clean`, then the agent | `clean_keywords_{lang}.csv` |
+| 2. Category structure: keep, create, merge, rename | agent proposes, the owner approves | `structure.md`, the approved list in `brief.md` |
+| 3–4. Keywords: split by category, group | agent and `uv run llm-keywords sync` | `{slug}_clean.json` per category |
 | 5. Text and meta | agent | `{slug}_ru.md` or `{slug}_uk.md`, `{slug}_meta.json` |
 | 6. Checks | validators; the agent fixes and reruns | a text that passes |
 

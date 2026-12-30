@@ -11,9 +11,9 @@ from typing import Any
 
 from llm_keywords_pipeline.core import config
 from llm_keywords_pipeline.core.clean_json import keyword_entries, main_keyword, read_json
-from llm_keywords_pipeline.core.coverage import keyword_key
+from llm_keywords_pipeline.core.coverage import keyword_key, normalize_text
 from llm_keywords_pipeline.core.duplicate_key import duplicate_key
-from llm_keywords_pipeline.core.keywords import keyword_tokens
+from llm_keywords_pipeline.core.keywords import MorphAnalyzer, keyword_tokens
 from llm_keywords_pipeline.core.project import exit_on_broken_project
 from llm_keywords_pipeline.core.text import strip_front_matter
 
@@ -41,11 +41,13 @@ def load_category(category: Path, lang: str) -> dict[str, Any]:
         spellings = {
             duplicate_key(kw["keyword"], lang): kw["keyword"] for kw in keyword_entries(data)
         }
-        main_key = None
+        main_key = main_words = None
         if main := main_keyword(data):
             main_key = duplicate_key(main["keyword"], lang)
             spellings[main_key] = main["keyword"]
-        return {"main": main_key, "all": spellings}
+            words = MorphAnalyzer(lang).normalize_phrase(normalize_text(main["keyword"]))
+            main_words = sorted(words)
+        return {"main": main_key, "main_words": main_words, "all": spellings}
 
     def meta(path: Path) -> dict:
         data = read_json(path)
@@ -75,9 +77,12 @@ def compare(a: dict[str, Any], b: dict[str, Any]) -> list[tuple[str, str]]:
     findings = []
     if a["keywords"] and b["keywords"]:
         keywords_a, keywords_b = a["keywords"]["all"], b["keywords"]["all"]
+        # duplicate_key ignores prepositions: «коробки для цукерок» and «цукерки в коробках» can
+        # be two goods, so two main keywords fail only when their words are the same too
+        same_words = a["keywords"]["main_words"] == b["keywords"]["main_words"]
         for key in keywords_a:
             if key in keywords_b:
-                is_main = key == a["keywords"]["main"] == b["keywords"]["main"]
+                is_main = same_words and key == a["keywords"]["main"] == b["keywords"]["main"]
                 level, name = ("FAIL", "main keyword") if is_main else ("WARNING", "keyword")
                 findings.append((level, f"{name} «{keywords_a[key]}» = «{keywords_b[key]}»"))
     for field, (key, value) in a["meta"].items():

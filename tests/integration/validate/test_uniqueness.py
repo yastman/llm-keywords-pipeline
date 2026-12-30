@@ -41,13 +41,24 @@ def test_same_main_keyword_fails(data_root, capsys, other):
     )
 
 
-def test_main_keywords_that_differ_in_a_preposition_fail(data_root, capsys):
-    _category(data_root, "aaa", _groups("цукерки від кашлю"), lang="uk")
-    _category(data_root, "bbb", _groups("цукерки для кашлю"), lang="uk")
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [("цукерки від кашлю", "цукерки для кашлю"), ("коробки для цукерок", "цукерки в коробках")],
+)
+def test_main_keywords_that_differ_in_a_preposition_warn(data_root, capsys, one, other):
+    _category(data_root, "aaa", _groups(one), lang="uk")
+    _category(data_root, "bbb", _groups(other), lang="uk")
+
+    assert _run(capsys) == (1, [f"WARNING [uk] aaa / bbb: same keyword «{one}» = «{other}»"])
+
+
+def test_main_keywords_with_the_same_preposition_fail(data_root, capsys):
+    _category(data_root, "aaa", _groups("коробки для цукерок"), lang="uk")
+    _category(data_root, "bbb", _groups("для цукерок коробка"), lang="uk")
 
     assert _run(capsys) == (
         2,
-        ["FAIL [uk] aaa / bbb: same main keyword «цукерки від кашлю» = «цукерки для кашлю»"],
+        ["FAIL [uk] aaa / bbb: same main keyword «коробки для цукерок» = «для цукерок коробка»"],
     )
 
 
