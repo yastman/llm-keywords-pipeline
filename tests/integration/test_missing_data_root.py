@@ -23,6 +23,7 @@ ARGS = {
     "synonyms": ["report"],
     "brief": ["--list"],
     "check": ["cukerky", "--lang", "uk"],
+    "published": ["cukerky", "--lang", "uk"],
     "llm-keywords-check-seo": ["{text}", "цукерки"],
     "llm-keywords-density": ["{text}"],
     "llm-keywords-audit-brands": ["{text}"],

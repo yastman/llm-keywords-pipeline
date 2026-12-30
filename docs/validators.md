@@ -43,3 +43,19 @@ page: `prompts/deliver.md`.
   the review compares the page with the bans (`prompts/deliver.md`, section Review).
 - `validate.sources` does not check the meaning of a phrase, brands in Cyrillic or converted units
   (0,5 кг for 500 г).
+
+## The page on the site
+
+`uv run llm-keywords published {slug} [--lang ru|uk] [--url URL]` compares one published page with
+the files of the shop. When to run it: `prompts/deliver.md`, section Report.
+
+- It checks the title, the description, the H1, each heading, paragraph, list item and table cell of
+  the text, and what closes the page from indexing.
+- Exit codes: 0 the same, 1 a difference, a ban on indexing or a response other than 200, 2 not
+  checked.
+- The table Categories of `brief.md` has one URL column and no language: check the page of the
+  second language with `--url`.
+- Quotes, apostrophes, dashes, spaces and HTML wrappers are no difference; letter case is.
+- Text the site adds between the blocks is not reported.
+- Text that JavaScript puts on the page counts as missing: the command reads the HTML of one GET.
+- A missing first heading passes when the menu above the text has the same line.
