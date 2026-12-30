@@ -55,7 +55,8 @@ def _word_key(token: str, morph: MorphAnalyzer) -> str:
         # with an end of three letters («Лу-мия»).
         for p in morph._non_surname_parses(token)[:1]:
             tail = p.methods_stack[0][1]
-            if len(tail) > 3 and token.endswith(tail) and morph._morph.word_is_known(tail):
+            is_known = any(t.is_known for t in morph._non_surname_parses(tail))
+            if len(tail) > 3 and token.endswith(tail) and is_known:
                 return token.removesuffix(tail) + _word_key(tail, morph)
         return token
     lemma = morph._keyword_lemma(token)
