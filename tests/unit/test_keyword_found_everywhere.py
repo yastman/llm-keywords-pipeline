@@ -211,8 +211,8 @@ def test_short_text_token_is_not_a_form_of_a_longer_keyword():
 
 def test_form_of_the_keyword_with_another_lemma_is_the_same_word():
     morph = KeywordMatcher("ru").morph
-    assert morph.get_lemma("зефира") != morph.get_lemma("зефир")
-    assert morph.same_word("зефир", "зефира")
+    assert morph.get_lemma("тортов") != morph.get_lemma("торт")
+    assert morph.same_word("торт", "тортов")
 
 
 @pytest.mark.parametrize(

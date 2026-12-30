@@ -357,7 +357,72 @@ def test_four_uses_in_a_short_text_are_no_blocker(tmp_path, capsys, lang):
     md.write_text(text, encoding="utf-8")
 
     assert check_water(md, lang=lang) == 0
-    assert "WARNING: Начинается переспам (13.3% > 9.5%)" in capsys.readouterr().out
+    assert "WARNING: Начинается переспам (13.34% > 9.5%)" in capsys.readouterr().out
+
+
+UNITS = "см мм м мл л г кг шт грн".split()
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+@pytest.mark.parametrize("unit", UNITS)
+def test_unit_is_never_the_top_word(lang, unit):
+    text = "Карамель коробка карамель коробка карамель" + f" 10 {unit}" * 9
+    metrics = calculate_metrics_from_text(text, lang)
+
+    assert metrics["most_common_lemma"] == metrics["most_common_significant"] == "карамель"
+    assert (metrics["max_frequency"], metrics["total_significant"]) == (3, 5)
+    assert metrics["total_words"] == 14
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+@pytest.mark.parametrize("unit", UNITS)
+def test_text_of_sizes_only_has_no_top_word(tmp_path, capsys, lang, unit):
+    md = tmp_path / "page.md"
+    md.write_text(", ".join(f"{n} {unit}" for n in range(5, 90, 5)), encoding="utf-8")
+    metrics = calculate_metrics_from_text(md.read_text(encoding="utf-8"), lang)
+
+    assert (metrics["most_common_lemma"], metrics["max_frequency"]) == (None, 0)
+    assert metrics["classic_nausea"] == metrics["academic_nausea"] == 0
+    assert check_water(md, lang=lang) == 0
+    out = capsys.readouterr().out
+    assert "Нет значимых слов" in out
+    assert '"сухой" (0.00% < 7.0%)' in out
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+def test_function_word_next_to_sizes_is_no_top_word(lang):
+    metrics = calculate_metrics_from_text("10 см на 15 см на 20 см", lang)
+    assert (metrics["most_common_lemma"], metrics["max_frequency"]) == (None, 0)
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+def test_function_words_alone_still_have_a_top_word(lang):
+    metrics = calculate_metrics_from_text("на на для", lang)
+    assert (metrics["most_common_lemma"], metrics["max_frequency"]) == ("на", 2)
+
+
+# 9.502% and 6.999% rounded to a tenth equal the limit; 14% and 3.6% are exact
+@pytest.mark.parametrize(
+    ("top", "total", "message"),
+    [
+        (21, 221, "9.51% > 9.5%"),
+        (350, 5001, "6.99% < 7.0%"),
+        (7, 50, "14.00% > 9.5%"),
+        (9, 250, "3.60% < 7.0%"),
+    ],
+)
+def test_message_rounds_the_share_away_from_the_limit(monkeypatch, capsys, top, total, message):
+    from llm_keywords_pipeline.audit import water
+
+    metrics = _fake_metrics(50.0) | {
+        "academic_nausea": top / total * 100,
+        "max_freq_significant": top,
+        "total_significant": total,
+    }
+    monkeypatch.setattr(water, "calculate_metrics", lambda *a, **k: metrics)
+
+    assert water.check_water("x.md") == 0
+    assert message in capsys.readouterr().out
 
 
 # 45 function words of 144 are exactly 75%, 46 of 147 are 75.1%

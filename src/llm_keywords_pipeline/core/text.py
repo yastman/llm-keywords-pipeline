@@ -271,6 +271,10 @@ STOPWORDS_UK: frozenset[str] = frozenset(
 )
 
 
+# A word of the text, but never the repeated word of nausea: a price list of sizes is no spam
+UNITS: frozenset[str] = frozenset({"см", "мм", "м", "мл", "л", "г", "кг", "шт", "грн"})
+
+
 def get_stopwords(lang: str = "ru") -> frozenset[str]:
     """
     Get stopwords set for language.

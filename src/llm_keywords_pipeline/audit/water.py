@@ -7,10 +7,11 @@ SEO 2025 v7.3 (Shop Mode - Buying Guides)
 Рассчитывает метрики качества текста:
 - Вода (%) = (стоп-слова, для ru и их словоформы / всего слов) × 100 × 2.4 | Target: 40-75%
   2.4 — калибровка под Адвего; с порогами сравнивается уже умноженное значение
-- Классическая тошнота = √(частота самой частой леммы, кроме служебных слов) | Target: ≤3.5
-  (BLOCKER >4.0)
+- Классическая тошнота = √(частота самой частой леммы, кроме служебных слов и единиц
+  измерения) | Target: ≤3.5 (BLOCKER >4.0)
 - Академическая тошнота (доля топ-леммы) = (max_freq / total_significant) × 100,
-  где total_significant — сумма частот значимых лемм (не стоп-слова, freq>1) | Target: 7-9.5%
+  где total_significant — сумма частот значимых лемм (не стоп-слова и не единицы, freq>1) |
+  Target: 7-9.5%
   (выше — только WARNING: в коротком тексте доля высока и без переспама)
 Пороги берутся из QUALITY_THRESHOLDS (core/config.py).
 
@@ -30,7 +31,7 @@ from pathlib import Path
 from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS
 from llm_keywords_pipeline.core.keywords import MorphAnalyzer
 from llm_keywords_pipeline.core.project import exit_on_broken_project, only_language
-from llm_keywords_pipeline.core.text import clean_markdown, get_stopwords, split_words
+from llm_keywords_pipeline.core.text import UNITS, clean_markdown, get_stopwords, split_words
 
 try:
     from natasha import Doc, Segmenter
@@ -153,13 +154,15 @@ def calculate_metrics_from_text(text: str, lang: str = "ru") -> dict | None:
     significant_lemma_counts = Counter(
         lemma
         for word, lemma in zip(words_lower, lemmas, strict=True)
-        if word not in stop_forms and lemma not in stop_lemmas
+        if word not in stop_forms and lemma not in stop_lemmas and word not in UNITS
     )
 
     if significant_lemma_counts:
         most_common_lemma, max_frequency = max(significant_lemma_counts.items(), key=lambda x: x[1])
-    else:
+    elif UNITS.isdisjoint(words_lower):
         most_common_lemma, max_frequency = lemma_counts.most_common(1)[0]
+    else:
+        most_common_lemma, max_frequency = None, 0
 
     classic_nausea = math.sqrt(max_frequency)
 
@@ -267,9 +270,12 @@ def water_verdict(
 
     # 2. КЛАССИЧЕСКАЯ ТОШНОТА
     print(f"🤢 КЛАССИЧЕСКАЯ ТОШНОТА: {metrics['classic_nausea']:.2f}")
-    print(
-        f"   Самое частое слово: '{metrics['most_common_lemma']}' ({metrics['max_frequency']} раз)"
-    )
+    if metrics["most_common_lemma"]:
+        print(
+            f"   Самое частое слово: '{metrics['most_common_lemma']}' ({metrics['max_frequency']} раз)"
+        )
+    else:
+        print("   Нет значимых слов")
     classic_target = QUALITY_THRESHOLDS["nausea_classic_target"]
     classic_blocker = QUALITY_THRESHOLDS["nausea_classic_blocker"]
     print(f"   Цель: ≤{classic_target:g} (BLOCKER >{classic_blocker:g})")
@@ -302,16 +308,19 @@ def water_verdict(
 
     print(f"   Цель: {ACADEMIC_MIN:g}-{ACADEMIC_MAX:g}%")
 
+    # The share in hundredths of a percent, from the counts: as a float 7 of 50 is above 14%
+    top, total = metrics["max_freq_significant"] * 10000, metrics["total_significant"] or 1
     if ACADEMIC_MIN <= metrics["academic_nausea"] <= ACADEMIC_MAX:
         print("   ✅ PASS")
     elif metrics["academic_nausea"] < ACADEMIC_MIN:
-        print(f'   🟦 INFO: Текст "сухой" ({metrics["academic_nausea"]:.1f}% < {ACADEMIC_MIN}%)')
+        # Rounded down here and up below: 9.502 must not read as «9.50% > 9.5%»
+        shown = top // total / 100
+        print(f'   🟦 INFO: Текст "сухой" ({shown:.2f}% < {ACADEMIC_MIN}%)')
     else:
         if verdict == "PASS":
             verdict = "WARNING"
-        print(
-            f"   ⚠️ WARNING: Начинается переспам ({metrics['academic_nausea']:.1f}% > {ACADEMIC_MAX}%)"
-        )
+        shown = -(-top // total) / 100
+        print(f"   ⚠️ WARNING: Начинается переспам ({shown:.2f}% > {ACADEMIC_MAX}%)")
 
     print()
 
