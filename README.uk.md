@@ -95,7 +95,7 @@ AGENTS.md              інструкція для агента: магазин�
 prompts/               п'ять кроків: intake, structure, prepare, produce, deliver
 project.toml.example   усі налаштування магазину з коментарями
 src/llm_keywords_pipeline/
-  sync/                CSV у _clean.json і назад, частотність
+  sync/                CSV у _clean.json і назад, частотність, чищення сирого вивантаження
   core/                налаштування, пошук ключів, морфологія, чищення синонімів
   analyze/             бриф категорії, дублі ключів
   generate/            чернетки meta, вивантаження в SQL

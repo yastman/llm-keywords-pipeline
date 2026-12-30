@@ -16,7 +16,7 @@ languages = ["uk", "ru"]
 # extract.export_uk_texts use it when set, else the category folders.
 semantics_csv = "data/structure.csv"
 
-[volumes]                     # `llm-keywords volumes`: columns of key_all.csv and uk_key_all.csv
+[volumes]                     # columns of key_all.csv, uk_key_all.csv and the export of `llm-keywords clean`
 keyword_column = "Keyword"    # unset = «Ключевое слово»
 volume_column = "Volume"      # unset = «Показов в месяц»
 
