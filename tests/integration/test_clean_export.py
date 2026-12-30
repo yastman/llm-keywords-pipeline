@@ -116,6 +116,20 @@ def test_ukrainian_letters_are_marked_in_a_russian_list(root):
     assert "Marked other_language: 1\n  «цукерки оптові» (1)\n" in result.stdout
 
 
+def test_different_volumes_are_marked_across_apostrophes(root):
+    rows = [("дистриб’ютор", 150), ("дистриб´ютор", 45), ("об’єм", 90), ('об"єм', 80)]
+    output = root / "result.csv"
+
+    _clean(root, _export(root, "csv", rows), "--lang", "uk", "--output", output)
+
+    assert [row[2:] for row in _read(output)[1:]] == [
+        ["kept", "", "different_volumes"],
+        ["merged", "дистриб’ютор", "different_volumes"],
+        ["kept", "", "different_volumes"],
+        ["merged", "об’єм", "different_volumes"],
+    ]
+
+
 def test_output_never_replaces_a_file(root):
     export = _export(root, "csv")
     before = export.read_bytes()

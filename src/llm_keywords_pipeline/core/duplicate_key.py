@@ -32,8 +32,9 @@ _APOSTROPHE_RE = re.compile(r"[´‛]|(?<=[^\W\d_])[\"”“](?=[яюєї])", re
 # «3 в 1», «3-в-1», «3в1»: one number, 3/1
 _RATIO_RE = re.compile(r"(?<=\d)[\s-]*[ву][\s-]*(?=\d)")
 
-# A word of any alphabet (a digit may follow its letters: b12), a number (1,5; 1/2; 18+), a percent
-_TOKEN_RE = re.compile(r"[^\W\d_][^\W_]*(?:'[^\W_]+)*|\d+(?:[.,/]\d+)*(?:\+(?!\w))?|%")
+# A word of any alphabet (a digit may follow its letters: b12), numbers with the signs between
+# them (1,5; 2×500; 1–2; 18+), a percent
+_TOKEN_RE = re.compile(r"[^\W\d_][^\W_]*(?:'[^\W_]+)*|\d+(?:\s*[^\w\s%]+\s*\d+)*(?:\+(?!\w))?|%")
 
 
 def _word_key(token: str, morph: MorphAnalyzer) -> str:
@@ -60,17 +61,26 @@ def _word_key(token: str, morph: MorphAnalyzer) -> str:
     return normalize_text(parse.normal_form)
 
 
+def spelling_key(keyword: str) -> str:
+    """keyword_key that knows every apostrophe: equal for two spellings of the same words."""
+    return keyword_key(_APOSTROPHE_RE.sub("'", keyword))
+
+
 def duplicate_key(keyword: str, lang: str) -> tuple[str, ...]:
     """Key without case, spaces, punctuation, word order, word forms and PREPOSITIONS of lang.
 
     Use it only to compare or group keywords; write the original form out.
     """
-    text = normalize_text(_APOSTROPHE_RE.sub("'", keyword))
-    text = _RATIO_RE.sub("/", text)
+    spelling = spelling_key(keyword)
+    text = _RATIO_RE.sub("/", spelling)
     text = _PREPOSITION_RE[lang].sub(r"\1 ", text)
-    tokens = [t.replace(",", ".") for t in _TOKEN_RE.findall(text)]
+    tokens = [t.replace(",", ".").replace(" ", "") for t in _TOKEN_RE.findall(text)]
     morph = MorphAnalyzer(lang)
     words = [t if t[0].isdigit() else _word_key(t, morph) for t in tokens]
+    # «без цукру з горіхами» is not «з цукром без горіхів»
+    for i in reversed(range(len(words) - 1)):
+        if words[i] == "без":
+            words[i : i + 2] = [f"без {words[i + 1]}"]
     numbers = [i for i, word in enumerate(words) if word[0].isdigit()]
     if len(numbers) > 1:
         # «5 кг 2 шт» is not «2 кг 5 шт», «10 x 20» is not «20 x 10»
@@ -81,4 +91,4 @@ def duplicate_key(keyword: str, lang: str) -> tuple[str, ...]:
             else:
                 bare.append(words.pop(i))
         words.append(" ".join(reversed(bare)))
-    return tuple(sorted(words)) or (keyword_key(keyword),)
+    return tuple(sorted(words)) or (spelling,)

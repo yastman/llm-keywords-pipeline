@@ -11,8 +11,7 @@ from typing import Any
 from zipfile import BadZipFile
 
 from llm_keywords_pipeline.core.clean_json import parse_volume
-from llm_keywords_pipeline.core.coverage import keyword_key
-from llm_keywords_pipeline.core.duplicate_key import duplicate_key
+from llm_keywords_pipeline.core.duplicate_key import duplicate_key, spelling_key
 from llm_keywords_pipeline.core.project import exit_on_broken_project, get_project, only_language
 from llm_keywords_pipeline.sync.update_volume import check_columns, read_csv_rows
 
@@ -78,7 +77,7 @@ def clean(rows: list[Row], lang: str) -> None:
     for row in rows:
         groups[duplicate_key(row.keyword, lang)].append(row)
         if row.volume is not None:
-            volumes[keyword_key(row.keyword)].add(row.volume)
+            volumes[spelling_key(row.keyword)].add(row.volume)
     for group in groups.values():
         kept = max(group, key=lambda row: -1 if row.volume is None else row.volume)
         for row in group:
@@ -86,7 +85,7 @@ def clean(rows: list[Row], lang: str) -> None:
     for row in rows:
         if FOREIGN_LETTERS[lang] & set(row.keyword.lower()):
             row.marks.append("other_language")
-        if len(volumes[keyword_key(row.keyword)]) > 1:
+        if len(volumes[spelling_key(row.keyword)]) > 1:
             row.marks.append("different_volumes")
 
 
