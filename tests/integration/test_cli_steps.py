@@ -160,7 +160,7 @@ def _cli(*args):
 def test_help_has_one_line_for_each_subcommand():
     lines = _cli("--help").stdout.splitlines()
 
-    for name in (*STEPS, "check"):
+    for name in (*STEPS, "published", "check"):
         assert len([ln for ln in lines if ln.split()[:1] == [name] and len(ln.split()) > 2]) == 1
 
 

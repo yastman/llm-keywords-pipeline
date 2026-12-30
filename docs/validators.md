@@ -49,3 +49,27 @@ page: `prompts/deliver.md`.
   the review compares the page with the bans (`prompts/deliver.md`, section Review).
 - `validate.sources` does not check the meaning of a phrase, brands in Cyrillic or converted units
   (0,5 кг for 500 г).
+
+## The page on the site
+
+`uv run llm-keywords published {slug} [--lang ru|uk] [--url URL]` compares one published page with
+the files of the shop. When to run it: `prompts/deliver.md`, section Report.
+
+- It checks the title, the description, the H1, each heading, paragraph, list item and table cell of
+  the text, and what closes the page from indexing.
+- Exit codes: 0 the same, 1 a difference, a ban on indexing or a response other than 200, 2 not
+  checked.
+- Not checked as a page behind a password: response 401, or a password field after the last H1 or
+  with no H1, when no text block of three or more words matched.
+- The password field rule cannot tell a page behind a password from a category with a login pop-up
+  whose text is cut or absent: open the page to see which it is.
+- `next to the text` in the output names nearby lines, not a sure replacement: at the start and the
+  end of the text the command cannot tell a rewritten block from lines of the site.
+- The table Categories of `brief.md` has one URL column and no language: check the page of the
+  second language with `--url`.
+- Quotes, apostrophes, dashes, spaces and HTML wrappers are no difference; letter case is.
+- Text the site adds between the blocks is not reported.
+- Text that JavaScript puts on the page counts as missing: the command reads the HTML of one GET.
+- A missing first heading passes when the menu above the text has the same line.
+- A short heading of a cut text passes as found when the footer has the same line, and the lines
+  there are printed as the page value.

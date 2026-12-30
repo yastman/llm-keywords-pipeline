@@ -87,6 +87,7 @@ Commands and exit codes: [docs/validators.md](docs/validators.md).
 - A language with no keyword export gets translated keywords:
   [prompts/prepare.md](prompts/prepare.md#1-get-the-keywords-into-the-file).
 - No check covers grammar or the meaning of a fact.
+- The project goes from keywords to categories, texts and meta, and to the check that the site shows exactly them; a site audit (canonical, hreflang, speed, sitemap, product cards, writing to the site) is not part of it.
 - Density, water and nausea limits are editing hints, not search engine rules.
 
 ## Repository

@@ -96,7 +96,9 @@ Its findings are warnings and hold no page back. Run `check` again on each page 
 
 ## 5. Report
 
-The files stay in the shop folder. Report:
+The files stay in the shop folder. Once the owner has published the page, run
+`uv run llm-keywords published {slug} --lang {lang}`: it names what differs on the site;
+the second language needs `--url` (`docs/validators.md`, section The page on the site). Report:
 
 ```text
 {slug} ({lang}): done | not done

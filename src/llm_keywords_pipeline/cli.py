@@ -27,6 +27,7 @@ STEPS = {
     "duplicates": ("analyze.duplicates", "list duplicate keywords of each category"),
     "brief": ("analyze.category", "print keyword groups and the coverage target"),
     "meta": ("generate.all_meta", "write meta drafts from a template"),
+    "published": ("validate.published", "compare a published page with its files"),
     "links": ("validate.links", "list categories no text links to and links to correct"),
 }
 
