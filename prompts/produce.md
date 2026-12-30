@@ -60,7 +60,7 @@ stands only under an H2, H4 only under an H3.
 5. **Links:** a Markdown link to each related category, inside the sentence that names it. Only to
    one with a URL in `brief.md`, section `Categories`, and no redirect waiting there; name any other
    without a link.
-   No check finds such a link: a category folder alone counts as its source.
+   `llm-keywords check` does not find a wrong one, `llm-keywords links` does: `prompts/deliver.md`.
 6. **H2 FAQ:** only product questions (choice, storage, shelf life, packing) that the text
    has not answered and whose answer has a source. There is no minimum; with none, leave the
    section out. Each question is an H3.
