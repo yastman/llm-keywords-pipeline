@@ -54,7 +54,8 @@ def read_clean_json(path: Path | str) -> dict[str, Any]:
         if not isinstance(entries, list):
             raise ValueError(f"{path}: {name} must be a list, not {entries!r}")
         for entry in entries:
-            if not isinstance(entry, dict) or not isinstance(entry.get("keyword"), str):
+            phrase = entry.get("keyword") if isinstance(entry, dict) else None
+            if not isinstance(phrase, str) or not phrase.strip():
                 raise ValueError(f'{path}: {name}: must be {{"keyword": "..."}}, not {entry!r}')
             volume = entry.get("volume")
             if volume is None or isinstance(volume, (int, float)):

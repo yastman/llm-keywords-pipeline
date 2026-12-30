@@ -14,7 +14,7 @@ Usage:
 Exit codes:
     0 = PASS (no forbidden entities)
     1 = WARNING (found entities) or FAIL (strict phrases found)
-    2 = launch error: no file, more than one file or an unknown flag
+    2 = launch error: no file, more than one file, an unknown flag or a file with no readable text
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from llm_keywords_pipeline.core.config import (
 )
 from llm_keywords_pipeline.core.keywords import MorphAnalyzer
 from llm_keywords_pipeline.core.project import exit_on_broken_project, get_project
-from llm_keywords_pipeline.core.text import clean_markdown, strip_front_matter
+from llm_keywords_pipeline.core.text import clean_markdown, read_or_exit, read_page
 from llm_keywords_pipeline.validate.seo import detect_language
 
 try:
@@ -472,7 +472,7 @@ def analyze_file(filepath: str, output_json: bool = False, footer: bool = True) 
     """
     Анализирует файл на наличие запрещённых сущностей.
 
-    Язык — по пути файла (detect_language: начало uk/categories/ или /uk/ → uk): списки strict/AI-fluff этого языка; natasha NER только для ru.
+    Язык — по пути файла (detect_language): списки strict/AI-fluff этого языка; natasha NER только для ru.
 
     Returns:
         0 = PASS, 1 = WARNING (found issues) or FAIL (strict phrases)
@@ -482,7 +482,7 @@ def analyze_file(filepath: str, output_json: bool = False, footer: bool = True) 
         print(f"❌ Файл не найден: {filepath}")
         return 2
 
-    text = strip_front_matter(path.read_text(encoding="utf-8"))
+    text = read_or_exit(path, read_page)
 
     lang = detect_language(str(path))
     blacklist_results = check_blacklist(text, lang)

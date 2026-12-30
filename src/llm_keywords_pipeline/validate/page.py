@@ -64,7 +64,7 @@ def _content(text: Path, keyword: str, slug: str, lang: str) -> str:
         raise ValueError(results["error"])
     content.print_results(results, footer=False)
     overall = results["summary"]["overall"]
-    # validate_content passes a page whose lint or quality part broke
+    # validate_content passes a page whose quality part broke
     broken = any(
         part["overall"] == "ERROR" for part in results["checks"].values() if "overall" in part
     )
@@ -95,7 +95,10 @@ def _uniqueness(page: Path, lang: str) -> str:
     for path in sorted(page.parent.glob("*/")):
         if path.name == page.name:
             continue
-        for level, what in uniqueness.compare(this, uniqueness.load_category(path, lang)):
+        other = uniqueness.load_category(path, lang)
+        if other["cleared"]:
+            print(f"⚠️  {other['cleared']}: no keywords, not compared by them")
+        for level, what in uniqueness.compare(this, other):
             levels.append(level)
             print(f"{level} [{lang}] {page.name} / {path.name}: same {what}")
     return "FAIL" if "FAIL" in levels else "WARNING" if levels else "PASS"
@@ -190,7 +193,8 @@ def check_page(slug: str, lang: str) -> int:
     _, numbers = _run(lambda: _numbers(text, keyword, data, lang))
     print(f"\nNumbers:\n{numbers.strip()}")
     for name, (verdict, output) in results.items():
-        if verdict != "PASS":
+        # On PASS validate.uniqueness prints only the categories with no keywords
+        if verdict != "PASS" or (name == "validate.uniqueness" and output):
             print(f"\n##### {name}: {verdict}\n{output.strip()}")
     code = max(VERDICTS.index(verdict) for verdict, _ in results.values())
     print(f"\nRESULT: {VERDICTS[code]} ({slug}, {lang})")

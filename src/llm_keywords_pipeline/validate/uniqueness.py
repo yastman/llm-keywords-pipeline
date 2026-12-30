@@ -20,33 +20,27 @@ from llm_keywords_pipeline.core.coverage import keyword_key
 from llm_keywords_pipeline.core.duplicate_key import duplicate_key, main_keyword_key
 from llm_keywords_pipeline.core.keywords import keyword_tokens
 from llm_keywords_pipeline.core.project import exit_on_broken_project
-from llm_keywords_pipeline.core.text import strip_front_matter
+from llm_keywords_pipeline.core.text import read_or_exit, read_text, strip_front_matter
 
 SHINGLE_WORDS = 3
 PARTS = ("keywords", "meta", "text")
 
 
 def _read(path: Path, parse: Callable[[Path], dict | set]) -> Any:
-    """parse(path), {} without the file; a file it cannot read is one line and exit 2."""
-    if not path.exists():
-        return {}
-    try:
-        return parse(path)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        print(f"❌ {path}: {type(exc).__name__}: {exc}")
-        raise SystemExit(2) from exc
+    """read_or_exit, {} without the file."""
+    return read_or_exit(path, parse) if path.exists() else {}
 
 
 def load_category(category: Path, lang: str) -> dict[str, Any]:
-    """What the category has to compare; a missing file leaves its part empty."""
+    """What the category has to compare; a missing file leaves its part empty.
+
+    "cleared" is the path of a _clean.json with no keywords, else None.
+    """
     slug = category.name
+    clean = category / "data" / f"{slug}_clean.json"
 
     def keywords(path: Path) -> dict:
-        try:
-            data = read_clean_json(path)
-        except ValueError as exc:  # it names the path itself
-            print(f"❌ {exc}")
-            raise SystemExit(2) from exc
+        data = read_clean_json(path)
         spellings = {
             duplicate_key(kw["keyword"], lang): kw["keyword"] for kw in keyword_entries(data)
         }
@@ -55,7 +49,7 @@ def load_category(category: Path, lang: str) -> dict[str, Any]:
             main_key = duplicate_key(main["keyword"], lang)
             spellings[main_key] = main["keyword"]
             main_words = main_keyword_key(main["keyword"], lang)
-        return {"main": main_key, "main_words": main_words, "all": spellings}
+        return spellings and {"main": main_key, "main_words": main_words, "all": spellings}
 
     def meta(path: Path) -> dict:
         data = read_json(path)
@@ -69,12 +63,14 @@ def load_category(category: Path, lang: str) -> dict[str, Any]:
         return {name: (key, fields[name]) for name, key in keys.items() if key}
 
     def shingles(path: Path) -> set:
-        words = keyword_tokens(strip_front_matter(path.read_text(encoding="utf-8")))
+        words = keyword_tokens(strip_front_matter(read_text(path)))
         return set(zip(*(words[i:] for i in range(SHINGLE_WORDS)), strict=False))
 
+    found = _read(clean, keywords)
     return {
         "slug": slug,
-        "keywords": _read(category / "data" / f"{slug}_clean.json", keywords),
+        "cleared": clean if clean.exists() and not found else None,
+        "keywords": found,
         "meta": _read(category / "meta" / f"{slug}_meta.json", meta),
         "text": _read(category / "content" / f"{slug}_{lang}.md", shingles),
     }
@@ -129,8 +125,13 @@ def main(argv: list[str] | None = None) -> int:
         lang: [load_category(path, lang) for path in sorted(root.glob("*/"))]
         for lang, root in dirs.items()
     }
-    if not any(categories.values()):
-        print(f"❌ No categories in {', '.join(map(str, dirs.values()))}")
+    if cleared := [c["cleared"] for items in categories.values() for c in items if c["cleared"]]:
+        for path in cleared:
+            print(f"❌ {path}: no keywords")
+        return 2
+    if not any(c[part] for items in categories.values() for c in items for part in PARTS):
+        what = "keywords, meta or texts" if any(categories.values()) else "categories"
+        print(f"❌ No {what} in {', '.join(map(str, dirs.values()))}")
         return 2
 
     levels = []

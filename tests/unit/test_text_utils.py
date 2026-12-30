@@ -278,3 +278,11 @@ def test_uk_function_words_are_stopwords():
 
     assert tokenize(text, lang="uk") == ["цукерки"]
     assert get_stopwords("uk") >= {"й", "зі", "ні", "же"}
+
+
+@pytest.mark.parametrize("space", [" ", "  ", "\t", ""])
+def test_empty_heading_does_not_take_the_next_paragraph(space):
+    from llm_keywords_pipeline.core.text import extract_h1, extract_h2s
+
+    assert extract_h1(f"#{space}\n\nАбзац.\n") is None
+    assert extract_h2s(f"##{space}\n\nАбзац.\n\n## Виды\n") == ["Виды"]

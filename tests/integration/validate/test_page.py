@@ -202,8 +202,8 @@ def test_wrong_type_in_the_meta_is_named(passing, capsys):
 
     assert (code, table["validate.meta"]) == (2, "FAIL")
     shown = out.split("##### validate.meta: FAIL")[1].split("#####")[0]
-    assert f"File: {passing['meta']}" in shown
-    assert "meta must be an object, not null" in shown
+    reason = "Wrong meta file: meta must be an object, not null"
+    assert shown.strip() == f"❌ {passing['meta']}: {reason}"
     assert "TypeError" not in shown
 
 
@@ -401,7 +401,7 @@ def test_missing_file_exits_2_with_its_path(passing, capsys, kind):
     ("body", "reason"),
     [
         ('{"keywords": {"primary": []}}', "no main keyword"),
-        ('{"keywords": {"primary": [{"keyword": ""}]}}', "no main keyword"),
+        ('{"keywords": {"primary": [{"keyword": ""}]}}', 'primary: must be {"keyword"'),
         ('{"keywords": ', "Expecting value"),
         ('{"keywords": [{"keyword": "піна", "volume": "1K"}]}', "the volume of «піна» is not a"),
     ],
@@ -448,6 +448,53 @@ def test_uniqueness_counts_only_pairs_of_the_page(passing, root, capsys):
     capsys.readouterr()
     code, table, _ = _check(capsys)
     assert (code, table["validate.uniqueness"]) == (0, "PASS")
+
+
+def _neighbour(root, slug, body):
+    path = root / "uk" / "categories" / slug / "data" / f"{slug}_clean.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(body, encoding="utf-8")
+    return path
+
+
+CLEARED = '{"keywords": {"primary": [], "supporting": []}}'
+
+
+def test_cleared_neighbour_is_named_and_the_page_passes(passing, root, capsys):
+    path = _neighbour(root, "aaa", CLEARED)
+
+    code, table, out = _check(capsys)
+
+    assert (code, table["validate.uniqueness"]) == (0, "PASS")
+    assert f"⚠️  {path}: no keywords" in out
+    assert out.count("#####") == 1
+
+
+def test_conflict_behind_a_cleared_neighbour_is_found(passing, root, capsys):
+    path = _neighbour(root, "aaa", CLEARED)
+    _neighbour(root, "zzz", passing["clean"].read_text(encoding="utf-8"))
+
+    code, table, out = _check(capsys)
+
+    assert (code, table["validate.uniqueness"]) == (2, "FAIL")
+    assert f"⚠️  {path}: no keywords" in out
+    assert f"FAIL [uk] {SLUG} / zzz: same main keyword" in out
+
+
+def test_broken_neighbour_still_fails_the_page(passing, root, capsys):
+    path = _neighbour(root, "aaa", '{"keywords": ')
+
+    code, table, out = _check(capsys)
+
+    assert (code, table["validate.uniqueness"]) == (2, "FAIL")
+    assert f"❌ {path}: Expecting value" in out
+
+
+def test_cleared_page_itself_exits_2(passing, capsys):
+    passing["clean"].write_text(CLEARED, encoding="utf-8")
+
+    assert main(["check", SLUG, "--lang", "uk"]) == 2
+    assert capsys.readouterr().out == f"❌ {passing['clean']}: no main keyword\n"
 
 
 @pytest.mark.parametrize(

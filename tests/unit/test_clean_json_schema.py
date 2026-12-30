@@ -267,6 +267,8 @@ class TestReadCleanJson:
             ({"keywords": {"primary": {"keyword": "a"}}}, "primary must be a list, not {"),
             ({"synonyms": None}, "synonyms must be a list, not None"),
             ({"keywords": {"primary": ["a"]}}, 'primary: must be {"keyword": "..."}, not \'a\''),
+            ({"keywords": [{"keyword": 5}]}, 'keywords: must be {"keyword": "..."}, not {'),
+            ({"keywords": [{"keyword": " "}]}, 'keywords: must be {"keyword": "..."}, not {'),
             ({"synonyms": [{"volume": 1}]}, 'synonyms: must be {"keyword": "..."}, not {'),
             (
                 {"keywords": [{"keyword": "ключ", "volume": "1K – 10K"}]},

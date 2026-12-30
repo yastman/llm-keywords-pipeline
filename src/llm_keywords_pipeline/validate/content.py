@@ -26,22 +26,18 @@ Exit codes:
 
 import argparse
 import json
+import logging
 import re
 import sys
 from pathlib import Path
 from typing import Any, NoReturn
-
-# Fix Windows encoding issues for emojis/Cyrillic
-if sys.platform == "win32":
-    for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(encoding="utf-8", errors="replace")
 
 # Core imports from llm_keywords_pipeline
 from llm_keywords_pipeline.audit.ner_brands import check_blacklist
 from llm_keywords_pipeline.audit.water import (
     calculate_metrics_from_text as calculate_water_and_nausea,
 )
-from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS
+from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS, get_data_path
 from llm_keywords_pipeline.core.keywords import (
     CoverageChecker,
     KeywordMatcher,
@@ -62,6 +58,8 @@ try:
     from pymarkdown.api import PyMarkdownApi
 
     MDLINT_AVAILABLE = True
+    # On an error it logs a traceback; check_markdown_lint puts the reason into the note
+    logging.getLogger("pymarkdown.main").setLevel(logging.CRITICAL)
 except ImportError:
     MDLINT_AVAILABLE = False
 
@@ -125,7 +123,7 @@ def check_structure(text: str) -> dict:
     h1 = extract_h1(text)
     results["h1"]["value"] = h1
     results["h1"]["passed"] = h1 is not None
-    h1_count = len(re.findall(r"^#\s+.+$", text, re.MULTILINE))
+    h1_count = len(re.findall(r"^#[ \t]+\S.*$", text, re.MULTILINE))
     results["h1_count"] = {"passed": h1_count == 1, "count": h1_count}
 
     # Intro
@@ -812,6 +810,8 @@ def validate_content(
             warnings.append("md_lint")
         elif md_lint["overall"] == "SKIPPED":
             warnings.append("md_lint: skipped")
+        elif md_lint["overall"] == "ERROR":
+            warnings.append("md_lint: error")
         # FIX v8.5: Add content standards warnings
         if content_standards["overall"] == "WARNING":
             warnings.append("content_standards")
@@ -1068,7 +1068,9 @@ def main():
         core_keywords = keywords["core_keywords"]
         commercial_keywords = keywords["commercial_keywords"]
         if not keywords["primary"]:
-            _fail(f"{slug}: missing primary keyword, the `primary` group is empty", output_json)
+            clean = analysis["meta"]["source"] != "raw_json"
+            path = get_data_path(slug, clean=clean, lang=args.lang)
+            _fail(f"{slug}: missing primary keyword, `primary` is empty in {path}", output_json)
         if primary_keyword is None:
             primary_keyword = keywords["primary"]["keyword"]
 

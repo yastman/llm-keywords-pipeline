@@ -19,8 +19,8 @@ Usage:
 
 Exit codes:
     0 = OK (no spam detected)
-    1 = WARNING (density 2.5-3%)
-    2 = SPAM (density >3%) or a missing file
+    1 = WARNING (density 2.5-3%, or a slug with no category folder)
+    2 = SPAM (density >3%), a missing file, or one with no readable text or keywords
 """
 
 from __future__ import annotations
@@ -33,11 +33,19 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from llm_keywords_pipeline.core import config
+
 # Import from core
-from llm_keywords_pipeline.core.clean_json import read_json
+from llm_keywords_pipeline.core.clean_json import (
+    FLAT_GROUP,
+    keyword_groups,
+    main_keyword,
+    read_clean_json,
+)
 from llm_keywords_pipeline.core.config import QUALITY_THRESHOLDS, get_data_path
 from llm_keywords_pipeline.core.keywords import KeywordMatcher, MorphAnalyzer, significant_tokens
 from llm_keywords_pipeline.core.project import (
+    PROJECT_FILE,
     exit_on_broken_project,
     get_project,
     only_language,
@@ -45,7 +53,8 @@ from llm_keywords_pipeline.core.project import (
 from llm_keywords_pipeline.core.text import (
     clean_markdown,
     get_stopwords,
-    strip_front_matter,
+    read_or_exit,
+    read_page,
     tokenize,
 )
 
@@ -59,12 +68,6 @@ try:
 except ImportError:
     HAS_STEMMER = False
     STEMMER_RU = None
-
-
-# Fix Windows encoding
-if sys.platform == "win32":
-    for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 # =============================================================================
@@ -328,34 +331,16 @@ def analyze_text(
 
 
 def load_keywords_from_json(slug: str, lang: str = "ru") -> list[str]:
-    """Load the text keywords (not commercial: they are meta_only) of the language's _clean.json."""
-    json_file = get_data_path(slug, clean=True, lang=lang)
-    data = read_json(json_file)
-    keywords = []
+    """Load the text keywords (not commercial: they are meta_only) of the language's _clean.json.
 
-    # Legacy form: keywords is a flat list
-    if isinstance(data.get("keywords"), list):
-        for kw in data["keywords"]:
-            if isinstance(kw, dict):
-                keywords.append(kw.get("keyword", ""))
-        for kw in data.get("synonyms", []):
-            if isinstance(kw, dict):
-                keywords.append(kw.get("keyword", ""))
-
-    # Canonical form: keywords is a dict of groups
-    elif isinstance(data.get("keywords"), dict):
-        for role in ["primary", "secondary", "supporting"]:
-            for kw in data["keywords"].get(role, []):
-                if isinstance(kw, dict):
-                    keywords.append(kw.get("keyword", ""))
-
-    # Oldest form: keywords_detailed
-    elif "keywords_detailed" in data:
-        for kw in data["keywords_detailed"]:
-            if isinstance(kw, dict):
-                keywords.append(kw.get("phrase", ""))
-
-    return [k for k in keywords if k]
+    A file with no main keyword is an error.
+    """
+    data = read_clean_json(get_data_path(slug, clean=True, lang=lang))
+    if not main_keyword(data):
+        raise ValueError("no main keyword")
+    groups = keyword_groups(data)
+    roles = (FLAT_GROUP, "primary", "secondary", "supporting")
+    return [kw["keyword"] for role in roles for kw in groups.get(role, [])]
 
 
 # =============================================================================
@@ -456,6 +441,8 @@ def format_report(
             lines.append("❌ RESULT: SPAM DETECTED — плотность >3%, требуется оптимизация")
         elif analysis["warning_detected"]:
             lines.append("⚠️  RESULT: WARNING — плотность 2.5-3%, близко к порогу")
+        elif unknown := analysis.get("unknown_slugs"):
+            lines.append(f"⚠️  RESULT: WARNING — нет категории: {', '.join(unknown)}")
         else:
             lines.append("✅ RESULT: OK — плотность в норме")
         lines.append("=" * 70)
@@ -514,7 +501,7 @@ def main(argv: list[str] | None = None, footer: bool = True) -> int:
         print(f"❌ File not found: {file_path}")
         return 2
 
-    text = strip_front_matter(file_path.read_text(encoding="utf-8"))
+    text = read_or_exit(file_path, read_page)
 
     # Auto-detect slug from file path if not provided
     slug = args.slug
@@ -528,14 +515,23 @@ def main(argv: list[str] | None = None, footer: bool = True) -> int:
 
     keywords = []
     if args.with_keywords:
-        try:
-            keywords = load_keywords_from_json(args.with_keywords, args.lang)
-        except FileNotFoundError as e:
-            print(f"❌ Файл ключей не найден: {e.filename}", file=sys.stderr)
-            return 2
+        keywords = read_or_exit(
+            get_data_path(args.with_keywords, lang=args.lang),
+            lambda _: load_keywords_from_json(args.with_keywords, args.lang),
+        )
+
+    # A slug with a typo turns its substrings off
+    where = f"{config.PROJECT_ROOT / PROJECT_FILE}: density.category_substrings.{args.lang}."
+    names = {slug: where for slug in get_project().category_substrings.get(args.lang, {})}
+    if args.slug:
+        names.setdefault(args.slug, "--slug ")
+    unknown = [n for n in names if not get_data_path(n, lang=args.lang).parents[1].is_dir()]
+    for name in unknown:
+        print(f"⚠️  {names[name]}{name}: no such category", file=sys.stderr)
 
     # Main analysis
     analysis = analyze_text(text, top_n=args.top, slug=slug, lang=args.lang)
+    analysis["unknown_slugs"] = unknown
 
     # Check specific keywords if slug provided
     keywords_check = None
@@ -558,7 +554,7 @@ def main(argv: list[str] | None = None, footer: bool = True) -> int:
     # Exit code
     if analysis["spam_detected"]:
         return 2
-    elif analysis["warning_detected"]:
+    elif analysis["warning_detected"] or unknown:
         return 1
     return 0
 

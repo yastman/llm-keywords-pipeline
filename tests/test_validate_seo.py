@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for validate.seo UK language support."""
 
+from llm_keywords_pipeline.core import config
 from llm_keywords_pipeline.validate.seo import detect_language
 
 
@@ -135,3 +136,17 @@ class TestIntroKeywordMatching:
         assert intro.lower().index("активная пена") >= 150
         text = f"# Заголовок\n\n{intro}\n"
         assert not check_keyword_in_intro(text, "активная пена")["passed"]
+
+    def test_folder_above_the_shop_is_no_language(self, tmp_path, monkeypatch):
+        """uk/ counts only below the shop folder: /x/uk/data holds a RU page."""
+        root = tmp_path / "uk" / "data"
+        monkeypatch.setattr(config, "PROJECT_ROOT", root)
+        assert detect_language(str(root / "categories/x/content/x_ru.md")) == "ru"
+        assert detect_language(str(root / "uk/categories/x/content/x_uk.md")) == "uk"
+
+    def test_relative_path_inside_uk(self, tmp_path, monkeypatch):
+        """The path counts from the shop folder, not from the current one."""
+        monkeypatch.setattr(config, "PROJECT_ROOT", tmp_path)
+        (tmp_path / "uk").mkdir()
+        monkeypatch.chdir(tmp_path / "uk")
+        assert detect_language("categories/x/content/x_uk.md") == "uk"

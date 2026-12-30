@@ -559,6 +559,11 @@ def find_all_meta_files(base_path: str = ".") -> list[tuple[str, str]]:
 
 def print_results(results: dict[str, Any], footer: bool = True):
     """Print human-readable validation results; footer: the overall verdict."""
+    if results.get("errors"):
+        for err in results["errors"]:
+            print(f"❌ {results['file']}: {err}")
+        return
+
     print()
     print("=" * 60)
     print("META VALIDATION (v17.0)")
@@ -567,12 +572,6 @@ def print_results(results: dict[str, Any], footer: bool = True):
     if results.get("keywords_file"):
         print(f"Keywords: {results['keywords_file']}")
     print()
-
-    if results.get("errors"):
-        for err in results["errors"]:
-            print(f"❌ ERROR: {err}")
-        print()
-        return
 
     # Title
     title = results["title"]
@@ -669,7 +668,7 @@ def main():
 
     if args.all:
         # Validate all meta files
-        # Not an absolute base path: detect_language would read a uk/ above the shop folder
+        # The output shows paths from the shop folder
         os.chdir(config.PROJECT_ROOT)
         meta_files = find_all_meta_files()
 
