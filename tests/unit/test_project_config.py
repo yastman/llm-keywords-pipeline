@@ -11,12 +11,12 @@ from llm_keywords_pipeline.core.project import (
     ProjectConfig,
     ProjectConfigError,
     load_project,
+    required,
 )
 
 SEMANTICS_MODULES = [
     "llm_keywords_pipeline.core.config",
     "llm_keywords_pipeline.analyze.category",
-    "llm_keywords_pipeline.batch.generate",
     "llm_keywords_pipeline.extract.export_uk_texts",
 ]
 
@@ -139,21 +139,12 @@ def test_unset_semantics_csv_is_none(tmp_path):
     assert json.loads(out) == [None] * len(SEMANTICS_MODULES)
 
 
-def test_command_needing_semantics_csv_stops_naming_the_key(tmp_path):
-    env = {**os.environ, "LLM_KEYWORDS_PROJECT_ROOT": str(tmp_path)}
+def test_required_unset_key_stops_naming_the_file_and_the_key(tmp_path):
+    with pytest.raises(SystemExit) as exc:
+        required(None, tmp_path, "[opencart] table_prefix")
 
-    result = subprocess.run(
-        [sys.executable, "-m", "llm_keywords_pipeline.batch.generate", "--list"],
-        env=env,
-        capture_output=True,
-        text=True,
-    )
-
-    assert result.returncode == 1
-    # last line: runpy may warn first that batch/__init__ imported the module
-    assert result.stderr.strip().splitlines()[-1] == (
-        f"{tmp_path.resolve() / 'project.toml'}: [paths] semantics_csv is not set; "
-        "this command needs it"
+    assert exc.value.code == (
+        f"{tmp_path / 'project.toml'}: [opencart] table_prefix is not set; this command needs it"
     )
 
 

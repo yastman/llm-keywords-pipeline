@@ -5,7 +5,6 @@ import json
 import pytest
 
 from llm_keywords_pipeline.analyze import category
-from llm_keywords_pipeline.batch import generate
 from llm_keywords_pipeline.core.project import load_project
 
 SLUG = "konfety"
@@ -333,32 +332,6 @@ def test_large_raw_list_points_to_the_grouping_step(root, capsys, lang):
 
     assert f"{SLUG}_clean.json (AGENTS.md, шаг 2)" in out
     assert f"clean {SLUG}" not in out
-
-
-def test_batch_without_a_text_points_to_the_prompt(monkeypatch, tmp_path, capsys):
-    monkeypatch.setattr(generate, "CATEGORIES_DIR", tmp_path)
-    monkeypatch.setattr(generate, "save_batch_log", lambda log: None)
-    monkeypatch.setattr(generate, "run_analyze", lambda slug: (True, {}))
-
-    assert generate.process_category(SLUG, {"categories": {}}) == "PENDING"
-
-    out = capsys.readouterr().out
-    assert f"{SLUG}_ru.md by prompts/produce.md" in out
-    assert "контент для" not in out
-
-
-def test_fix_prompt_names_no_chat_command(monkeypatch, tmp_path, capsys):
-    text = tmp_path / SLUG / "content" / f"{SLUG}_ru.md"
-    text.parent.mkdir(parents=True)
-    text.write_text("# H1\n", encoding="utf-8")
-    monkeypatch.setattr(generate, "CATEGORIES_DIR", tmp_path)
-    monkeypatch.setattr(generate, "extract_issues_from_validation", lambda v: ["h1_missing"])
-
-    generate.write_fix_prompt(SLUG, {})
-
-    out = capsys.readouterr().out
-    assert f"{SLUG}_fix_prompt.md" in out
-    assert "исправь" not in out
 
 
 def listing(capsys, lang):

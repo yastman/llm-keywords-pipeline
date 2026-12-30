@@ -136,7 +136,6 @@ def test_project_toml_example_passes_validate_meta(tmp_path, monkeypatch):
         ("audit.water", "llm-keywords-audit-water"),
         ("audit.ner_brands", "llm-keywords-audit-brands"),
         ("analyze.category", "llm-keywords brief"),
-        ("batch.generate", None),
         ("core.synonyms", "llm-keywords synonyms"),
         ("extract.export_uk_texts", None),
         ("generate.all_meta", "llm-keywords meta"),

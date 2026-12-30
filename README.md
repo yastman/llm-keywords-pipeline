@@ -76,8 +76,7 @@ Commands and exit codes: [AGENTS.md](AGENTS.md#validators).
 
 ## Limits
 
-- Texts, checks, CSV sync and synonym cleanup work in Russian and Ukrainian; batch runs work on
-  the Russian files only.
+- Texts, checks, CSV sync and synonym cleanup work in Russian and Ukrainian.
 - A language with no keyword export gets translated keywords:
   [prompts/prepare.md](prompts/prepare.md#1-get-the-keywords-into-the-file).
 - No check covers grammar or the meaning of a fact.
@@ -94,7 +93,6 @@ src/llm_keywords_pipeline/
   core/                config, keyword matching, morphology, synonym cleanup
   analyze/             category brief, duplicate keywords
   generate/            meta drafts, SQL export
-  batch/               analysis and checks for many Russian categories
   validate/, audit/    the checks
   extract/             Ukrainian texts to CSV
 docs/                  testing and git hooks, OpenCart export

@@ -188,7 +188,6 @@ def test_failed_analysis_stops_with_json(run, data_root, lang, broken, with_keyw
     assert code == 2
     result = json.loads(out)
     assert "Could not load analysis for konfety" in result["error"]
-    # batch.generate reads the verdict from summary.overall
     assert result["summary"]["overall"] == "FAIL"
 
 

@@ -12,7 +12,7 @@ Updated: 2025-12-15
 import os
 from pathlib import Path
 
-from llm_keywords_pipeline.core.project import load_project, required
+from llm_keywords_pipeline.core.project import load_project
 
 # =============================================================================
 # Project Paths
@@ -45,11 +45,6 @@ def __getattr__(name: str) -> Path | None:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     key = load_project(PROJECT_ROOT).semantics_csv
     return PROJECT_ROOT / key if key else None
-
-
-def require_semantics_csv(path: Path | None) -> Path:
-    """The structure CSV of a command that needs it; unset key stops naming it."""
-    return required(path, PROJECT_ROOT, "[paths] semantics_csv")
 
 
 # =============================================================================
