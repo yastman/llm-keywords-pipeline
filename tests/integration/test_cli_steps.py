@@ -102,6 +102,31 @@ def test_step_reads_arguments_like_its_module(tmp_path, step, args):
     assert subcommand == module
 
 
+@pytest.mark.parametrize("apply", [[], ["--apply"]], ids=["dry-run", "apply"])
+@pytest.mark.parametrize(
+    ("languages", "present", "missing"),
+    [('["uk"]', None, "uk"), ('["ru", "uk"]', "uk", "ru")],
+    ids=["new shop", "one CSV of two"],
+)
+def test_sync_without_master_csv_is_one_line(tmp_path, languages, present, missing, apply):
+    root = tmp_path.resolve()
+    (root / "project.toml").write_text(f"[project]\nlanguages = {languages}\n", encoding="utf-8")
+    if present:
+        (root / "data").mkdir()
+        (root / "data" / f"{present}_semantics_master.csv").write_text(
+            f"keyword,volume,category,type,use_in\nпіна,7,{SLUG},keyword,\n", encoding="utf-8"
+        )
+    before = sorted(root.rglob("*"))
+
+    command = [str(Path(sys.executable).parent / "llm-keywords"), "sync"]
+    code, stdout, stderr, _ = _run(root, command, apply)
+
+    csv_path = root / "data" / f"{missing}_semantics_master.csv"
+    assert (code, stdout) == (1, "")
+    assert stderr == f"❌ Master CSV of --lang {missing} not found: {csv_path}\n"
+    assert sorted(root.rglob("*")) == before
+
+
 def _cli(*args):
     return subprocess.run(
         [sys.executable, "-m", "llm_keywords_pipeline.cli", *args],
