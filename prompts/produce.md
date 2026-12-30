@@ -70,9 +70,9 @@ stands only under an H2, H4 only under an H3.
 - `main_keyword` in H1, title and the first 150 characters of the text: missing there is a FAIL;
 - the whole phrase at most 7 times, tables included: more is a WARNING, over 10 times a FAIL. There
   is no minimum: do not repeat it for the count;
-- a phrase, word or stem group used more than 7 times and over 3.0% of the words is a FAIL, table
-  cells not counted: in a text under 267 words the 8th use already fails. So is a `primary` substring
-  of `[density.category_substrings]` in `project.toml`;
+- a phrase, word, stem group or `primary` substring more than 7 times and over 3.0% of the words is a
+  FAIL (in a text under 267 words the 8th use already fails). No limit of their own: function words,
+  words of one or two characters, table cells. Substrings: `[density.category_substrings]`;
 - an H2 names what the buyer finds under it, with `main_keyword` only where it reads naturally;
 - secondary and supporting keys where their meaning fits. The coverage target that
   `llm-keywords brief` prints helps to notice a missed topic, it is not a quota: below it, look

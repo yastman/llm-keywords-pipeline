@@ -35,6 +35,8 @@ page: `prompts/deliver.md`.
 - An empty text is never a PASS: audit-water exits 1 on it, the other checks of one text 2.
 - The 3% limit of `density` holds for each phrase, word, stem group and `primary` substring of
   `[density.category_substrings]` used more than 7 times; an `anti` substring is only shown.
+- Function words and words of one or two characters («для», «шт») have no limit of their own, but they
+  are a part of the total that the percent is taken of.
 - `density` and `audit-water` do not count table cells: a table repeats a unit or a type name in
   each row for the reader, and with the cells a good comparison table would be spam.
 - So no limit holds for a word of a table, except the main keyword: check-seo counts it there too.

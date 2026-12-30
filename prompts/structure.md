@@ -133,7 +133,7 @@ Proposed: 2026-11-18. Status: waits for the owner.
 - Slug, by `AGENTS.md`, Workflow, step 3: a new category gets it here, a renamed one keeps its own.
 - Main keyword: the most frequent of the row's keywords that a seller would write as the heading of
   this page: «шоколадні цукерки», not «цукерки шоколад», even if the second has more volume. None
-  such: the category name; add it to the master CSV with an empty volume.
+  such: the category name; once approved, it goes into the master CSV with an empty volume.
 - Sum of volumes: the CSV rows with this slug in `counted_in`, so a keyword counts in one row only.
 - Products of a parent include those of its subcategories.
 - Two exports: main keyword and sum for each, as `uk: ... / ru: ...`; never add the languages up.
