@@ -72,7 +72,7 @@ other row the first line that applies is its place:
 | --- | --- | --- | --- | --- |
 | `excluded` | The status `merged` | empty | empty | `repeat` |
 | `excluded` | Moved to the list of `{other}`, the other language, by `prompts/clean.md` | empty | empty | `moved to {other}` |
-| `pending` | The answer to a question in `Open questions` decides whether it stays | empty | empty | the question |
+| `pending` | The answer to a question in `Open questions` decides whether it stays. Whether a part of other goods is also sold on its own is no such question, see below | empty | empty | the question |
 | `none` | No goods for it («зефір»), a service or used goods `brief.md` does not offer, irrelevant («робота кур'єром»), informational, or declined by the owner and no page takes it; also when `brief.md` already says so | empty | empty | the actual one |
 | `excluded` | Another rule of `brief.md` drops it, or it names another brand | slug of the page it fits | empty | the rule |
 | `category` | A page takes it | slug of that page | slug of its table row | empty |
@@ -82,8 +82,8 @@ other row the first line that applies is its place:
 - There are goods for it, so it is not `none`, when the shop sells:
   - the same goods without its attribute (weight, size, for whom): «цукерки 5 кг», «жіночі цукерки».
     The page of those goods takes it;
-  - the thing only as a part of other goods: their page takes it, until the owner says that it is not
-    sold on its own, then `none`;
+  - the thing only as a part of other goods, «ніж складний» with a knife only in a set of dishes:
+    their page takes it, until the owner says that it is not sold on its own, then `none`;
   - goods with zero stock in the price list: they count as sold, no question. Name them in the reason
     of their category.
 - A keyword that names two categories or a set of two goods, «цукерки та печиво оптом», goes to one

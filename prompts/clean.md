@@ -46,11 +46,12 @@ compare prepositions. So read the list `Merged:` line by line: do both keywords 
   only the one with the highest volume is `kept`, the others are `merged` into it.
 - **Missed merge:** find such pairs among the `kept` rows, merge the lower volume into the higher:
   - another word order with «без»: «без цукру цукерки» and «цукерки без цукру»;
-  - the same amount in other units: «цукерки 1000 г» and «цукерки 1 кг»;
+  - the same amount in other units or words: «цукерки 1000 г» and «цукерки 1 кг», «палатка для двоих»
+    and «палатка 2 местная»;
   - one name in two alphabets: «маршмелоу оптом» and «marshmallow оптом»;
   - forms of a word the dictionary does not know: «кейкпопс» and «кейкпопси»;
   - an adjective for «для» with its noun: «святкові цукерки» and «цукерки для свята».
-- **No merge:** another word for the same goods, «льодяники» and «карамель на паличці». Both stay
+- **No merge:** another name of the same goods, «льодяники» and «карамель на паличці». Both stay
   `kept`, one page takes both.
 - **Kept spelling with a stray sign, capitals or extra spaces** («Цукерки  оптом!»): a tidy spelling
   merged into it changes places with it and is `kept`, also with less volume. No such row: correct the
@@ -70,7 +71,7 @@ The first line that applies decides:
 | Row | Do |
 | --- | --- |
 | Other language, no word misspelled there: «конфеты оптом», «сахар» in a `uk` list; also English | Move it, see below |
-| Typo: «цукерки опотм»; a Russian word in a Ukrainian keyword or spelling: «конфети подарункові» | Merge into the correct spelling, also when the typo has more volume. No such row: correct the `keyword` cell, then go on down the table |
+| Typo: «цукерки опотм»; a Russian word in a Ukrainian keyword or spelling: «конфети подарункові», also one that passes for a Ukrainian word: «розкладушка» for «розкладачка» | Merge into the correct spelling, also when the typo has more volume. No such row: correct the `keyword` cell, then go on down the table. Not sure it is an error: ask, see below |
 | Informational («цукерки рецепт», «цукерки картинки»), irrelevant («іграшки оптом»), goods the shop does not have («зефір»), a service or used goods `brief.md` does not offer («ремонт вітрин») | Nothing, no question here, also when `Keyword rules` lists it: it stays `kept`, its place is chosen by `prompts/structure.md`, section 3 |
 | Another brand | `Assortment` lists the brands without it, or `Bans` has it: exclude, no question |
 | Retail, wholesale or a city: «цукерки роздріб» | The brief says the shop does not sell that way or there: exclude |
