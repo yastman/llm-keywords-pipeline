@@ -27,6 +27,13 @@ _LINK_RE = re.compile(r"(?<!!)\[[^\]]+\]\(\s*<?([^)\s>]+)")
 _URL_RE = re.compile(r"https?://[^\s<>()\[\]|\"'«»`*]+")
 _BRIEF_ADDRESS_RE = re.compile(r"(?:https?://|(?<![\w/:.])/)[^\s<>()\[\]|\"'«»`*]*")
 
+# Sections of brief.md that state no fact, each up to the next heading of its level or higher
+_NO_FACTS_RE = re.compile(
+    r"^(#+)[ \t]+(?:Bans|Заборони|Запреты|Open questions|Відкриті питання|Открытые вопросы)[ \t]*$"
+    r".*?(?=^(?!\1#)#+[ \t]|\Z)",
+    re.IGNORECASE | re.MULTILINE | re.DOTALL,
+)
+
 _LIST_MARKER_RE = re.compile(r"^[ \t>#*-]*\d+[.)](?=[\s*])", re.MULTILINE)
 _HEADING_RE = re.compile(r"^#.*$", re.MULTILINE)
 _THOUSANDS_RE = re.compile(r"(?<![\w.,])\d{1,3}(?:[^\S\n]\d{3})+(?!\d)")
@@ -86,6 +93,7 @@ class Sources:
 
     def __init__(self, brief: str, lang: str):
         project = get_project()
+        brief = _NO_FACTS_RE.sub("", brief)
         self.morph = MorphAnalyzer(lang)
         self.units: dict[str, set[str]] = {}
         for _, value, unit in _numbers(brief):

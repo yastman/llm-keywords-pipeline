@@ -54,7 +54,9 @@ confirm it where it is ambiguous. Each answer decides keywords or text:
 
 `$LLM_KEYWORDS_PROJECT_ROOT/brief.md` is the one document about the shop, one fact per line with
 its source. Keep the headings as they stand here, in English; `Bans` and `Open questions` are fixed
-names, so nothing but bans and open questions goes there.
+names, so nothing but bans and open questions goes there: `validate.sources` takes no fact from
+these two sections. It also knows them as `Заборони` and `Відкриті питання` (UK), `Запреты` and
+`Открытые вопросы` (RU); under any other name their lines count as facts.
 
 ```markdown
 # Brief: SweetBox

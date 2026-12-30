@@ -71,6 +71,49 @@ def test_unsourced_number_warns(check, text, brief, number):
     assert check(text, brief) == _warning(f"number «{number}»")
 
 
+BRIEF = """# Brief
+## Facts
+{facts}
+## {bans}
+- Never name Zorka.
+### Weight
+- Never write 500 г.
+## Keyword rules
+- Drop Milka.
+## {questions}
+- Is Lumen sold? See /lumen.
+"""
+
+
+@pytest.mark.parametrize(
+    ("bans", "questions"),
+    [
+        ("Bans", "Open questions"),
+        ("Заборони", "Відкриті питання"),
+        ("Запреты", "Открытые вопросы"),
+        ("BANS", "Open Questions"),
+    ],
+)
+def test_bans_and_open_questions_are_no_source(check, bans, questions):
+    text = "Zorka, Lumen і Milka, 500 г, [сюди](/lumen)."
+    brief = BRIEF.format(facts="", bans=bans, questions=questions)
+    assert check(text, brief) == (
+        1,
+        [
+            f"WARNING text: {what} has no source"
+            for what in ("number «500 г»", "word «Zorka»", "word «Lumen»", "link /lumen")
+        ],
+    )
+
+    facts = "- Zorka 500 г, Lumen: /lumen"
+    assert check(text, BRIEF.format(facts=facts, bans=bans, questions=questions)) == (0, [])
+
+
+def test_subsection_of_bans_ends_at_a_higher_heading(check):
+    brief = "## Page\n### Bans\n- Zorka\n## Facts\n- Milka"
+    assert check("Zorka і Milka", brief) == _warning("word «Zorka»")
+
+
 @pytest.mark.parametrize("field", ["h1", "title", "description"])
 def test_meta_fields_are_checked(check, field):
     assert check("Цукерки", **{field: "Цукерки 24 мл"}) == _warning("number «24 мл»", field)
