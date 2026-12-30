@@ -73,12 +73,14 @@ other row the first line that applies is its place:
 | `excluded` | The status `merged` | empty | empty | `repeat` |
 | `excluded` | Moved to the list of `{other}`, the other language, by `prompts/clean.md` | empty | empty | `moved to {other}` |
 | `pending` | A question in `Open questions` is about it, or stock not known | empty | empty | the question |
-| `none` | No goods for it, a brand or a service the shop does not sell, no goods named («робота кур'єром»), informational, or declined by the owner and no page takes it; also when `brief.md` already says so | empty | empty | the actual one |
+| `none` | No goods for it («зефір»), a brand or a service the shop does not sell, no goods named («робота кур'єром»), informational, or declined by the owner and no page takes it; also when `brief.md` already says so | empty | empty | the actual one |
 | `excluded` | Another rule of `brief.md` drops it | slug of the page it fits | empty | the rule |
 | `category` | A page takes it | slug of that page | slug of its table row | empty |
 
 - A page is a category, proposed or approved, or the home page, slug `home`. Home takes the queries
   about the shop or its goods as a whole that name no category: «магазин солодощів», «солодощі оптом».
+- A keyword that names two categories, «цукерки та печиво оптом», goes to one page: the common parent
+  of both, else the category it names first.
 - A keyword of a merged, declined or not created category goes to the page that takes it, `counted_in`
   keeps the slug of its own row. Everywhere else the two slugs are the same.
 - A `pending` row goes neither into the master CSV nor into a list of dropped keywords. Once the owner
@@ -141,8 +143,8 @@ Then **stop**: show the owner the table, the lists and the questions, and wait. 
      `waits for the redirect to {new URL}`.
 3. Copy the reasons of `none` and `excluded` by `prompts/intake.md`, section Excluding keywords;
    a `repeat` or `moved to {other}` needs no record.
-4. Go on with `AGENTS.md`, Workflow, step 3: the rows with the place `category` go into the master
-   CSV. One that exists already is edited, not replaced: its `type` and `use_in` stay.
+4. Go on with `AGENTS.md`, Workflow, step 3. A master CSV that exists already is edited, not
+   replaced: the `type` and `use_in` of its rows stay.
 
 You do not create categories or redirects on the site: name them to the owner as their part.
 A text for a category with no URL may be written, but no page links to it: `prompts/produce.md`,

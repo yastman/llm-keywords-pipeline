@@ -75,9 +75,10 @@ directory, not the data root.
 3. **Keywords in**, for each language that has its own export. The slug of a category is the last
    part of its present URL; with no readable URL, transliterate the category name. Once approved it
    never changes, even when the URL does. Give each keyword with the place `category` in
-   `structure_keywords_{lang}.csv` its slug there, also `home`, and a type (`keyword` or `synonym`)
-   and write `data/{lang}_semantics_master.csv`. Before you drop a keyword, also one that fits no
-   category: `prompts/intake.md`, section Excluding keywords.
+   `structure_keywords_{lang}.csv` its slug there, also `home`, and the type `keyword`, and
+   write `data/{lang}_semantics_master.csv`. Merged rows stay only in `clean_keywords_{lang}.csv`;
+   the type `synonym` comes from `synonyms cleanup`, `prompts/prepare.md`. Before you drop a keyword,
+   also one that fits no category: `prompts/intake.md`, section Excluding keywords.
 4. **Per-category JSON** by `prompts/prepare.md`, also for a language with no export.
 5. **Text and meta** by `prompts/produce.md`. Meta drafts from a template:
    `uv run llm-keywords meta --dry-run [--lang uk]`; without `--dry-run` it writes every missing

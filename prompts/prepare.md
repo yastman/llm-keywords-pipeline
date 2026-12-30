@@ -20,6 +20,9 @@ uv run llm-keywords sync --lang {lang} --apply --categories {slug}
   lands in `supporting`.
 - A second spelling of a key the CSV still has stays in the file: only an edit of the JSON
   removes it.
+- The line `same keyword in 2 categories` names CSV rows with one key. They mean the same: choose the
+  page by `prompts/structure.md`, section 3, delete the other row and sync both categories again.
+  They ask for different goods («коробки для цукерок», «цукерки в коробках»): leave them.
 - An empty `use_in` cell keeps the file's value; to remove `use_in`, edit the JSON.
 - A new file gets the slug as `name`: replace it with the category name.
 - A category with no CSV rows is only reported; name it in `--categories` to clear it, before
@@ -73,8 +76,8 @@ uv run llm-keywords synonyms cleanup --lang {lang}   # after you checked the rep
   first.
 - An empty volume cell or `-` means no data, and the keyword keeps its old volume: write `0` where
   the demand is zero.
-- Its columns are «Ключевое слово» and «Показов в месяц»; other names go into `[volumes]` of
-  `project.toml`, one pair for both languages.
+- Its column names go into `[volumes]` of `project.toml` before each run, as in `prompts/clean.md`,
+  section 1.
 - Run `merge` after `volumes`, or the next sync writes the old CSV volumes back.
 - `synonyms cleanup` moves near-duplicates (other word forms, word order, punctuation or
   prepositions such as «для», «від») from the groups to the `synonyms` list, in every category of

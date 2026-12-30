@@ -20,22 +20,26 @@ uv run llm-keywords clean "$LLM_KEYWORDS_PROJECT_ROOT/sources/keywords.csv" --la
   --output "$LLM_KEYWORDS_PROJECT_ROOT/clean_keywords_{lang}.csv"
 ```
 
+- Before each run set `[volumes]` in `project.toml`, one pair for all files, to the columns of that export.
 - Run it for the exports of all languages first: section 3 moves rows between their files.
 - The two files of an earlier export: check that the shop's git has them committed, then delete them.
   The command replaces no file.
-- From here on edit the result file, never the export.
+- Edit the result file, never the export.
 
 ## 2. Check the merges
 
-The command merges case, spaces, punctuation, word order and word forms, and does not compare
-prepositions. So read the list `Merged:` line by line: do both keywords ask for the same goods?
+The command merges case, spaces, punctuation, apostrophes, word order and word forms, and does not
+compare prepositions. So read the list `Merged:` line by line: do both keywords ask for the same goods?
 
 - **False merge:** «коробки для цукерок» (boxes) under «цукерки в коробках» (sweets). Undo it in the
   row of the wrong keyword: `status` `kept`, `merged_into` empty.
 - Several rows left the same group and mean the same («коробки для цукерок», «коробка для цукерок»):
   only the one with the highest volume is `kept`, the others are `merged` into it.
-- **Missed merge:** with «без» the command keeps the word order apart. «без цукру цукерки» means
-  «цукерки без цукру»: merge the lower volume into the higher.
+- **Missed merge:** find such pairs among the `kept` rows, merge the lower volume into the higher:
+  - another word order with «без»: «без цукру цукерки» and «цукерки без цукру»;
+  - the same amount in other units: «цукерки 1000 г» and «цукерки 1 кг»;
+  - one name in two alphabets: «маршмелоу оптом» and «marshmallow оптом»;
+  - forms of a word the dictionary does not know: «кейкпопс» and «кейкпопси».
 - **Kept spelling with a stray sign** («цукерки оптом!»): correct its `keyword` cell, the volume stays.
 
 To merge a row by hand: `status` `merged`, `merged_into` the keyword of the row that stays, exactly as
@@ -54,7 +58,8 @@ only by its letters, so «сахар оптом» in a `uk` list has no mark.
 | Another brand | `Assortment` lists the brands without it, or `Bans` has it: exclude |
 | Retail or wholesale: «цукерки роздріб» | The brief says the shop does not sell that way: exclude |
 | Informational («цукерки рецепт»), irrelevant («іграшки оптом») or other junk | A rule in `Keyword rules` or `Bans` drops it: exclude |
-| One keyword for two categories | Merge: one row stays, `prompts/structure.md`, section 3, gives it one page |
+| Goods of its niche that the shop does not have: «зефір» | Nothing, no question: it stays `kept`, `prompts/structure.md`, section 3, gives it the place `none` |
+| Two categories in one keyword: «цукерки та печиво оптом» | Nothing: it stays one `kept` row, `prompts/structure.md`, section 3, chooses its page |
 | Mark `different_volumes` | Nothing: the highest volume stays |
 
 The brief does not decide on a row of these kinds, or you are not sure of its kind: ask.
