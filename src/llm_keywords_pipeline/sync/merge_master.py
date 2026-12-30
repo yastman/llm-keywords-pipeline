@@ -3,7 +3,7 @@
 
 import csv
 import io
-import json
+import re
 import sys
 from collections.abc import Iterable
 from pathlib import Path
@@ -17,6 +17,8 @@ from llm_keywords_pipeline.core.clean_json import (
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, UK_CATEGORIES_DIR
 from llm_keywords_pipeline.core.coverage import keyword_key
 from llm_keywords_pipeline.core.project import exit_on_broken_project, only_language
+from llm_keywords_pipeline.sync.clean_export import read_excel_rows
+from llm_keywords_pipeline.sync.semantics import load_master_csv
 
 ROOT = PROJECT_ROOT
 CATEGORIES_DIR = ROOT / "categories"
@@ -31,24 +33,12 @@ def find_clean_json_files(categories_dir: Path) -> list[Path]:
     return list(categories_dir.rglob("*_clean.json"))
 
 
-def extract_category_slug(clean_file: Path) -> str:
-    """Извлекает slug категории из пути или содержимого файла."""
-    # Try from file content first
-    try:
-        data = read_json(clean_file)
-        if "id" in data:
-            return data["id"]
-    except (json.JSONDecodeError, OSError):
-        pass
-
-    # Fallback to filename
-    return clean_file.stem.replace("_clean", "")
-
-
 def collect_from_clean_json(clean_file: Path) -> list[dict]:
-    """Собирает ключи из одного _clean.json файла."""
+    """Собирает ключи из одного _clean.json файла; категория: имя файла, как в sync."""
     data = read_json(clean_file)
-    category = extract_category_slug(clean_file)
+    category = clean_file.name.removesuffix("_clean.json")
+    if data.get("id", category) != category:
+        print(f"⚠️  {clean_file}: id {data['id']!r} is not the file name, category: {category}")
     rows = []
 
     # Keywords: dict of groups or flat list
@@ -56,7 +46,7 @@ def collect_from_clean_json(clean_file: Path) -> list[dict]:
         rows.append(
             {
                 "keyword": kw["keyword"],
-                "volume": kw.get("volume", 0),
+                "volume": kw.get("volume"),
                 "category": category,
                 "type": "keyword",
                 "use_in": kw.get("use_in", ""),
@@ -68,7 +58,7 @@ def collect_from_clean_json(clean_file: Path) -> list[dict]:
         rows.append(
             {
                 "keyword": syn["keyword"],
-                "volume": syn.get("volume", 0),
+                "volume": syn.get("volume"),
                 "category": category,
                 "type": "synonym",
                 "use_in": syn.get("use_in", ""),
@@ -92,24 +82,22 @@ def combine_volumes(pairs: Iterable[tuple[str, int | None]]) -> dict[str, int | 
 
 def load_excel_keywords(excel_path: Path) -> dict[str, int | None]:
     """Загружает ключи из Excel файла. Возвращает {keyword: volume}, None = объём не прочитан."""
-    from openpyxl import load_workbook
-
-    rows = load_workbook(excel_path, data_only=True).worksheets[0].iter_rows(values_only=True)
-    header = ["" if cell is None else cell for cell in next(rows, ())]
+    rows = read_excel_rows(excel_path, ())
+    header = list(rows[0])
 
     # Find keyword column
     kw_col = None
-    for i, col in enumerate(header):
+    for col in header:
         if "ключ" in col.lower() or "keyword" in col.lower():
-            kw_col = i
+            kw_col = col
             break
 
     # Find volume column; the broad "Показов в месяц" only when no other one fits
     vol_col = None
     for names in (("вхожд", "volume", "частот"), ("показов",)):
-        for i, col in enumerate(header):
+        for col in header:
             if vol_col is None and any(name in col.lower() for name in names):
-                vol_col = i
+                vol_col = col
 
     if kw_col is None or vol_col is None:
         raise ValueError(f"Cannot find keyword/volume columns in {excel_path}")
@@ -117,8 +105,15 @@ def load_excel_keywords(excel_path: Path) -> dict[str, int | None]:
     pairs = []
     for row in rows:
         kw = "" if row[kw_col] is None else str(row[kw_col]).strip()
-        if kw:
-            pairs.append((kw, parse_volume(row[vol_col])))
+        if not kw:
+            continue
+        if "\n" in kw:
+            raise ValueError(f"a line break inside the keyword {kw!r}")
+        volume = parse_volume(row[vol_col])
+        # Other cells without a number only get a warning; a fraction is a number, never dropped
+        if volume is None and re.fullmatch(r"\d+[.,]\d+", "".join(str(row[vol_col]).split())):
+            raise ValueError(f"the volume of «{kw}» is not a whole number: {row[vol_col]!r}")
+        pairs.append((kw, volume))
 
     return combine_volumes(pairs)
 
@@ -130,7 +125,11 @@ def merge_keywords(existing: list[dict], excel_volumes: dict[str, int | None]) -
     by_key: dict[tuple, dict] = {}
     for row in existing:
         key = (row["category"], row["type"], keyword_key(row["keyword"]))
-        if key not in by_key or (row["volume"] or 0) > (by_key[key]["volume"] or 0):
+        # A known 0 wins over no data
+        volume, best = (
+            -1 if r["volume"] is None else r["volume"] for r in (row, by_key.get(key, row))
+        )
+        if key not in by_key or volume > best:
             by_key[key] = row.copy()
 
     # Update volumes from Excel: every row of that keyword
@@ -157,15 +156,17 @@ def compare_with_old_csv(old_csv: Path, merged: list[dict]) -> tuple[list[str], 
     """Rows of the current master CSV that merged drops and changes, one output line each.
 
     Values are compared as CSV text, so a blank volume differs from 0. Of repeated old rows
-    the one closest to the new row is carried over, the others are dropped.
+    the one closest to the new row is carried over, the others are dropped. A keyword that is
+    now a synonym of its category is a change, not a loss.
     """
-    if not old_csv.exists():
+    # An empty file has no rows to lose: merge writes it anew
+    if not old_csv.exists() or not old_csv.stat().st_size:
         return [], []
     old: dict[tuple, list[dict]] = {}
-    with open(old_csv, encoding="utf-8-sig", newline="") as f:
-        for r in csv.DictReader(f):
-            key = (r["category"], r["type"], keyword_key(r["keyword"]))
-            old.setdefault(key, []).append({col: r.get(col) or "" for col in CSV_COLUMNS})
+    for r in load_master_csv(old_csv):
+        cells = {col: "" if r.get(col) is None else str(r[col]) for col in CSV_COLUMNS}
+        key = (cells["category"], cells["type"], keyword_key(cells["keyword"]))
+        old.setdefault(key, []).append(cells)
     new = {}
     for r in merged:
         cells = {col: "" if r[col] is None else str(r[col]) for col in CSV_COLUMNS}
@@ -173,11 +174,16 @@ def compare_with_old_csv(old_csv: Path, merged: list[dict]) -> tuple[list[str], 
 
     dropped, changed = [], []
     for key, rows in old.items():
+        category, kind, kw_key = key
+        if key not in new and kind == "keyword":
+            key = (category, "synonym", kw_key)
         if key in new:
             now = new[key]
             was = max(rows, key=lambda r: [r[f] == now[f] for f in ("keyword", "volume", "use_in")])
             rows.remove(was)
             diff = []
+            if was["type"] != now["type"]:
+                diff.append(f"type {was['type']} → {now['type']}")
             if was["keyword"] != now["keyword"]:
                 diff.append(f"keyword {was['keyword']!r} → {now['keyword']!r}")
             if was["volume"] != now["volume"]:
@@ -257,6 +263,8 @@ def main(argv: list[str] | None = None):
                 unread = [kw for kw, vol in vols.items() if vol is None]
                 if unread:
                     print(f"   Warning: no volume read for {len(unread)}: {', '.join(unread)}")
+            except SystemExit as e:
+                failed.append(str(e))
             except Exception as e:
                 failed.append(f"{excel_file}: {e}")
 

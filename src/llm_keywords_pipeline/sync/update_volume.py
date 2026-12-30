@@ -33,25 +33,35 @@ NO_VOLUME = ("", "-", "–", "—")
 HEADER_ROWS = 10
 
 
-def check_columns(path: Path, header: Sequence[str], columns: Sequence[str]) -> None:
-    """Stops with a message when the export is empty or lacks a column of [volumes]."""
+def check_columns(
+    path: Path, header: Sequence[str], columns: Sequence[str], export: bool = True
+) -> None:
+    """Stops with a message when the file is empty or lacks a column; export: see read_csv_rows."""
     if not header:
         sys.exit(f"❌ {path}: the file is empty")
     if missing := [name for name in columns if name not in header]:
         sys.exit(
             f"❌ {path}: no column {', '.join(map(repr, missing))}, the file has "
-            f"{', '.join(map(repr, header))}; set the names in [volumes] of project.toml"
+            f"{', '.join(map(repr, header))}"
+            + ("; set the names in [volumes] of project.toml" if export else "")
         )
 
 
-def read_csv_rows(csv_file: Path, columns: Sequence[str]) -> list[dict[str, str | None]]:
-    """Строки CSV с колонками columns; файл, который не прочитать целиком, — сообщение и выход."""
+def read_csv_rows(
+    csv_file: Path, columns: Sequence[str], export: bool = True
+) -> list[dict[str, str | None]]:
+    """Строки CSV с колонками columns; файл, который не прочитать целиком, — сообщение и выход.
+
+    export=False: master CSV, а не выгрузка: только UTF-8, имена колонок не из [volumes],
+    строк под шапкой может не быть.
+    """
     with open(csv_file, "rb") as f:
-        utf16 = f.read(2) in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
+        utf16 = export and f.read(2) in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
     try:
         text = csv_file.read_text(encoding="utf-16" if utf16 else "utf-8-sig")
     except UnicodeDecodeError:
-        print(f"❌ {csv_file}: not UTF-8; save the export as CSV in UTF-8", file=sys.stderr)
+        what = "the export" if export else "it"
+        print(f"❌ {csv_file}: not UTF-8; save {what} as CSV in UTF-8", file=sys.stderr)
         sys.exit(2)
     # The last line may have no line end: with one, a quote open there is seen as anywhere else
     lines = list(io.StringIO(text + "\n"))
@@ -69,7 +79,7 @@ def read_csv_rows(csv_file: Path, columns: Sequence[str]) -> list[dict[str, str 
                 found = len(set(columns) & set(cells)), len(cells)
                 if found > (len(set(columns) & set(header)), len(header)):
                     header, header_end, delimiter = cells, reader.line_num, separator
-        check_columns(csv_file, header, columns)
+        check_columns(csv_file, header, columns, export)
 
         reader = csv.reader(lines, delimiter=delimiter)
         while reader.line_num < header_end:
@@ -97,7 +107,7 @@ def read_csv_rows(csv_file: Path, columns: Sequence[str]) -> list[dict[str, str 
             line = reader.line_num + 1
     except csv.Error as exc:
         sys.exit(f"❌ {csv_file}, line {line}: cannot read the file, is a quote not closed: {exc}")
-    if not rows:
+    if export and not rows:
         sys.exit(f"❌ {csv_file}: the file is empty, no rows under the column names")
     return rows
 
