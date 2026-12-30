@@ -31,8 +31,10 @@ class TestSetuptoolsPin:
         import sys
 
         from llm_keywords_pipeline.audit import water
+        from llm_keywords_pipeline.core.keywords import MorphAnalyzer
 
         monkeypatch.setitem(sys.modules, "pkg_resources", None)
-        monkeypatch.setattr(water, "_NLP_CACHE", {})
-        vocab = water.get_nlp_pipeline()["morph_vocab"]
-        assert vocab("столы")[0].normal == "стол"
+        monkeypatch.setattr(MorphAnalyzer, "_instances", {})
+        result = water.calculate_metrics_from_text("Столы и стол", lang="ru")
+        assert result is not None
+        assert (result["most_common_lemma"], result["max_frequency"]) == ("стол", 2)
