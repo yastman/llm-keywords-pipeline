@@ -24,8 +24,8 @@ page: `prompts/deliver.md`.
   it coverage and the meta keyword check pass on zero keywords, and density counts no phrase.
 - Exit codes of the separate commands: 0 PASS, 1 WARNING, 2 FAIL. Exceptions:
   audit-brands exits 1 for any hit, and audit-water exits 0 on a WARNING, 1 on a BLOCKER.
-- A broken `project.toml` is exit 2 in `check`, in `links` and in the eight commands of a
-  page, with one line naming the file and the key or the parse error.
+- A broken `project.toml` is exit 2 in every command, with one line naming the file and the key
+  or the parse error.
 - `LLM_KEYWORDS_PROJECT_ROOT` with no folder at its path is exit 2 in every command, with one line
   naming the path.
 - `validate.meta --all` checks every meta of the shop folder, RU and UK, and prints paths relative

@@ -1,9 +1,9 @@
 """Per-project config <data root>/project.toml (core.project) and the structure CSV path from it."""
 
-import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -14,11 +14,7 @@ from llm_keywords_pipeline.core.project import (
     required,
 )
 
-SEMANTICS_MODULES = [
-    "llm_keywords_pipeline.core.config",
-    "llm_keywords_pipeline.analyze.category",
-    "llm_keywords_pipeline.extract.export_uk_texts",
-]
+EXAMPLE = Path(__file__).parents[2] / "project.toml.example"
 
 
 def test_missing_file_is_empty_config(tmp_path):
@@ -118,27 +114,88 @@ def test_non_utf8_file_names_the_file(tmp_path):
         load_project(tmp_path)
 
 
+def test_bom_is_skipped(tmp_path):
+    (tmp_path / "project.toml").write_bytes(b"\xef\xbb\xbf" + b'[project]\nbrand = "SweetCo"\n')
+
+    assert load_project(tmp_path).brand == "SweetCo"
+
+
+@pytest.mark.parametrize(
+    ("body", "name"),
+    [
+        ('[black_list]\nbrands = ["x"]\n', "black_list"),
+        ('brand = "x"\n', "brand"),
+        ('[blacklist]\nbrand = ["x"]\n', "blacklist.brand"),
+        ('[project]\nlanguage = ["uk"]\n', "project.language"),
+        ('[paths]\nsemantic_csv = "x"\n', "paths.semantic_csv"),
+        ('[volumes]\nkeywords_column = "x"\n', "volumes.keywords_column"),
+        ('[meta]\nrequired_phrase = { uk = ["x"] }\n', "meta.required_phrase"),
+        ('[meta]\nrequired_phrases = { ua = ["x"] }\n', "meta.required_phrases.ua"),
+        ('[meta]\nrecommended_phrases = { ua = ["x"] }\n', "meta.recommended_phrases.ua"),
+        ('[meta]\ntitle_tail = { ua = "x" }\n', "meta.title_tail.ua"),
+        ('[meta]\ndescription_template = { ua = "x" }\n', "meta.description_template.ua"),
+        ('[slugs.ua]\n"x" = "y"\n', "slugs.ua"),
+        ('[markers]\ncommercials = { uk = ["x"] }\n', "markers.commercials"),
+        ('[markers]\ncommercial = { ua = ["x"] }\n', "markers.commercial.ua"),
+        ("[density]\nsubstrings = {}\n", "density.substrings"),
+        ("[density.category_substrings.ua]\nx = {}\n", "density.category_substrings.ua"),
+        (
+            '[density.category_substrings.ru]\nx = { primery = ["a"] }\n',
+            "density.category_substrings.ru.x.primery",
+        ),
+        ("[structure]\nl2_forbiden = {}\n", "structure.l2_forbiden"),
+        ("[content_standards]\nsafety = true\n", "safety"),
+        ('[niche]\ntones = "x"\n', "niche.tones"),
+        ('[opencart]\nprefix = "oc_"\n', "opencart.prefix"),
+    ],
+)
+def test_unknown_key_is_named(tmp_path, body, name):
+    (tmp_path / "project.toml").write_text(body, encoding="utf-8")
+
+    with pytest.raises(ProjectConfigError) as exc:
+        load_project(tmp_path)
+
+    message = str(exc.value).removeprefix(str(tmp_path / "project.toml"))
+    assert "unknown key" in message
+    assert name in message
+
+
+@pytest.mark.parametrize("languages", ['["ua"]', '["ru", "en"]', '["UK"]'])
+def test_unknown_language_is_named(tmp_path, languages):
+    (tmp_path / "project.toml").write_text(
+        f"[project]\nlanguages = {languages}\n", encoding="utf-8"
+    )
+
+    with pytest.raises(ProjectConfigError, match="project.languages: unknown language"):
+        load_project(tmp_path)
+
+
+def test_every_key_of_the_example_is_known(tmp_path):
+    (tmp_path / "project.toml").write_bytes(EXAMPLE.read_bytes())
+
+    assert load_project(tmp_path).languages == ("uk", "ru")
+
+
 def test_load_is_cached_per_root(tmp_path):
     assert load_project(tmp_path) is load_project(tmp_path)
 
 
-def test_unset_semantics_csv_is_none(tmp_path):
-    # Empty data root: the repo's own files never decide the result.
-    code = (
-        "import importlib, json, sys\n"
-        "print(json.dumps([importlib.import_module(m).SEMANTICS_CSV for m in sys.argv[1:]]))\n"
-    )
-    env = {**os.environ, "LLM_KEYWORDS_PROJECT_ROOT": str(tmp_path)}
-
-    out = subprocess.run(
-        [sys.executable, "-c", code, *SEMANTICS_MODULES],
-        env=env,
+def _python(root: Path, *args: str) -> str:
+    """Stdout of a fresh process: core.config fixes the data root at import."""
+    return subprocess.run(
+        [sys.executable, *args],
+        env={**os.environ, "LLM_KEYWORDS_PROJECT_ROOT": str(root), "PYTHONIOENCODING": "utf-8"},
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=True,
     ).stdout
 
-    assert json.loads(out) == [None] * len(SEMANTICS_MODULES)
+
+PRINT_SEMANTICS_CSV = "from llm_keywords_pipeline.core import config; print(config.SEMANTICS_CSV)"
+
+
+def test_unset_semantics_csv_is_none(tmp_path):
+    assert _python(tmp_path, "-c", PRINT_SEMANTICS_CSV) == "None\n"
 
 
 def test_required_unset_key_stops_naming_the_file_and_the_key(tmp_path):
@@ -150,23 +207,14 @@ def test_required_unset_key_stops_naming_the_file_and_the_key(tmp_path):
     )
 
 
-def test_every_module_reads_semantics_csv_from_project_toml(tmp_path):
+def test_brief_reads_semantics_csv_from_project_toml(tmp_path):
+    csv_path = tmp_path.resolve() / "data" / "Структура.csv"
+    csv_path.parent.mkdir()
+    csv_path.write_text("L3: Карамель,,\nкарамель,,10\n", encoding="utf-8")
     (tmp_path / "project.toml").write_text(
         '[paths]\nsemantics_csv = "data/Структура.csv"\n', encoding="utf-8"
     )
-    code = (
-        "import importlib, json, sys\n"
-        "print(json.dumps([str(importlib.import_module(m).SEMANTICS_CSV) for m in sys.argv[1:]]))\n"
-    )
-    env = {**os.environ, "LLM_KEYWORDS_PROJECT_ROOT": str(tmp_path)}
 
-    out = subprocess.run(
-        [sys.executable, "-c", code, *SEMANTICS_MODULES],
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-
-    expected = str(tmp_path.resolve() / "data" / "Структура.csv")
-    assert json.loads(out) == [expected] * len(SEMANTICS_MODULES)
+    assert _python(tmp_path, "-c", PRINT_SEMANTICS_CSV) == f"{csv_path}\n"
+    listed = _python(tmp_path, "-m", "llm_keywords_pipeline.analyze.category", "--list")
+    assert "karamel" in listed

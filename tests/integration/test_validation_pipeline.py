@@ -64,7 +64,7 @@ def _split(lang):
 def run(data_root, monkeypatch, capsys):
     """Run a validator's main() with --json; return its exit code and result."""
     monkeypatch.setattr(category, "PROJECT_ROOT", data_root)
-    monkeypatch.setattr(category, "SEMANTICS_CSV", None)
+    monkeypatch.setattr(category.config, "SEMANTICS_CSV", None)
     monkeypatch.setattr(config, "CATEGORIES_DIR", data_root / "categories")
 
     def _run(module, *argv):

@@ -573,7 +573,7 @@ def analyze_file(filepath: str, output_json: bool = False, footer: bool = True) 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
 
-    if len(argv) < 1 or argv[0] in ("-h", "--help"):
+    if len(argv) < 1 or "-h" in argv or "--help" in argv:
         print(__doc__)
         return 0
 

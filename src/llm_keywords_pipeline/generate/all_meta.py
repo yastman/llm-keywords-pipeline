@@ -25,7 +25,11 @@ from pathlib import Path
 
 from llm_keywords_pipeline.core.clean_json import main_keyword, read_json
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, QUALITY_THRESHOLDS
-from llm_keywords_pipeline.core.project import load_project, only_language
+from llm_keywords_pipeline.core.project import (
+    exit_on_broken_project,
+    load_project,
+    only_language,
+)
 from llm_keywords_pipeline.validate.meta import validate_h1
 
 TITLE_MIN_LENGTH = int(QUALITY_THRESHOLDS["title_min"])
@@ -294,6 +298,7 @@ def main(argv: list[str] | None = None):
         help="same as --lang",
     )
     args = parser.parse_args(argv)
+    exit_on_broken_project()
     dry_run, force, lang = args.dry_run, args.force, args.lang
 
     print(f"\n{'=' * 60}")

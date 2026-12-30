@@ -36,6 +36,7 @@ from datetime import UTC, datetime
 from difflib import get_close_matches
 from pathlib import Path
 
+from llm_keywords_pipeline.core import config
 from llm_keywords_pipeline.core.clean_json import (
     FLAT_GROUP,
     keyword_groups,
@@ -46,10 +47,9 @@ from llm_keywords_pipeline.core.clean_json import (
 from llm_keywords_pipeline.core.config import (
     PROJECT_ROOT,
     QUALITY_THRESHOLDS,
-    SEMANTICS_CSV,
     get_adaptive_coverage_target,
 )
-from llm_keywords_pipeline.core.project import get_project, only_language
+from llm_keywords_pipeline.core.project import exit_on_broken_project, get_project, only_language
 from llm_keywords_pipeline.core.seo import (
     get_commercial_modifiers,
     get_mappings_for_lang,
@@ -164,10 +164,11 @@ def load_keywords_for_slug(slug: str, lang: str = "ru") -> tuple[list[dict], str
         return loaded
 
     # 3. Fallback to CSV (RU only: there is no uk semantics CSV; none without the key or file)
-    if lang == "uk" or SEMANTICS_CSV is None or not SEMANTICS_CSV.is_file():
+    semantics_csv = config.SEMANTICS_CSV
+    if lang == "uk" or semantics_csv is None or not semantics_csv.is_file():
         return [], "none", None
 
-    categories = read_semantics_csv(str(SEMANTICS_CSV))
+    categories = read_semantics_csv(str(semantics_csv))
     slugs = {name: slug_for(name) for name in categories}
     print_slug_hints(slugs, slug)
     keywords = next((kws for name, kws in categories.items() if slugs[name] == slug), [])
@@ -519,7 +520,8 @@ def list_all_categories(lang: str = "ru"):
     print("=" * 70)
     print()
 
-    if lang == "uk" or SEMANTICS_CSV is None or not SEMANTICS_CSV.is_file():
+    semantics_csv = config.SEMANTICS_CSV
+    if lang == "uk" or semantics_csv is None or not semantics_csv.is_file():
         # No structure CSV (uk never has one): list categories from <categories>/*/data JSON
         _, slug_to_name = get_mappings_for_lang(lang)
         entries = []
@@ -533,8 +535,8 @@ def list_all_categories(lang: str = "ru"):
                 name = category_name(slug, extra_data, slug_to_name.get(slug, slug))
                 entries.append((slug, name, keywords))
     else:
-        source = SEMANTICS_CSV
-        categories = read_semantics_csv(str(SEMANTICS_CSV))
+        source = semantics_csv
+        categories = read_semantics_csv(str(semantics_csv))
         entries = []
         for l3_name, csv_keywords in categories.items():
             slug = slug_for(l3_name)
@@ -601,6 +603,7 @@ def main(argv: list[str] | None = None):
         "--list", action="store_true", help="list all categories of --lang with analysis"
     )
     args = parser.parse_args(argv)
+    exit_on_broken_project()
 
     if args.list:
         list_all_categories(args.lang)

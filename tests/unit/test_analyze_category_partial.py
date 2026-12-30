@@ -18,7 +18,7 @@ both_langs = pytest.mark.parametrize("lang", ["ru", "uk"])
 @pytest.fixture
 def root(tmp_path, monkeypatch):
     monkeypatch.setattr(category, "PROJECT_ROOT", tmp_path)
-    monkeypatch.setattr(category, "SEMANTICS_CSV", None)
+    monkeypatch.setattr(category.config, "SEMANTICS_CSV", None)
     return tmp_path
 
 
@@ -178,7 +178,7 @@ def test_json_with_a_bom_is_read(root, capsys, lang, name):
 def test_bom_does_not_hide_the_first_csv_category(root, monkeypatch, capsys):
     csv_path = root / "structure.csv"
     csv_path.write_text(f"L3: {SLUG},,\n{WORDS['ru'][0]},,100\n", encoding="utf-8-sig")
-    monkeypatch.setattr(category, "SEMANTICS_CSV", csv_path)
+    monkeypatch.setattr(category.config, "SEMANTICS_CSV", csv_path)
 
     assert f"      - {WORDS['ru'][0]} (vol: 100)\n" in brief(capsys, "ru")
 
@@ -196,7 +196,7 @@ def test_list_without_categories_fails_naming_the_folder(root, lang):
 def test_csv_volume_with_a_space_keeps_the_keyword(root, monkeypatch, capsys):
     csv_path = root / "structure.csv"
     csv_path.write_text(f"L3: {SLUG},,\nконфеты,,1\u00a0900\nбез частоты,,нет\n", encoding="utf-8")
-    monkeypatch.setattr(category, "SEMANTICS_CSV", csv_path)
+    monkeypatch.setattr(category.config, "SEMANTICS_CSV", csv_path)
 
     keywords = json.loads(brief(capsys, "ru", "--json"))["keywords"]["all_keywords"]
     assert keywords == [{"keyword": "конфеты", "volume": 1900}]
@@ -206,7 +206,7 @@ def write_csv_and_folders(root, monkeypatch, names, folders):
     """A structure CSV of names and a _clean.json of 3 keywords in each folder."""
     csv_path = root / "structure.csv"
     csv_path.write_text("".join(f"L3: {n},,\n{n},,100\n" for n in names), encoding="utf-8")
-    monkeypatch.setattr(category, "SEMANTICS_CSV", csv_path)
+    monkeypatch.setattr(category.config, "SEMANTICS_CSV", csv_path)
     for folder in folders:
         path = root / "categories" / folder / "data" / f"{folder}_clean.json"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -304,7 +304,7 @@ def test_brief_from_the_csv_is_silent_when_no_folder_can_be_its_category(
 def test_list_of_a_csv_without_categories_fails_naming_the_csv(root, monkeypatch):
     csv_path = root / "structure.csv"
     csv_path.write_text("L1: Каталог,,\n", encoding="utf-8")
-    monkeypatch.setattr(category, "SEMANTICS_CSV", csv_path)
+    monkeypatch.setattr(category.config, "SEMANTICS_CSV", csv_path)
 
     with pytest.raises(SystemExit) as exc:
         category.main(["--list"])
@@ -346,7 +346,7 @@ def list_source(request, root, monkeypatch):
     if request.param == "structure_csv":
         csv_path = root / "structure.csv"
         csv_path.write_text(f"L3: {SLUG},,\n{WORDS['ru'][0]},,100\n", encoding="utf-8")
-        monkeypatch.setattr(category, "SEMANTICS_CSV", csv_path)
+        monkeypatch.setattr(category.config, "SEMANTICS_CSV", csv_path)
 
 
 @both_langs
@@ -386,7 +386,7 @@ def test_category_name_is_the_name_of_the_file(root, monkeypatch, capsys, lang, 
 def test_list_by_the_structure_csv_takes_the_name_of_the_file(root, monkeypatch, capsys):
     csv_path = root / "structure.csv"
     csv_path.write_text(f"L3: {SLUG},,\n{WORDS['ru'][0]},,100\n", encoding="utf-8")
-    monkeypatch.setattr(category, "SEMANTICS_CSV", csv_path)
+    monkeypatch.setattr(category.config, "SEMANTICS_CSV", csv_path)
     write(root, "ru", {"name": "Своё название", "keywords": grouped("ru")})
 
     assert " Своё название " in listing(capsys, "ru")
@@ -415,7 +415,7 @@ def test_file_without_keywords_is_shown_as_not_grouped(root, list_source, capsys
 def test_slug_that_the_structure_csv_lacks_is_an_error(root, monkeypatch, capsys):
     csv_path = root / "structure.csv"
     csv_path.write_text(f"L3: {SLUG},,\n{WORDS['ru'][0]},,100\n", encoding="utf-8")
-    monkeypatch.setattr(category, "SEMANTICS_CSV", csv_path)
+    monkeypatch.setattr(category.config, "SEMANTICS_CSV", csv_path)
 
     with pytest.raises(SystemExit) as exc:
         category.main(["pechene"])
@@ -427,6 +427,6 @@ def test_slug_that_the_structure_csv_lacks_is_an_error(root, monkeypatch, capsys
 def test_list_by_the_structure_csv_shows_its_keywords_without_a_file(root, monkeypatch, capsys):
     csv_path = root / "structure.csv"
     csv_path.write_text(f"L3: {SLUG},,\n{WORDS['ru'][0]},,100\n", encoding="utf-8")
-    monkeypatch.setattr(category, "SEMANTICS_CSV", csv_path)
+    monkeypatch.setattr(category.config, "SEMANTICS_CSV", csv_path)
 
     assert listing(capsys, "ru").split() == [SLUG, SLUG, "1", "100", "shallow", "no"]

@@ -21,7 +21,7 @@ from llm_keywords_pipeline.core.clean_json import (
 from llm_keywords_pipeline.core.config import PROJECT_ROOT, UK_CATEGORIES_DIR
 from llm_keywords_pipeline.core.coverage import keyword_key
 from llm_keywords_pipeline.core.duplicate_key import duplicate_key
-from llm_keywords_pipeline.core.project import only_language
+from llm_keywords_pipeline.core.project import exit_on_broken_project, only_language
 
 ROOT = PROJECT_ROOT
 DEFAULT_CSV = ROOT / "data" / "ru_semantics_master.csv"
@@ -297,6 +297,7 @@ def main(argv: list[str] | None = None):
     parser.add_argument("--apply", action="store_true", help="Apply changes (default: dry-run)")
     parser.add_argument("--categories", type=str, help="Comma-separated list of categories to sync")
     args = parser.parse_args(argv)
+    exit_on_broken_project()
     uk = args.lang == "uk"
     csv_path = args.csv or (UK_CSV if uk else DEFAULT_CSV)
     categories_dir = args.categories_dir or (UK_CATEGORIES_DIR if uk else CATEGORIES_DIR)

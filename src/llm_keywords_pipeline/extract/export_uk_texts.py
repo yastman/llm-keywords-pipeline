@@ -20,8 +20,10 @@ import sys
 from collections.abc import Iterable
 from pathlib import Path
 
+from llm_keywords_pipeline.core import config
 from llm_keywords_pipeline.core.clean_json import main_keyword
-from llm_keywords_pipeline.core.config import PROJECT_ROOT, SEMANTICS_CSV
+from llm_keywords_pipeline.core.config import PROJECT_ROOT
+from llm_keywords_pipeline.core.project import exit_on_broken_project
 
 # main() prints a sign that a CP1251 console cannot encode
 _reconfigure = getattr(sys.stdout, "reconfigure", None)
@@ -68,10 +70,11 @@ def _uk_folders() -> list[str]:
 def get_slugs_in_order() -> list[str]:
     """UK folders in structure CSV order; without a structure CSV, all of them by name."""
     folders = _uk_folders()
-    if SEMANTICS_CSV is None or not SEMANTICS_CSV.exists():
+    semantics_csv = config.SEMANTICS_CSV
+    if semantics_csv is None or not semantics_csv.exists():
         return folders
 
-    listed = dict.fromkeys(iter_slugs_from_semantics_csv(SEMANTICS_CSV))
+    listed = dict.fromkeys(iter_slugs_from_semantics_csv(semantics_csv))
     return [slug for slug in listed if slug in folders]
 
 
@@ -140,6 +143,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Output CSV path (UTF-8).",
     )
     args = ap.parse_args(argv)
+    exit_on_broken_project()
 
     slugs = get_slugs_in_order()
     for folder in _uk_folders():
