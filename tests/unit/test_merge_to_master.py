@@ -120,13 +120,32 @@ class TestLoadExcelKeywords:
         assert load_excel_keywords(excel) == {"Пам’ять Ёлки": 7}
 
     def test_volume_cells(self, tmp_path):
-        cells = [5, 12.0, 12.7, "1 900", "1\u00a0900", "1\u202f900", None, "н/д"]
+        cells = [5, 12.0, "1 900", "1\u00a0900", "1\u202f900", None, "н/д"]
         rows = [(f"к{i}", cell) for i, cell in enumerate(cells)]
         excel = save_excel(tmp_path / "test.xlsx", ("Ключевое слово", "Частота"), *rows)
 
         volumes = list(load_excel_keywords(excel).values())
 
-        assert volumes == [5, 12, None, 1900, 1900, 1900, None, None]
+        assert volumes == [5, 12, 1900, 1900, 1900, None, None]
+
+    @pytest.mark.parametrize("cell", [90.5, "90.5", "90,5", "1 900,5"])
+    def test_fraction_is_an_error_with_the_keyword(self, tmp_path, cell):
+        excel = save_excel(tmp_path / "test.xlsx", ("Ключевое слово", "Частота"), ("ключ", cell))
+
+        with pytest.raises(ValueError, match="the volume of «ключ» is not a whole number"):
+            load_excel_keywords(excel)
+
+    def test_line_break_in_a_keyword_is_an_error(self, tmp_path):
+        excel = save_excel(tmp_path / "test.xlsx", ("Ключевое слово", "Частота"), ("а\nб", 1))
+
+        with pytest.raises(ValueError, match="a line break inside the keyword"):
+            load_excel_keywords(excel)
+
+    def test_number_header_left_of_the_columns(self, tmp_path):
+        header = (2026, "Ключевое слово", "Показов в месяц")
+        excel = save_excel(tmp_path / "test.xlsx", header, (9, "а", 1))
+
+        assert load_excel_keywords(excel) == {"а": 1}
 
     def test_empty_row_and_empty_keyword_are_skipped(self, tmp_path):
         rows = [("а", 1), (None, None), (None, 7), ("  ", 8), ("б", 2)]
@@ -140,7 +159,7 @@ class TestLoadExcelKeywords:
 
         assert load_excel_keywords(excel) == {"а": 1}
 
-    def test_reads_only_the_first_sheet(self, tmp_path):
+    def test_reads_only_the_first_sheet_and_names_the_other(self, tmp_path, capsys):
         book = Workbook()
         for sheet, row in ((book.worksheets[0], ("а", 1)), (book.create_sheet(), ("б", 2))):
             sheet.append(("Ключевое слово", "Частота"))
@@ -149,10 +168,11 @@ class TestLoadExcelKeywords:
         book.save(tmp_path / "test.xlsx")
 
         assert load_excel_keywords(tmp_path / "test.xlsx") == {"а": 1}
+        assert "Sheet «Sheet1» is not read" in capsys.readouterr().out
 
-    @pytest.mark.parametrize("rows", [[("Ключевое слово", "x")], [("x", "Частота")], []])
-    def test_missing_column_is_an_error(self, tmp_path, rows):
-        excel = save_excel(tmp_path / "test.xlsx", *rows)
+    @pytest.mark.parametrize("header", [("Ключевое слово", "x"), ("x", "Частота")])
+    def test_missing_column_is_an_error(self, tmp_path, header):
+        excel = save_excel(tmp_path / "test.xlsx", header, ("а", 1))
 
         with pytest.raises(ValueError, match="Cannot find keyword/volume columns"):
             load_excel_keywords(excel)
@@ -272,6 +292,12 @@ class TestMergeKeywords:
 
         assert len(result) == 1
         assert result[0]["volume"] == 10
+
+    def test_dedup_prefers_a_known_zero_to_null(self):
+        row = {"keyword": "ключ", "category": "c", "type": "keyword", "use_in": ""}
+        for volumes in ((None, 0), (0, None)):
+            result = merge_keywords([{**row, "volume": volume} for volume in volumes], {})
+            assert [r["volume"] for r in result] == [0]
 
     def test_keeps_same_phrase_in_two_categories(self):
         """The same phrase in two categories should yield one row each."""
@@ -418,7 +444,71 @@ class TestMain:
         self.assert_refused(monkeypatch, root, excel)
 
     def test_excel_without_rows_keeps_old_csv(self, root, monkeypatch):
-        self.assert_refused(monkeypatch, root, self.write_excel(root, []))
+        error = self.assert_refused(monkeypatch, root, self.write_excel(root, []))
+        assert "volumes.xlsx: the sheet is empty" in error
+
+    def test_every_bad_excel_is_named(self, root, monkeypatch):
+        empty = save_excel(root / "empty.xlsx")
+        fraction = self.write_excel(root, [("ключ а", 90.5)])
+        error = self.assert_refused(monkeypatch, root, empty, fraction)
+        assert "empty.xlsx: the file is empty" in error
+        assert "volumes.xlsx: the volume of «ключ а» is not a whole number: 90.5" in error
+
+    @pytest.mark.parametrize(
+        ("content", "message"),
+        [
+            (OLD_CSV.replace("500", "много"), "the volume of «ключ а» is not a number: 'много'"),
+            (OLD_CSV.replace("type", "kind"), "no column 'type'"),
+            (OLD_CSV.replace("ключ а", "ключ, а"), "line 2: more cells than columns: ['ключ'"),
+            (OLD_CSV.encode("cp1251"), "not UTF-8"),
+            (OLD_CSV.encode("utf-16"), "not UTF-8"),
+        ],
+        ids=["volume", "no type", "comma", "cp1251", "utf16"],
+    )
+    def test_unreadable_old_csv_is_one_line_and_stays(
+        self, root, monkeypatch, capsys, content, message
+    ):
+        content = content if isinstance(content, bytes) else content.encode()
+        (root / "master.csv").write_bytes(content)
+        with pytest.raises(SystemExit) as exc:
+            self.run(monkeypatch, root)
+        code = exc.value.code
+        error = code if isinstance(code, str) else capsys.readouterr().err.strip()
+        assert code != 0
+        assert error.startswith(f"❌ {root / 'master.csv'}")
+        assert message in error
+        assert "\n" not in error
+        assert (root / "master.csv").read_bytes() == content
+
+    def test_old_csv_with_semicolons_is_read(self, root, monkeypatch, capsys):
+        (root / "master.csv").write_text(OLD_CSV.replace(",", ";"), encoding="utf-8")
+        self.run(monkeypatch, root)
+        assert self.reported(capsys.readouterr().out) == [
+            "- keyword 'без файла' [c] (70)",
+            "- keyword 'ничей' [uncategorized] (30)",
+        ]
+        assert self.volumes(root) == {"ключ а": "500", "ключ б": "1900"}
+
+    def test_empty_old_csv_is_written_anew(self, root, monkeypatch):
+        (root / "master.csv").write_text("", encoding="utf-8")
+        self.run(monkeypatch, root)
+        assert self.volumes(root) == {"ключ а": "500", "ключ б": "1900"}
+
+    def test_foreign_id_is_named_and_the_file_name_is_the_category(self, root, monkeypatch, capsys):
+        path = root / "categories" / "b" / "data" / "b_clean.json"
+        path.write_text(path.read_text(encoding="utf-8").replace('"b"', '"a"'), encoding="utf-8")
+        self.run(monkeypatch, root)
+        out = capsys.readouterr().out
+        assert out.count("is not the file name") == 1
+        assert f"{path}: id 'a' is not the file name, category: b" in out
+        assert "ключ б,1900,b,keyword," in (root / "master.csv").read_text(encoding="utf-8")
+
+    def test_missing_volume_is_an_empty_cell(self, root, monkeypatch):
+        path = root / "categories" / "b" / "data" / "b_clean.json"
+        data = {"keywords": {"primary": [{"keyword": "ключ б"}]}, "synonyms": [{"keyword": "син"}]}
+        path.write_text(json.dumps(data), encoding="utf-8")
+        self.run(monkeypatch, root)
+        assert self.volumes(root) == {"ключ а": "500", "ключ б": "", "син": ""}
 
     def test_dropped_rows_printed_before_write(self, root, monkeypatch, capsys):
         def stop(rows, path):
@@ -456,6 +546,24 @@ class TestMain:
             "- keyword 'Ключ А' [a] (20)",
             "- keyword 'ключ а' [a] (500)",
             "- synonym 'ключ б' [b] (None)",
+        ]
+
+    def test_keyword_that_became_a_synonym_is_not_lost(self, root, monkeypatch, capsys):
+        path = root / "categories" / "a" / "data" / "a_clean.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["synonyms"] = [{"keyword": "а ключ", "volume": 40}]
+        path.write_text(json.dumps(data), encoding="utf-8")
+        old = ["ключ а,500,a,keyword,", "а ключ,40,a,keyword,", "ключ б,1900,b,keyword,"]
+        # the same phrase in another category is a loss: no synonym stands there
+        old += ["а ключ,40,b,keyword,"]
+        text = "\n".join(["keyword,volume,category,type,use_in", *old, ""])
+        (root / "master.csv").write_text(text, encoding="utf-8")
+        self.run(monkeypatch, root)
+        out = capsys.readouterr().out
+        assert "old CSV that disappear: 1\n" in out
+        assert self.reported(out) == [
+            "- keyword 'а ключ' [b] (40)",
+            "~ keyword 'а ключ' [a]: type keyword → synonym",
         ]
 
     def test_excel_volume_change_is_named(self, root, monkeypatch, capsys):

@@ -211,6 +211,9 @@ class TestSyncStatsTotals:
         assert "stats" not in self._sync(tmp_path, data, rows)
 
 
+HEADER = "keyword,volume,category,type,use_in"
+
+
 class TestLoadMasterCsv:
     """Test loading master CSV."""
 
@@ -229,16 +232,34 @@ class TestLoadMasterCsv:
     @pytest.mark.parametrize("space", [" ", "\u00a0", "\u202f"], ids=["space", "nbsp", "narrow"])
     def test_volume_with_a_space(self, tmp_path, space):
         csv_path = tmp_path / "master.csv"
-        csv_path.write_text(f"keyword,volume\na,1{space}900\n", encoding="utf-8")
+        csv_path.write_text(f"{HEADER}\na,1{space}900,cat,keyword,\n", encoding="utf-8")
 
-        assert load_master_csv(csv_path) == [{"keyword": "a", "volume": 1900}]
+        assert [r["volume"] for r in load_master_csv(csv_path)] == [1900]
 
-    def test_cell_without_a_number_stops_the_run(self, tmp_path):
+    def test_semicolons_read_as_commas(self, tmp_path):
+        text = f"{HEADER}\na,5,cat,keyword,meta_only\nb,,cat,synonym,\n"
+        comma, semicolon = tmp_path / "comma.csv", tmp_path / "semicolon.csv"
+        comma.write_text(text, encoding="utf-8")
+        semicolon.write_text(text.replace(",", ";"), encoding="utf-8")
+
+        rows = load_master_csv(semicolon)
+
+        assert rows == load_master_csv(comma)
+        assert [(r["keyword"], r["volume"]) for r in rows] == [("a", 5), ("b", None)]
+
+    def test_missing_use_in_column_is_read(self, tmp_path):
         csv_path = tmp_path / "master.csv"
-        csv_path.write_text("keyword,volume\na,нет\n", encoding="utf-8")
+        csv_path.write_text("keyword,volume,category,type\na,1,cat,keyword\n", encoding="utf-8")
 
-        with pytest.raises(ValueError, match="invalid literal .*: 'нет'"):
-            load_master_csv(csv_path)
+        assert [r["keyword"] for r in load_master_csv(csv_path)] == ["a"]
+
+    def test_row_without_a_keyword_is_skipped_and_counted(self, tmp_path, capsys):
+        csv_path = tmp_path / "master.csv"
+        rows = ["a,1,cat,keyword,", ",40,cat,keyword,", " ,-,cat,keyword,", ",,,,"]
+        csv_path.write_text("\n".join([HEADER, *rows]) + "\n", encoding="utf-8")
+
+        assert [r["keyword"] for r in load_master_csv(csv_path)] == ["a"]
+        assert "rows without a keyword, skipped: 3" in capsys.readouterr().out
 
 
 class TestCommand:
@@ -374,13 +395,12 @@ class TestCommand:
             "gone": {"keywords": {"primary": []}, "synonyms": [], "excluded": data["excluded"]}
         }
 
-    def test_selected_unknown_category_is_named(self, run):
+    def test_selected_unknown_category_stops_before_any_write(self, run, tmp_path):
         other = {"keywords": {"primary": [{"keyword": "b", "volume": 1}]}}
         rows = ["a,1,cat,keyword,"]
-        out, files = run({"other": other}, rows, "--apply", "--categories", "typo")
-        assert "typo: no CSV rows and no _clean.json" in out
-        assert "other: no CSV rows" not in out
-        assert files == {"other": other}
+        with pytest.raises(SystemExit, match="typo: no CSV rows and no _clean.json"):
+            run({"other": other}, rows, "--apply", "--categories", "typo,cat")
+        assert self.read_all(tmp_path) == {"other": other}
 
     def test_spaces_in_categories_are_trimmed(self, run):
         rows = ["a,1,one,keyword,", "b,1,two,keyword,", "c,1,three,keyword,"]
@@ -495,14 +515,100 @@ class TestCommand:
         _, files = run({"cat": data}, [f"b,{cell},cat,keyword," for cell in cells], "--apply")
         assert files["cat"]["keywords"]["primary"] == [{"keyword": "b", "volume": expected}]
 
-    def test_empty_csv_volume_is_zero_for_a_new_key_and_a_stored_number(self, run):
+    def test_empty_csv_volume_is_null_for_a_new_key_and_a_stored_number(self, run):
         data = {"keywords": {"supporting": [{"keyword": "a", "volume": 5}]}}
         rows = ["a,,cat,keyword,", "new,,cat,keyword,"]
-        _, files = run({"cat": data}, rows, "--apply")
+        out, files = run({"cat": data}, rows, "--apply")
         assert files["cat"]["keywords"]["supporting"] == [
-            {"keyword": "a", "volume": 0},
-            {"keyword": "new", "volume": 0},
+            {"keyword": "a", "volume": None},
+            {"keyword": "new", "volume": None},
         ]
+        assert "~ keyword 'a' [supporting]: volume 5 → None" in out
+        assert "+ keyword 'new' [supporting] (None)" in out
+
+    def test_null_volumes_count_as_nothing_in_stats(self, run):
+        data = {
+            "keywords": {"primary": [{"keyword": "a", "volume": 5}]},
+            "stats": {"after": 1, "total_volume": 5},
+        }
+        rows = ["a,7,cat,keyword,", "new,,cat,keyword,"]
+        _, files = run({"cat": data}, rows, "--apply")
+        assert files["cat"]["stats"] == {"after": 2, "total_volume": 7}
+
+    KEPT = {"keywords": {"primary": [{"keyword": "ключ", "volume": 1}]}}
+
+    @pytest.mark.parametrize(
+        ("content", "message"),
+        [
+            ("", "the file is empty"),
+            ("a,1,cat,keyword,\n", "no column 'volume', 'category', 'type', the file has"),
+            ("keyword,volume,category\nключ,1,cat\n", "no column 'type', the file has"),
+            (f"{HEADER}\nключ,—,cat,keyword,\n", "the volume of «ключ» is not a number: '—'"),
+            (f"{HEADER}\nключ,90.5,cat,keyword,\n", "the volume of «ключ» is not a number: '90.5'"),
+            (f"{HEADER}\nключ, вафли,4,cat,keyword\n", "the volume of «ключ» is not a number"),
+            (f"{HEADER}\nключ, вафли,4,cat,keyword,\n", "line 2: more cells than columns: ['ключ'"),
+            (f"{HEADER}\nключ,1,cat,keyword,\n".encode("cp1251"), "not UTF-8; save it as CSV"),
+            (f"{HEADER}\nключ,1,cat,keyword,\n".encode("utf-16"), "not UTF-8; save it as CSV"),
+        ],
+        ids=[
+            "empty",
+            "no header",
+            "no type",
+            "dash",
+            "fraction",
+            "comma",
+            "comma 6",
+            "cp1251",
+            "utf16",
+        ],
+    )
+    @pytest.mark.parametrize("select", [(), ("--categories", "cat")], ids=["full", "selected"])
+    def test_unreadable_csv_is_one_line_and_no_write(
+        self, run, tmp_path, monkeypatch, capsys, content, message, select
+    ):
+        run({"cat": self.KEPT}, ["ключ,1,cat,keyword,"])
+        csv_path = tmp_path / "master.csv"
+        csv_path.write_bytes(content if isinstance(content, bytes) else content.encode())
+        monkeypatch.setattr(sys, "argv", [*sys.argv, "--apply", *select])
+
+        with pytest.raises(SystemExit) as exc:
+            main()
+
+        # A text code goes to stderr with exit code 1
+        code = exc.value.code
+        error = code if isinstance(code, str) else capsys.readouterr().err.strip()
+        assert code != 0
+        assert error.startswith(f"❌ {csv_path}")
+        assert message in error
+        assert "\n" not in error
+        assert "[volumes]" not in error
+        assert self.read_all(tmp_path) == {"cat": self.KEPT}
+
+    def test_every_bad_volume_has_its_line(self, run, tmp_path):
+        with pytest.raises(SystemExit) as exc:
+            run({}, ["a,x,cat,keyword,", "b,1,cat,keyword,", "c,y,cat,keyword,"], "--apply")
+        assert [line.split("«")[1][0] for line in exc.value.code.splitlines()] == ["a", "c"]
+
+    def test_bad_row_names_the_csv(self, run, tmp_path):
+        with pytest.raises(SystemExit) as exc:
+            run({}, ["a,1,cat,typo,"], "--apply")
+        assert f"  {tmp_path / 'master.csv'}: 'a': type 'typo'" in exc.value.code
+
+    def test_header_alone_still_clears_a_selected_category(self, run):
+        out, files = run({"cat": self.KEPT}, [], "--apply", "--categories", "cat")
+        assert "- keyword 'ключ' [primary] (1)" in out
+        assert self.names(files["cat"]) == {"primary": []}
+
+    def test_only_a_category_without_a_file_is_new(self, run):
+        rows = ["ключ,2,cat,keyword,", "b,1,cаt,keyword,"]  # the second «а» is Cyrillic
+        out, _ = run({"cat": self.KEPT}, rows, "--apply")
+        assert "  cat: kw 1→1, syn 0→0\n" in out
+        assert "  cаt: kw 0→1, syn 0→0 (new category)\n" in out
+
+    def test_spaces_around_a_slug_are_trimmed(self, run, tmp_path):
+        _, files = run({}, ["a,2,cat,keyword,", "b,1, cat ,keyword,"], "--apply")
+        assert self.names(files["cat"]) == {"supporting": ["a", "b"]}
+        assert [p.name for p in (tmp_path / "categories").iterdir()] == ["cat"]
 
     def test_null_volume_of_a_kept_spelling_sorts_last_in_flat_list(self, run):
         entries = [
