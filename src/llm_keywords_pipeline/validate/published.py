@@ -59,6 +59,7 @@ class Page(HTMLParser):
         self.description = ""
         self.robots: list[tuple[str, str]] = []  # name of the meta tag and its content
         self.h1: list[str] = []
+        self.h1_ends: dict[str, int] = {}  # number of lines up to the end of the first such H1
         self.password_form = False  # after the last H1: one above it is a login of the header
         self.lines: list[str] = []  # without those of <nav>: a menu repeats headings of the text
         # Of each line: the heading above it, the cells of its table row, its links
@@ -113,8 +114,9 @@ class Page(HTMLParser):
             self._end_line()
         if tag == "nav":
             self._navs -= 1
-        elif tag == "h1":
+        elif tag == "h1" and self._in_h1:
             self._in_h1 = False
+            self.h1_ends.setdefault(normalize(self.h1[-1]), len(self.lines))
         elif tag in ("h2", "h3", "h4", "h5", "h6") and self.lines:
             self._heading = self.lines[-1]
         elif tag == "tr":
@@ -154,28 +156,29 @@ def find_blocks(blocks: list[str], text: str) -> dict[int, tuple[int, int]]:
 
     The order keeps a word of the menu from passing for a heading of the text.
     """
-    # ends[n] is the earliest end of n blocks found in order; places[n] are the places where a block
-    # is the n-th at most: start, end, number of the block
+    # ends[n] is the earliest end of n blocks found in order, chains[n] their numbers
     ends: list[int] = [0]
-    places: list[list[tuple[int, int, int]]] = [[]]
+    chains: list[tuple] = [()]
+    places = []
     for number, block in enumerate(blocks):
         # A site may break a line inside a block, so any space may be a line end
         pattern = r"\s".join(map(re.escape, block.split()))
-        matches = re.finditer(rf"^{pattern}$", text, re.MULTILINE)
-        for start, end in reversed([m.span() for m in matches]):
+        places.append([m.span() for m in re.finditer(rf"^{pattern}$", text, re.MULTILINE)])
+        for start, end in reversed(places[-1]):
             n = bisect_right(ends, start)
+            chain = (number, chains[n - 1])
             if n == len(ends):
                 ends.append(end)
-                places.append([])
-            ends[n] = min(ends[n], end)
-            places[n].append((start, end, number))
+                chains.append(chain)
+            elif end < ends[n]:
+                ends[n], chains[n] = end, chain
     found = {}
-    below, limit = len(blocks), ends[-1]
-    for level in reversed(places[1:]):
+    chain, limit = chains[-1], ends[-1]
+    while chain:
+        number, chain = chain
         # The latest place, next to the rest of the text and not in the menu above it
-        start, end, below = max(p for p in level if p[1] <= limit and p[2] < below)
-        found[below] = (start, end)
-        limit = start
+        found[number] = max(place for place in places[number] if place[1] <= limit)
+        limit = found[number][0]
     return found
 
 
@@ -304,7 +307,8 @@ def compare(slug: str, lang: str, url: str) -> list[str]:
         return [*found, f"Response {status}, not 200{redirect}; the content is not compared"]
 
     page = Page(html)
-    text = "\n".join(page.lines)
+    # A menu above the H1 repeats headings of the text
+    text = "\n".join(page.lines[page.h1_ends.get(normalize(h1), 0) :])
     places = find_blocks(blocks, text)
     # A menu may hold a heading of one or two words
     if page.password_form and all(len(blocks[n].split()) < 3 for n in places):

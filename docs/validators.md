@@ -75,8 +75,9 @@ the files of the shop. When to run it: `prompts/deliver.md`, section Report.
 - Quotes, apostrophes, dashes, spaces and HTML wrappers are no difference; letter case is.
 - Text the site adds between the blocks is not reported.
 - Text that JavaScript puts on the page counts as missing: the command reads the HTML of one GET.
-- Lines inside `<nav>` are not text of the page.
-- A line of a menu outside `<nav>` can pass for a missing heading; the output may then name the
-  paragraph above that heading as missing instead.
+- Lines inside `<nav>` and lines above the H1 of the file are not text of the page.
+- A line of a menu outside `<nav>` can pass for a missing heading when the menu is below the H1 or
+  the page lacks the H1 of the file; the output may then name the paragraph above that heading as
+  missing instead.
 - A short heading of a cut text passes as found when the footer has the same line, and the lines
   there are printed as the page value.

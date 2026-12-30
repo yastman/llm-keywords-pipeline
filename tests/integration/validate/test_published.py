@@ -275,7 +275,7 @@ def test_missing_heading_of_the_menu_after_a_short_intro(check, shop, intro, tag
 
 
 @pytest.mark.parametrize("home", ["SweetBox", "<nav>SweetBox</nav>"], ids=["menu", "nested menu"])
-def test_two_missing_headings_of_the_menu(check, shop, home):
+def test_two_missing_headings_of_the_menu_on_a_page_with_another_h1(check, shop, home):
     _write_text(shop, "Оптом.", "## Доставка", "## Оплата", LAST)
 
     code, out = check(
@@ -283,10 +283,52 @@ def test_two_missing_headings_of_the_menu(check, shop, home):
         ("<h2>Доставка</h2>", ""),
         ("Доставка</a>", "Доставка</a><p>Оплата</p>"),
         ('<a href="/">SweetBox</a>', home),
+        ("  оптом</h1>", " </h1>"),
     )
 
-    assert (code, out.count("❌"), out.count("file: ")) == (1, 1, 2), out
+    assert (code, out.count("❌"), out.count("file: ")) == (1, 2, 3), out
     assert "   file: Доставка\n   file: Оплата\n" in out
+
+
+@pytest.mark.parametrize("tag", ["nav", "div"])
+def test_heading_of_the_menu_when_the_text_is_cut_after_the_intro(check, shop, tag):
+    _write_text(shop, "Продаємо оптом.", "## Доставка", LAST)
+
+    code, out = check((TEXT, "<p>Продаємо оптом.</p>"), ("nav>", f"{tag}>"))
+
+    assert (code, out.count("❌")) == (1, 1), out
+    assert f"   file: Доставка\n   file: {LAST}\n" in out
+    assert "file: Продаємо оптом." not in out
+
+
+def test_text_starts_after_the_first_h1_of_the_file(check):
+    assert check(("<footer>", "<h1>Шоколадні цукерки оптом</h1><footer>"))[0] == 0
+
+
+def test_text_above_another_h1_is_compared(check):
+    code, out = check(("  оптом</h1>", " </h1>"), ("<footer>", "<h1>Іграшки</h1><footer>"))
+
+    assert (code, out.count("❌")) == (1, 1), out
+    assert "❌ H1\n" in out
+
+
+def test_end_tag_of_no_h1(check):
+    assert check(("<nav>", "</h1><nav>"))[0] == 0
+
+
+def test_missing_row_with_the_same_weight_as_the_row_above(check, shop):
+    table = "| Вид | Вага |\n| --- | --- |\n| Шоколадні | 500 г |\n| Желейні | 500 г |"
+    _write_text(shop, table, LAST)
+
+    code, out = check(
+        ("<td>Коробка</td>", "<td>Вид</td>"),
+        ("Мала", "Шоколадні"),
+        ("<tr><td>Велика</td><td>1&nbsp;000 г</td></tr>", ""),
+    )
+
+    assert (code, out.count("❌"), out.count("where: ")) == (1, 1, 1), out
+    assert "   file: Желейні\n   file: 500 г\n" in out
+    assert "table row «Желейні | 500 г»\n" in out
 
 
 def test_extra_end_tag_of_a_menu_does_not_hide_the_text(check):
