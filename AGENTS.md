@@ -104,3 +104,8 @@ fills.
 ## Changing the code
 
 Tests and git hooks: `docs/testing.md`. Package map: `README.md`, section Repository.
+
+- Before a PR that changes a check or `sync`, run the set of bad inputs: `docs/testing.md`, section
+  Bad Inputs.
+- An error in how a command takes a file, of a class the set does not hold yet: add its case there in
+  the PR that corrects it.

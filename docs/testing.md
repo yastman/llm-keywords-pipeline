@@ -40,6 +40,21 @@ uv run --frozen poe check
 - Run it after a change to what a command reads, writes or prints: the tests of one command do not show that the next one still takes its file.
 - A new command of the path, or a new file a command writes, needs its step or its name added there by hand: the test ends with the exact list of files in the shop.
 
+## Bad Inputs
+
+`tests/integration/test_bad_inputs.py` gives each check, `merge`, `sync` and `clean` the files that
+owners and editors spoil: missing, empty, in another encoding, broken, with an empty value, cleared.
+
+```bash
+uv run --frozen pytest tests/integration/test_bad_inputs.py --no-cov
+```
+
+- Take the expected verdict of a new case from `docs/validators.md` or `prompts/`, never from the output of the command.
+- Where they are silent, a command reads the file correctly or names the reason; a traceback or a silent loss is a failure.
+- A command that breaks its rule keeps the case with `gap`, an expected failure: correct the code in a task of its own, never the expectation.
+- A corrected command turns its `gap` case red (`XPASS(strict)`): delete the `gap`.
+- An input that an existing test holds is named in `HELD`, not written a second time.
+
 ## Git Hooks
 
 There is no remote CI: the git hooks in `hooks/` are the only gate. Enable both once per
