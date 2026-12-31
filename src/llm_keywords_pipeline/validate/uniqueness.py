@@ -20,7 +20,7 @@ from llm_keywords_pipeline.core.coverage import keyword_key
 from llm_keywords_pipeline.core.duplicate_key import duplicate_key, main_keyword_key
 from llm_keywords_pipeline.core.keywords import keyword_tokens
 from llm_keywords_pipeline.core.project import exit_on_broken_project
-from llm_keywords_pipeline.core.text import read_or_exit, read_text, strip_front_matter
+from llm_keywords_pipeline.core.text import read_or_exit, read_page
 
 SHINGLE_WORDS = 3
 PARTS = ("keywords", "meta", "text")
@@ -63,7 +63,7 @@ def load_category(category: Path, lang: str) -> dict[str, Any]:
         return {name: (key, fields[name]) for name, key in keys.items() if key}
 
     def shingles(path: Path) -> set:
-        words = keyword_tokens(strip_front_matter(read_text(path)))
+        words = keyword_tokens(read_page(path))
         return set(zip(*(words[i:] for i in range(SHINGLE_WORDS)), strict=False))
 
     found = _read(clean, keywords)

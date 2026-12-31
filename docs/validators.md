@@ -24,9 +24,10 @@ page: `prompts/deliver.md`.
   it coverage and the meta keyword check pass on zero keywords, and density counts no phrase.
 - Exit codes of the separate commands: 0 PASS, 1 WARNING, 2 FAIL. Exceptions:
   audit-brands exits 1 for any hit, and audit-water exits 0 on a WARNING, 1 on a BLOCKER.
-- A missing argument, a shop folder with no categories or the absence of a file the check needs is
-  exit 2. Such a file is one named in the arguments, the `_clean.json` of the slug in `--with-keywords`, and
-  `brief.md` for `validate.sources` and `links`.
+- A missing argument, an empty slug in `--with-keywords` or `--with-analysis`, a shop folder with no
+  categories or the absence of a file the check needs is exit 2. Such a file is one named in the
+  arguments, the `_clean.json` of the slug in `--with-keywords`, and `brief.md` for
+  `validate.sources` and `links`.
 - Only audit-water exits 1 without its file, as on a BLOCKER.
 - Over a whole shop a category with no `_clean.json` is no error for `validate.structural`, which
   prints `MISSING_JSON` and may exit 0, nor for `validate.uniqueness`, which compares what exists:
@@ -38,7 +39,10 @@ page: `prompts/deliver.md`.
   broken JSON, or a `_clean.json` with no keywords or with an entry that has no phrase.
 - A category cleared by `prompts/prepare.md` does not hold the other pages: their `check` names its
   `_clean.json`, on PASS too, and compares the rest.
-- An empty text is never a PASS: audit-water exits 1 on it, the other checks of one text 2.
+- An empty text is never a PASS: audit-water exits 1 on it, the other checks of the
+  table 2, `validate.uniqueness` and `links` also when only one of their texts is empty.
+- So an empty text of another category fails the `check` of a page, under `validate.uniqueness`:
+  write that text or delete its file.
 - The 3% limit of `density` holds for each phrase, word, stem group and `primary` substring of
   `[density.category_substrings]` used more than 7 times; an `anti` substring is only shown.
 - Function words and words of one or two characters («для», «шт») have no limit of their own, but they

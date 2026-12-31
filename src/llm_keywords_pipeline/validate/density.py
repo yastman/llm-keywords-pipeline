@@ -500,6 +500,9 @@ def main(argv: list[str] | None = None, footer: bool = True) -> int:
     if not file_path.exists():
         print(f"❌ File not found: {file_path}")
         return 2
+    if args.with_keywords == "":
+        print("❌ --with-keywords is empty, it needs the slug of a category")
+        return 2
 
     text = read_or_exit(file_path, read_page)
 

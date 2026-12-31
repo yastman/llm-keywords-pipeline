@@ -14,7 +14,7 @@ from llm_keywords_pipeline.core.project import (
     get_project,
     only_language,
 )
-from llm_keywords_pipeline.core.text import split_words, strip_front_matter
+from llm_keywords_pipeline.core.text import read_page, split_words
 from llm_keywords_pipeline.validate.sources import (
     _BRIEF_ADDRESS_RE,
     _read,
@@ -111,7 +111,7 @@ def main(argv: list[str] | None = None) -> int:
     for file in texts:
         page = file.parents[1].name
         text = _read(file, _read_text)
-        body = strip_front_matter(text)
+        body = _read(file, read_page)
         refs = {name.lower(): address for name, address in _REF_RE.findall(body)}
         # The line breaks stay: the line of a link is counted from the end
         body = _REF_RE.sub(lambda m: "\n" * m[0].count("\n"), body)
