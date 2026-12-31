@@ -75,7 +75,7 @@ other row the first line that applies is its place:
 | `pending` | The answer to a question in `Open questions` decides whether it stays. Whether a part of other goods is also sold on its own is no such question, see below | empty | empty | the question |
 | `none` | No goods for it («зефір»), a service or used goods `brief.md` does not offer, irrelevant («робота кур'єром»), informational, or declined by the owner and no page takes it; also when `brief.md` already says so | empty | empty | the actual one |
 | `excluded` | Another rule of `brief.md` drops it, or it names another brand | slug of the page it fits | empty | the rule |
-| `category` | A page takes it | slug of that page | slug of its table row | empty |
+| `category` | A page takes it | slug of that page | slug of its own row in the table of section 4; with a new proposal, draft that table first | empty |
 
 - A page is a category, proposed or approved, or the home page, slug `home`. Home takes the queries
   about the shop or its goods as a whole that name no category: «магазин солодощів», «солодощі оптом».
@@ -153,7 +153,8 @@ and wait. Before the answer `brief.md`, `project.toml`, the master CSV and `cate
    - A new label: `Category` holds it at once; with the same URL the status is
      `on the site as «{old label}»` until the site shows the new one.
 3. Copy the reasons of `none` and `excluded` by `prompts/intake.md`, section Excluding keywords;
-   a `repeat` or `moved to {other}` needs no record.
+   a `repeat` or `moved to {other}` needs no record, a `none` reason that `Keyword rules` already
+   states no second line.
 4. Go on with `AGENTS.md`, Workflow, step 3. A master CSV that exists already is edited, not
    replaced: the `type` and `use_in` of its rows stay.
 

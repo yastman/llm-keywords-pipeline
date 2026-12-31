@@ -1,6 +1,6 @@
 # Validators
 
-What each separate command checks, its language and exit codes. One command runs them all for a
+What each separate command checks, its language and exit codes. One command runs every check of a
 page: `prompts/deliver.md`.
 
 `LLM_KEYWORDS_PROJECT_ROOT` points at the shop folder: `AGENTS.md`, section Shops.
@@ -9,7 +9,7 @@ page: `prompts/deliver.md`.
 | --- | --- | --- |
 | `uv run llm-keywords-check-seo <file.md> "<main_keyword>"` | Main keyword in intro, upper limits of its frequency; H2 with it as information | from the path, counted from the shop folder: `uk/` in it → uk, else ru |
 | `uv run llm-keywords-density <file.md> --slug <slug> --with-keywords <slug>` | Density of each category keyword except `commercial`, of words, stem groups and category substrings; spam | `--lang ru\|uk`, default below |
-| `uv run llm-keywords-audit-brands <file.md>` | Brands, cities, strict phrases, including recognized inflections; AI fluff | from the path |
+| `uv run llm-keywords-audit-brands <file.md>` | Brands, only the listed form; cities and strict phrases, including recognized inflections; AI fluff | from the path |
 | `uv run llm-keywords-audit-water <file.md>` | Water, classic and academic nausea | `--lang ru\|uk`, default below |
 | `uv run python -m llm_keywords_pipeline.validate.content <file.md> "<main_keyword>" --with-analysis <slug>` | H1/H2 structure, keyword in H1 and intro, core coverage, water, blacklist, markdown lint; as information: `commercial` phrases found in the text, word count, FAQ | `--lang ru\|uk`, default below |
 | `uv run python -m llm_keywords_pipeline.validate.meta <meta.json> --keywords <_clean.json>` | H1 not empty and with the main keyword; title and description: length, main keyword, marketing words; colon in the title; client phrases in the description; brands, cities, strict phrases and AI fluff in all three, as in the text. Verdicts and the rules it does not check: `prompts/produce.md`, section Meta | `--lang ru\|uk`, else the meta's `"language"`, else the path, else ru |
@@ -24,8 +24,14 @@ page: `prompts/deliver.md`.
   it coverage and the meta keyword check pass on zero keywords, and density counts no phrase.
 - Exit codes of the separate commands: 0 PASS, 1 WARNING, 2 FAIL. Exceptions:
   audit-brands exits 1 for any hit, and audit-water exits 0 on a WARNING, 1 on a BLOCKER.
-- A file that does not exist, a missing argument or a shop folder with no categories is exit 2;
-  only audit-water exits 1 without its file, as on a BLOCKER.
+- A missing argument, a shop folder with no categories or the absence of a file the check needs is
+  exit 2. Such a file is one named in the arguments, the `_clean.json` of the slug in `--with-keywords`, and
+  `brief.md` for `validate.sources` and `links`.
+- Only audit-water exits 1 without its file, as on a BLOCKER.
+- Over a whole shop a category with no `_clean.json` is no error for `validate.structural`, which
+  prints `MISSING_JSON` and may exit 0, nor for `validate.uniqueness`, which compares what exists:
+  their PASS does not say that every category has its keywords.
+- `validate.meta --all` is a FAIL for a meta with no `_clean.json` beside it.
 - One- and two-letter prepositions («в», «на», «от») do not tell two main keywords apart:
   «конфеты в коробке» and «конфеты коробка» are the same one, a FAIL of `validate.uniqueness`.
 - A file a check cannot use is exit 2 with one line naming it: not UTF-8, a folder in its place,
@@ -53,8 +59,9 @@ page: `prompts/deliver.md`.
 - In the meta a strict phrase is a FAIL; a brand, a city or AI fluff is a WARNING.
 - `validate.meta --all` checks every meta of the shop folder, RU and UK, and prints paths relative
   to it.
-- With `[structure.l2_forbidden]` set there is a ninth command,
-  `uv run python -m llm_keywords_pipeline.validate.structural`. It takes no arguments.
+- With `[structure.l2_forbidden]` set a page has a ninth check,
+  `uv run python -m llm_keywords_pipeline.validate.structural`. On its own it takes no arguments and
+  reads all categories, RU and UK.
 - `validate.structural` exits 1 when `[structure.l2_forbidden]` names a slug with no category
   folder; `check` does not report it.
 - `links` tells a category by the last part of its URL, so `/ua/{slug}` and `/{slug}/` are one page.
