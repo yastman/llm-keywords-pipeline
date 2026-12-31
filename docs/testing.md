@@ -36,7 +36,7 @@ uv run --frozen poe check
 
 ## Whole Command Path
 
-- `tests/integration/test_whole_path.py` takes an invented shop, `tests/fixtures/whole_path/`, from the keyword export to the published page, in RU and UK: each command reads what the one before it wrote.
+- `tests/integration/test_whole_path.py` takes an invented shop, `tests/fixtures/whole_path/`, from the keyword export to the published page, in RU and UK.
 - Run it after a change to what a command reads, writes or prints: the tests of one command do not show that the next one still takes its file.
 - A new command of the path, or a new file a command writes, needs its step or its name added there by hand: the test ends with the exact list of files in the shop.
 

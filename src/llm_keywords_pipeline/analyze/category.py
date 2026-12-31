@@ -613,7 +613,8 @@ def list_all_categories(lang: str = "ru"):
     print(f"Total: {len(results)} categories")
     print()
     print("Semantic Depth:")
-    print("  shallow: ≤5 kw")
+    print("  empty: 0 kw")
+    print("  shallow: 1-5 kw")
     print("  medium: 6-15 kw")
     print("  deep: 16+ kw")
 

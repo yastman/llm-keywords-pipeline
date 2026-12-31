@@ -151,14 +151,15 @@ def test_length_is_shown_and_never_changes_the_verdict(run, lang):
 
 
 @LANGS
-def test_commercial_phrase_in_the_text_is_named_and_missing_one_is_not(run, data_root, lang):
+@pytest.mark.parametrize("use_in", [{"use_in": "meta_only"}, {}], ids=["meta_only", "no use_in"])
+def test_commercial_phrase_in_the_text_is_named_and_missing_one_is_not(
+    run, data_root, lang, use_in
+):
     found = {"ru": "купить конфеты", "uk": "купити цукерки"}[lang]
     missing = {"ru": "конфеты цена", "uk": "цукерки ціна"}[lang]
     groups = {
         "primary": [{"keyword": KEYWORD[lang], "volume": 10}],
-        "commercial": [
-            {"keyword": k, "volume": 1, "use_in": "meta_only"} for k in (found, missing)
-        ],
+        "commercial": [{"keyword": k, "volume": 1, **use_in} for k in (found, missing)],
     }
     write_clean(data_root, lang, json.dumps({"keywords": groups}))
     args = ("--with-analysis", "konfety", "--lang", lang)
@@ -167,7 +168,8 @@ def test_commercial_phrase_in_the_text_is_named_and_missing_one_is_not(run, data
     code, out = run(page(lang) + f"\n{found.capitalize()}.\n", *args)
 
     assert "Take out of the text" not in clean_out
-    assert f"Take out of the text if `use_in: meta_only`:\n        - {found}\n" in out
+    line = "Take out of the text (`commercial` or `use_in: meta_only`):"
+    assert f"{line}\n        - {found}\n" in out
     assert missing not in out
     assert code == clean_code
 

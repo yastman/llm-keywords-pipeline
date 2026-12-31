@@ -11,7 +11,7 @@ page: `prompts/deliver.md`.
 | `uv run llm-keywords-density <file.md> --slug <slug> --with-keywords <slug>` | Density of each category keyword except `commercial`, of words, stem groups and category substrings; spam | `--lang ru\|uk`, default below |
 | `uv run llm-keywords-audit-brands <file.md>` | Brands, only the listed form; cities and strict phrases, including recognized inflections; AI fluff | from the path |
 | `uv run llm-keywords-audit-water <file.md>` | Water, classic and academic nausea | `--lang ru\|uk`, default below |
-| `uv run python -m llm_keywords_pipeline.validate.content <file.md> "<main_keyword>" --with-analysis <slug>` | H1/H2 structure, keyword in H1 and intro, core coverage, water, blacklist, markdown lint; as information: `commercial` phrases found in the text, word count, FAQ | `--lang ru\|uk`, default below |
+| `uv run python -m llm_keywords_pipeline.validate.content <file.md> "<main_keyword>" --with-analysis <slug>` | H1/H2 structure, keyword in H1 and intro, core coverage, water, classic and academic nausea, blacklist, markdown lint, what `[content_standards]` of `project.toml` switches on; as information: `commercial` phrases found in the text, word count, FAQ | `--lang ru\|uk`, default below |
 | `uv run python -m llm_keywords_pipeline.validate.meta <meta.json> --keywords <_clean.json>` | H1 not empty and with the main keyword; title and description: length, main keyword, marketing words; colon in the title; client phrases in the description; brands, cities, strict phrases and AI fluff in all three, as in the text. Verdicts and the rules it does not check: `prompts/produce.md`, section Meta | `--lang ru\|uk`, else the meta's `"language"`, else the path, else ru |
 | `uv run python -m llm_keywords_pipeline.validate.uniqueness` | All categories of the data root against each other: same main keyword, H1, title or description (FAIL), same other keyword, main keywords that differ only in «для», «под», «під» or «від», or similar text (WARNING) | RU and UK, each apart; `--lang ru\|uk` for one |
 | `uv run python -m llm_keywords_pipeline.validate.sources <file.md> --meta <meta.json>` | Text and meta against `brief.md`: leftover `[ПІДТВЕРДИТИ…]`, `[ПОДТВЕРДИТЬ…]` or placeholder such as `{main_keyword}` (FAIL); number, Latin word or internal link with no source, link with no address (WARNING). Latin words may also come from `[project] brand`, links from the category folders of the language | from the path |
@@ -31,7 +31,7 @@ page: `prompts/deliver.md`.
 - Over a whole shop a category with no `_clean.json` is no error for `validate.structural`, which
   prints `MISSING_JSON` and may exit 0, nor for `validate.uniqueness`, which compares what exists:
   their PASS does not say that every category has its keywords.
-- `validate.meta --all` is a FAIL for a meta with no `_clean.json` beside it.
+- `validate.meta --all` is a FAIL for a meta with no `_clean.json` for the same category.
 - One- and two-letter prepositions («в», «на», «от») do not tell two main keywords apart:
   «конфеты в коробке» and «конфеты коробка» are the same one, a FAIL of `validate.uniqueness`.
 - A file a check cannot use is exit 2 with one line naming it: not UTF-8, a folder in its place,
@@ -87,6 +87,7 @@ page: `prompts/deliver.md`.
 `uv run llm-keywords published {slug} [--lang ru|uk] [--url URL]` compares one published page with
 the files of the shop. When to run it: `prompts/deliver.md`, section Report.
 
+- `--lang` is required unless `[project] languages` lists exactly one language.
 - It checks the title, the description, the H1, each heading, paragraph, list item and table cell of
   the text, and what closes the page from indexing.
 - Exit codes: 0 the same, 1 a difference, a ban on indexing or a response other than 200, 2 not
