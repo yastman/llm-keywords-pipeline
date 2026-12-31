@@ -1,4 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-exec uv run --frozen poe check
+if output=$(uv run --frozen poe check 2>&1); then
+    # The last line is the pytest summary
+    printf 'pre-push: %s\n' "${output##*$'\n'}"
+else
+    status=$?
+    printf '%s\n' "$output" >&2
+    exit "$status"
+fi

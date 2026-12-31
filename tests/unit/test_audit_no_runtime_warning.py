@@ -2,7 +2,7 @@
 
 The fix replaces the global `--disable-warnings` flag in pytest.ini with
 specific `filterwarnings` entries so new warnings from project code surface
-in local pytest runs and the pre-push hook, while known third-party warnings
+in local pytest runs, while known third-party warnings
 (pymorphy2, runpy) stay suppressed.
 """
 

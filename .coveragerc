@@ -1,7 +1,7 @@
 [run]
 source = src/llm_keywords_pipeline
 branch = True
-data_file = artifacts/pytest/.coverage
+data_file = .pytest_cache/.coverage
 
 [report]
 precision = 2
