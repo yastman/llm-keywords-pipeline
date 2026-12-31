@@ -37,8 +37,9 @@ uv run llm-keywords clean "$LLM_KEYWORDS_PROJECT_ROOT/sources/keywords.csv" --la
 
 ## 2. Check the merges
 
-The command merges case, spaces, punctuation, apostrophes, word order and word forms, and does not
-compare prepositions. So read the list `Merged:` line by line: do both keywords ask for the same goods?
+The command merges case, spaces, punctuation, apostrophes, word order and word forms. It skips only the
+prepositions of `PREPOSITIONS` in `core/duplicate_key.py`, in a keyword with «без» only those before it; any
+other one keeps two keywords apart. So read the list `Merged:` line by line: do both keywords ask for the same goods?
 
 - **False merge:** «коробки для цукерок» (boxes) under «цукерки в коробках» (sweets). Undo it in the
   row of the wrong keyword: `status` `kept`, `merged_into` empty.
@@ -46,6 +47,8 @@ compare prepositions. So read the list `Merged:` line by line: do both keywords 
   only the one with the highest volume is `kept`, the others are `merged` into it.
 - **Missed merge:** find such pairs among the `kept` rows, merge the lower volume into the higher:
   - another word order with «без»: «без цукру цукерки» and «цукерки без цукру»;
+  - a preposition the command compares: «коробка до свята» and «коробка для свята»;
+  - «оптовий» or «оптовый» for «оптом»: «оптові цукерки» and «цукерки оптом»;
   - the same amount in other units or words: «цукерки 1000 г» and «цукерки 1 кг», «палатка для двоих»
     and «палатка 2 местная»;
   - one name in two alphabets: «маршмелоу оптом» and «marshmallow оптом»;

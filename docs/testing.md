@@ -34,6 +34,12 @@ uv run --frozen poe check
 - Tests never read category data under the repo root: the expected verdicts are exact, so no test skips for missing data.
 - The defects in the `polirovalnye-pasty` and `ochistiteli-stekol` fixtures are intentional: tests expect WARNING and FAIL from them.
 
+## Whole Command Path
+
+- `tests/integration/test_whole_path.py` takes an invented shop, `tests/fixtures/whole_path/`, from the keyword export to the published page, in RU and UK: each command reads what the one before it wrote.
+- Run it after a change to what a command reads, writes or prints: the tests of one command do not show that the next one still takes its file.
+- A new command of the path, or a new file a command writes, needs its step or its name added there by hand: the test ends with the exact list of files in the shop.
+
 ## Git Hooks
 
 There is no remote CI: the git hooks in `hooks/` are the only gate. Enable both once per

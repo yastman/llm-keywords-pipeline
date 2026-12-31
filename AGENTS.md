@@ -50,6 +50,7 @@ $LLM_KEYWORDS_PROJECT_ROOT/
   uk/categories/{slug}/...                   same for UK; text is content/{slug}_uk.md
   data/ru_semantics_master.csv               master CSV (RU): keyword,volume,category,type,use_in
   data/uk_semantics_master.csv               master CSV (UK), same columns
+  data/tasks/                                output of `synonyms report`; the UK file starts with uk_
   key_all.csv                                volume export (RU), columns: [volumes] of project.toml
   uk_key_all.csv                             volume export (UK), same columns
   <[paths] semantics_csv>                    structure CSV (L1:/L2:/L3: rows), optional
@@ -76,7 +77,7 @@ directory, not the data root.
    part of its present URL; with no readable URL, transliterate the category name. Once approved it
    never changes, even when the URL does. Give each keyword with the place `category` in
    `structure_keywords_{lang}.csv` its slug there, also `home`, and the type `keyword`, and
-   write `data/{lang}_semantics_master.csv`. Merged rows stay only in `clean_keywords_{lang}.csv`;
+   write `data/{lang}_semantics_master.csv`. Merged rows do not go into the master CSV;
    the type `synonym` comes from `synonyms cleanup`, `prompts/prepare.md`. Before you drop a keyword,
    also one that fits no category: `prompts/intake.md`, section Excluding keywords.
 4. **Per-category JSON** by `prompts/prepare.md`, also for a language with no export.
@@ -90,7 +91,7 @@ directory, not the data root.
 
 ## Validators
 
-One command runs them all for a page: `prompts/deliver.md`. Before you run one check on its own,
+One command runs every check of a page: `prompts/deliver.md`. Before you run one check on its own,
 or to see what a check covers, its options and exit codes: `docs/validators.md`.
 
 ## Shop settings

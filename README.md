@@ -20,6 +20,8 @@ key.
 | 3–4. Keywords: split by category, group | agent and `uv run llm-keywords sync` | `{slug}_clean.json` per category |
 | 5. Text and meta | agent | `{slug}_ru.md` or `{slug}_uk.md`, `{slug}_meta.json` |
 | 6. Checks | validators; the agent fixes and reruns | a text that passes |
+| 6. Links between categories | `uv run llm-keywords links`, then the agent | each finding corrected or reported |
+| 7. Publication | the owner, then `uv run llm-keywords published` | the page shows the text and meta of the files, or a list of differences |
 
 The files are the result: publish them on any platform. For OpenCart there is an optional
 [SQL export](docs/opencart.md).
@@ -78,7 +80,9 @@ command reads (brand, slugs, required phrases, banned brands; see
 - competitor brands, cities, clichés and AI phrases;
 - length of title and description, required phrases, heading structure;
 - the same keywords, meta or text in different categories;
-- numbers, Latin words and internal links with no source, leftover markers.
+- numbers, Latin words and internal links with no source, leftover markers;
+- links between categories: a category no other text links to, a link outside the category list, a generic link text;
+- the published page: its title, description, H1 and text against the files, a ban on indexing.
 
 Commands and exit codes: [docs/validators.md](docs/validators.md).
 
@@ -95,7 +99,7 @@ Commands and exit codes: [docs/validators.md](docs/validators.md).
 
 ```text
 AGENTS.md              instructions for the agent: shops, data layout, workflow
-prompts/               the six steps: intake, clean, structure, prepare, produce, deliver
+prompts/               what the agent follows: intake, clean, structure, prepare, produce, deliver
 project.toml.example   every shop setting, commented
 src/llm_keywords_pipeline/
   sync/                CSV to _clean.json and back, search volumes, cleanup of a raw export
