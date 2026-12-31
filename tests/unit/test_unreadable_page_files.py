@@ -1,4 +1,4 @@
-"""Each separate check names a file it cannot use in one line, exit 2; none passes on nothing."""
+"""What test_bad_inputs.py leaves out: JSON output, extra arguments, slugs and folders."""
 
 import importlib
 import json
@@ -9,6 +9,7 @@ import sys
 import pytest
 
 from llm_keywords_pipeline.core import config
+from tests.integration.test_bad_inputs import BAD_CLEAN
 
 SLUG = "konfety"
 KEYWORD = "шоколадные конфеты"
@@ -82,76 +83,23 @@ def test_good_page_does_not_stop(run, module):
     assert code in (0, 1), out
 
 
-@pytest.mark.parametrize("bad", ["cp1251", "utf-16", "folder"])
-@pytest.mark.parametrize("module", CHECKS)
-def test_text_that_is_not_utf8_or_not_a_file(shop, run, module, bad):
-    path = shop["text"]
-    if bad == "folder":
-        path.unlink()
-        path.mkdir()
-    else:
-        path.write_bytes(TEXT.encode(bad))
-
-    _stops(run(module), path)
-
-
-@pytest.mark.parametrize("text", ["", "\n \n", "---\nslug: konfety\n---\n"])
 @pytest.mark.parametrize(
-    "module",
-    ["validate.seo", "validate.density", "audit.ner_brands", "validate.sources"]
-    + ["validate.structural"],
+    "body", [pytest.param(b, id=name) for kind in BAD_CLEAN.values() for name, b in kind.items()]
 )
-def test_file_with_no_text_is_not_a_pass(shop, run, module, text):
-    shop["text"].write_text(text, encoding="utf-8")
-
-    _stops(run(module), shop["text"])
-
-
-@pytest.mark.parametrize("module", ["audit.water", "validate.content"])
-def test_empty_file_fails_the_other_checks(shop, run, module):
-    shop["text"].write_text("", encoding="utf-8")
-
-    assert run(module)[0] == (1 if module == "audit.water" else 2)
-
-
-UNREADABLE = {
-    "empty": b"",
-    "broken": b'{"keywords": {',
-    "list": b"[]",
-    "cp1251": '{"keywords": {"primary": [{"keyword": "конфеты"}]}}'.encode("cp1251"),
-    "strings": b'{"keywords": {"primary": ["a"]}}',
-    "no keyword field": b'{"keywords": {"primary": [{"volume": 5}]}}',
-    "number": b'{"keywords": {"primary": [{"keyword": 123}]}}',
-    "blank": b'{"keywords": {"primary": [{"keyword": " "}]}}',
-    "null group": b'{"keywords": {"primary": [{"keyword": "a"}], "supporting": null}}',
-    "no keys": b"{}",
-    "cleared": b'{"keywords": {"primary": [], "supporting": []}}',
-    "only synonyms": b'{"keywords": [], "synonyms": [{"keyword": "a"}]}',
-}
-CLEAN_READERS = ["validate.density", "validate.structural", "validate.uniqueness"]
-CLEAN_READERS += ["validate.content", "validate.meta"]
-
-
-@pytest.mark.parametrize("body", UNREADABLE.values(), ids=UNREADABLE)
-@pytest.mark.parametrize("module", CLEAN_READERS)
-def test_broken_clean_json(shop, run, module, body):
+@pytest.mark.parametrize("module", ["validate.meta", "validate.content"])
+def test_json_output_names_the_broken_clean_json(shop, run, module, body):
     shop["clean"].write_bytes(body)
-    args = []
+    args = [str(shop["text"]), *CHECKS[module]] if module in CHECKS else []
     if module == "validate.meta":
         file = shop["project"].with_name("meta.json")
         file.write_text('{"h1": "a", "meta": {"title": "a", "description": "a"}}', encoding="utf-8")
         args = [str(file), "--keywords", str(shop["clean"])]
 
-    result = run(module, *args)
+    code, out = run(module, *args, "--json")
 
-    _stops(result, shop["clean"])
-    if module in ("validate.meta", "validate.content"):
-        code, out = run(module, *(args or [str(shop["text"]), *CHECKS[module]]), "--json")
-        found = json.loads(out)
-        reason = found["errors"][0] if module == "validate.meta" else found["error"]
-        assert code == 2
-        assert reason in result[1]
-        assert str(shop["clean"]) in reason
+    found = json.loads(out)
+    assert code == 2
+    assert str(shop["clean"]) in (found["errors"][0] if "errors" in found else found["error"])
 
 
 def test_content_names_the_raw_json_with_no_main_keyword(shop, run):

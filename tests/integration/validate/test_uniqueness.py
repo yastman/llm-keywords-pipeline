@@ -223,25 +223,6 @@ def test_no_category_exits_2(data_root, capsys, args, missing):
     assert capsys.readouterr().out == f"❌ No categories in {paths}\n"
 
 
-@pytest.mark.parametrize("name", ["data/aaa_clean.json", "meta/aaa_meta.json"])
-@pytest.mark.parametrize(
-    "body",
-    [b"{", '{"h1": "Ц"}'.encode("cp1251"), b"[]"],
-    ids=["broken JSON", "not UTF-8", "not an object"],
-)
-def test_unreadable_file_exits_2_with_its_path(data_root, capsys, name, body):
-    path = _category(data_root, "aaa") / name
-    path.write_bytes(body)
-
-    with pytest.raises(SystemExit) as stop:
-        main([])
-
-    assert stop.value.code == 2
-    lines = capsys.readouterr().out.splitlines()
-    assert len(lines) == 1
-    assert str(path) in lines[0]
-
-
 @pytest.mark.parametrize("other", [500, "500"])
 def test_main_keyword_of_a_flat_list_goes_by_the_number(data_root, capsys, other):
     flat = [{"keyword": "вафли", "volume": other}, {"keyword": "конфеты", "volume": "1 900"}]

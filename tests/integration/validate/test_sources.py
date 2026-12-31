@@ -244,32 +244,6 @@ def test_category_of_the_other_language_is_not_a_target(check, data_root):
     assert check("[Чай](/tea)", lang="ru") == (0, [])
 
 
-@pytest.mark.parametrize(
-    ("name", "body"),
-    [
-        *((name, None) for name in ("brief.md", "page.md", "meta.json")),
-        *((name, "Ціна".encode("cp1251")) for name in ("brief.md", "page.md", "meta.json")),
-        ("meta.json", b"[]"),
-        ("meta.json", b"{"),
-        ("meta.json", b"{}"),
-        ("meta.json", b'{"h1": "H1", "title": "Title"}'),
-    ],
-)
-def test_unreadable_file_exits_2_with_its_path(data_root, capsys, name, body):
-    files = {"brief.md": b"", "page.md": b"text", "meta.json": b'{"meta": {}}', name: body}
-    for file, content in files.items():
-        if content is not None:
-            (data_root / file).write_bytes(content)
-
-    with pytest.raises(SystemExit) as stop:
-        main([str(data_root / "page.md"), "--meta", str(data_root / "meta.json")])
-
-    assert stop.value.code == 2
-    lines = capsys.readouterr().out.splitlines()
-    assert len(lines) == 1
-    assert str(data_root / name) in lines[0]
-
-
 def test_no_brief_is_a_file_not_found(data_root, capsys):
     page = data_root / "page.md"
     page.write_text("Вага 9 г", encoding="utf-8")
