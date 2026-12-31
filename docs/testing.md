@@ -42,13 +42,17 @@ uv run --frozen poe check
 
 ## Bad Inputs
 
-`tests/integration/test_bad_inputs.py` gives each check, `merge`, `sync` and `clean` the files that
-owners and editors spoil: missing, empty, in another encoding, broken, with an empty value, cleared.
+The set gives each check, `merge`, `sync` and `clean` the files that owners and editors spoil:
+missing, empty, in another encoding, broken, with an empty value, cleared. It is the cases of
+`tests/integration/test_bad_inputs.py` and the tests of other files named there in `HELD`.
+
+Before a PR that changes a check or `sync`, run the whole set:
 
 ```bash
-uv run --frozen pytest tests/integration/test_bad_inputs.py --no-cov
+uv run --frozen poe check
 ```
 
+- `uv run --frozen pytest tests/integration/test_bad_inputs.py --no-cov` is only a part, for quick runs while you edit: it checks that the tests in `HELD` exist and does not run them.
 - Take the expected verdict of a new case from `docs/validators.md` or `prompts/`, never from the output of the command.
 - Where they are silent, a command reads the file correctly or names the reason; a traceback or a silent loss is a failure.
 - A command that breaks its rule keeps the case with `gap`, an expected failure: correct the code in a task of its own, never the expectation.
