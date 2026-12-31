@@ -916,7 +916,7 @@ def print_results(results: dict, footer: bool = True):
             print(f"   │  Missing: {', '.join(core['missing_keywords'][:5])}...")
         print(f"   └─ Commercial: {comm['found']} of {comm['total']} in the text [INFO only]")
         if comm["found_keywords"]:
-            print("      → Take out of the text if `use_in: meta_only`:")
+            print("      → Take out of the text (`commercial` or `use_in: meta_only`):")
             for keyword in comm["found_keywords"]:
                 print(f"        - {keyword}")
     else:

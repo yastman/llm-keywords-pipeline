@@ -425,6 +425,36 @@ def test_file_without_keywords_is_shown_as_not_grouped(root, list_source, capsys
     assert result["meta"]["needs_clean"] is True
 
 
+def test_legend_of_the_list_names_each_depth(root, capsys):
+    write(root, "ru", {"keywords": {"primary": []}})
+
+    with pytest.raises(SystemExit):
+        category.main(["--list"])
+
+    legend = capsys.readouterr().out.split("Semantic Depth:\n")[1].splitlines()
+    assert [line.split(":")[0].strip() for line in legend] == ["empty", "shallow", "medium", "deep"]
+
+
+@both_langs
+def test_commercial_keywords_only_leave_the_brief_without_a_main_one(root, capsys, lang):
+    phrase = WORDS[lang][2]
+    write(root, lang, {"keywords": {"primary": [], "commercial": grouped(lang)["commercial"]}})
+
+    assert listing(capsys, lang).split()[2:] == ["1", "50", "shallow", "YES"]
+
+    out = brief(capsys, lang)
+    result = json.loads(brief(capsys, lang, "--json"))
+
+    assert "Primary: not set" in out
+    assert "Core (topic): 0 " in out
+    assert "Commercial: 1 " in out
+    assert f"   commercial (1):\n      - {phrase} (vol: 50, meta only)\n" in out
+    assert result["keywords"]["primary"] is None
+    assert result["keywords"]["core_keywords"] == []
+    assert result["keywords"]["commercial_keywords"] == [phrase]
+    assert result["meta"]["needs_clean"] is True
+
+
 def test_slug_that_the_structure_csv_lacks_is_an_error(root, monkeypatch, capsys):
     csv_path = root / "structure.csv"
     csv_path.write_text(f"L3: {SLUG},,\n{WORDS['ru'][0]},,100\n", encoding="utf-8")

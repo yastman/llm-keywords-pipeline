@@ -270,6 +270,17 @@ def test_unreadable_file_exits_2_with_its_path(data_root, capsys, name, body):
     assert str(data_root / name) in lines[0]
 
 
+def test_no_brief_is_a_file_not_found(data_root, capsys):
+    page = data_root / "page.md"
+    page.write_text("Вага 9 г", encoding="utf-8")
+
+    with pytest.raises(SystemExit) as stop:
+        main([str(page)])
+
+    assert stop.value.code == 2
+    assert capsys.readouterr().out == f"❌ File not found: {data_root / 'brief.md'}\n"
+
+
 def test_meta_field_of_a_wrong_type_exits_2(data_root, capsys):
     (data_root / "brief.md").write_bytes(b"")
     (data_root / "page.md").write_bytes(b"text")

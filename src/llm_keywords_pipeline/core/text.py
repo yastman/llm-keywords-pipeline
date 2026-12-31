@@ -342,6 +342,9 @@ def read_or_exit(path: Path | str, parse: Callable[[Any], Any]) -> Any:
     """parse(path); a file it cannot read is one line and exit 2."""
     try:
         return parse(path)
+    except FileNotFoundError as exc:
+        print(f"❌ File not found: {path}")
+        raise SystemExit(2) from exc
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         # An error of read_clean_json names the file itself
         named = str(exc).startswith(f"{path}: ")

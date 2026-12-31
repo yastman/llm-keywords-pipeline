@@ -280,7 +280,7 @@ def test_languages_are_read_apart(shop, data_root):
     [
         (BRIEF, "No texts in"),
         ("# Brief: SweetBox\n", "no Categories table"),
-        (None, "FileNotFoundError"),
+        (None, "❌ File not found: {root}/brief.md\n"),
         (BRIEF.replace(" 42 | on the site |", " 42 |"), "brief.md: ValueError: line 12: "),
     ],
     ids=["no texts", "no table", "no brief", "short row"],
@@ -299,6 +299,7 @@ def test_failed_run_is_one_line_and_exit_2(data_root, capsys, brief, message):
         code = exc.code
 
     out = capsys.readouterr().out
+    message = message.format(root=data_root)
     assert (code, len(out.splitlines()), message in out) == (2, 1, True), out
 
 
