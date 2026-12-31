@@ -55,8 +55,10 @@ uv run --frozen poe check
 - `uv run --frozen pytest tests/integration/test_bad_inputs.py --no-cov` is only a part, for quick runs while you edit: it checks that the tests in `HELD` exist and does not run them.
 - Take the expected verdict of a new case from `docs/validators.md` or `prompts/`, never from the output of the command.
 - Where they are silent, a command reads the file correctly or names the reason; a traceback or a silent loss is a failure.
-- A command that breaks its rule keeps the case with `gap`, an expected failure: correct the code in a task of its own, never the expectation.
-- A corrected command turns its `gap` case red (`XPASS(strict)`): delete the `gap`.
+- A command that passes a bad input without a word keeps the case with `gap`, an expected failure: correct the code in a task of its own, never the expectation.
+- `gap` covers only that silent PASS: a crash or a changed shop file stays a failure.
+- A corrected command turns its `gap` case red: delete the `gap`.
+- Spoil one thing in a good file: with a second defect the case passes for the wrong reason.
 - An input that an existing test holds is named in `HELD`, not written a second time.
 
 ## Git Hooks

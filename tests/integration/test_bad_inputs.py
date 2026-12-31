@@ -1,15 +1,16 @@
 """The set of bad inputs: input, command and expected verdict, for each check and keyword command.
 
 The expectation comes from the documents (RULES), never from what the command prints today. A command
-that breaks its rule keeps the case, with the difference in `gap`: an expected failure, until the
-code is corrected. Every command meets every kind of input of KINDS: by a case here, by a test
-of another file named in HELD, or not at all for the reason in NOT_APPLICABLE.
+that passes a bad input without a word keeps the case, with the difference in `gap`: an expected
+failure, until the code is corrected. Every command meets every kind of input of KINDS: by a case
+here, by a test of another file named in HELD, or not at all for the reason in NOT_APPLICABLE.
 """
 
 import codecs
 import csv
 import io
 import json
+import re
 from dataclasses import dataclass
 from email.message import Message
 from importlib import import_module
@@ -107,7 +108,7 @@ class Case:
     one_line: bool = False
     args: tuple[str, ...] | None = None  # instead of the arguments of COMMANDS
     master: set[str] | None = None  # keywords of the master CSV after the command
-    gap: str = ""  # what the command does instead
+    gap: str = ""  # the command exits 0 instead: how
 
     @property
     def named(self) -> tuple[str, ...]:
@@ -182,6 +183,9 @@ CLEAN_CHECKS = ("density", "validate.content", "validate.meta")
 CLEAN_CHECKS += ("validate.uniqueness", "validate.structural")
 META_CHECKS = ("validate.meta", "validate.uniqueness", "validate.sources")
 TEXT = f"# {KEYWORD.capitalize()}\n\n{KEYWORD.capitalize()} у каністрах.\n"
+# The text of the good shop
+GOOD_TEXT = fixture_file("uk", SLUG, "content").read_text(encoding="utf-8")
+GOOD_TEXT += "\nДивіться також [віск](/visk).\n"
 
 
 def _cases():
@@ -207,40 +211,41 @@ def _cases():
         for command in ("check-seo", "density", "audit-brands", "validate.sources"):
             yield Case("empty", name, command, "text", body, "empty text", 2, **line)
         yield Case("empty", name, "validate.structural", "text", body, "empty text", 2, **line)
-        yield Case("empty", name, "audit-water", "text", body, "empty text", 1, ())
-        yield Case("empty", name, "validate.content", "text", body, "empty text", 2, ())
+        no_words, no_h1 = ("не содержит",), ("H1: ✗ missing",)
+        yield Case("empty", name, "audit-water", "text", body, "empty text", 1, no_words)
+        yield Case("empty", name, "validate.content", "text", body, "empty text", 2, no_h1)
         yield Case("empty", name, "check", "text", body, "empty text", 2)
-    yield Case(
-        *("empty", "no text", "validate.uniqueness", "text", b"", "empty text", STOP),
-        gap="PASS with exit 0, the text is left out of the comparison without a word",
-    )
-    yield Case(
-        *("empty", "no text of home", "links", "home text", b"", "empty text", STOP),
-        gap="PASS with exit 0, the empty text is counted as a checked one",
-    )
+        yield Case("empty", name, "validate.uniqueness", "text", body, "empty text", 2, **line)
+        yield Case("empty", f"{name} of a neighbour", "check", "other text", body, "empty text", 2)
+        yield Case("empty", f"{name} of home", "links", "home text", body, "empty text", 2, **line)
     yield Case("empty", "no text", "published", "text", b"", "published", 1, ("H1",))
     for command, rule in (("links", "unusable"), ("published", "published")):
         body = TEXT.encode("cp1251")
         yield Case("encoding", "text cp1251", command, "text", body, rule, 2, **line)
-    empty_h1 = TEXT.replace(KEYWORD.capitalize(), "", 1).encode()
-    yield Case(
-        "empty value", "empty H1", "validate.content", "text", empty_h1, "structure", 2, ("H1",)
-    )
-    yield Case("empty value", "empty H1", "published", "text", empty_h1, "published", 1, ("H1",))
-    yield Case("empty value", "empty H1", "check", "text", empty_h1, "structure", 2, ("H1",))
+    # The good text without its H1: no other condition can stop the command
+    empty_h1 = re.sub(r"^# .*", "# ", GOOD_TEXT, count=1, flags=re.MULTILINE).encode()
+    for command, rule, code, says in (
+        ("validate.content", "structure", 2, "H1: ✗ missing"),
+        ("published", "published", 1, "❌ H1"),
+        ("check", "structure", 2, "H1: ✗ missing"),
+    ):
+        yield Case("empty value", "empty H1", command, "text", empty_h1, rule, code, (says,))
 
     # --- an argument that a shell variable left empty
-    page = fixture_file("uk", SLUG, "content").read_bytes()
-    no_slug = "the empty slug counts as no option: exit 0 on zero keywords"
-    for command, args, gap in (
-        ("check-seo", ("{text}", ""), ""),
-        ("density", ("{text}", "--with-keywords", "", "--lang", "uk"), no_slug),
-        ("validate.content", ("{text}", KEYWORD, "--with-analysis", "", "--lang", "uk"), ""),
+    page = GOOD_TEXT.encode()
+    for command, args, says in (
+        ("check-seo", ("{text}", ""), "Keyword '' "),
+        ("density", ("{text}", "--with-keywords", "", "--lang", "uk"), "--with-keywords is empty"),
+        (
+            "validate.content",
+            ("{text}", KEYWORD, "--with-analysis", "", "--lang", "uk"),
+            "No uk keywords for slug: .",
+        ),
     ):
         yield Case(
-            *("empty value", "empty argument", command, "text", page, "read or named", STOP, ()),
+            *("empty value", "empty argument", command, "text", page, "read or named", STOP),
+            says=(says,),
             args=args,
-            gap=gap,
         )
 
     # --- _clean.json
@@ -289,7 +294,7 @@ def _cases():
     good = json.loads(fixture_file("uk", SLUG, "meta").read_text(encoding="utf-8"))
     no_title = json.dumps({**good, "meta": {**good["meta"], "title": ""}}).encode()
     no_h1 = json.dumps({**good, "h1": ""}).encode()
-    no_meta = b'{"h1": "", "meta": ""}'
+    text_as_meta = json.dumps({**good, "meta": ""}).encode()
     title = ("TITLE: FAIL",)
     yield Case("empty value", "empty title", "validate.meta", "meta", no_title, "meta", 2, title)
     yield Case("empty value", "empty title", "check", "meta", no_title, "meta", 2, title)
@@ -298,9 +303,8 @@ def _cases():
         "empty value", "empty title", "published", "meta", no_title, "published", 1, ("Title",)
     )
     for command in META_CHECKS:
-        yield Case(
-            "empty value", "meta is empty", command, "meta", no_meta, "unusable", 2, one_line=True
-        )
+        name = "meta is a string"
+        yield Case("broken", name, command, "meta", text_as_meta, "unusable", 2, **line)
 
     # --- brief.md
     cp1251 = BRIEF.encode("cp1251")
@@ -444,6 +448,9 @@ HELD = {
     ("validate.sources", "missing"): [
         "tests/integration/validate/test_sources.py::test_no_brief_is_a_file_not_found",
     ],
+    ("validate.sources", "empty value"): [
+        "tests/integration/validate/test_sources.py::test_sourced_number_passes",
+    ],
     ("validate.structural", "missing"): [
         _STRUCTURAL + "test_category_without_text_and_json_passes",
     ],
@@ -552,11 +559,10 @@ def shop(data_root, monkeypatch):
         for name, value in names.items():
             monkeypatch.setattr(import_module(f"llm_keywords_pipeline.{module}"), name, value)
 
-    placed = place_category(data_root, "uk", SLUG)
-    text = placed["content"].read_text(encoding="utf-8") + "\nДивіться також [віск](/visk).\n"
+    place_category(data_root, "uk", SLUG)
     clean = {"id": OTHER, "keywords": {"primary": [{"keyword": OTHER_KEYWORD, "volume": 70}]}}
     for name, body in {
-        "text": text,
+        "text": GOOD_TEXT,
         "other text": "# Віск\n\nВіск захищає фарбу, а бруд знімає [активна піна](/pena).\n",
         "other clean": json.dumps(clean, ensure_ascii=False),
         "brief": BRIEF,
@@ -567,7 +573,7 @@ def shop(data_root, monkeypatch):
     }.items():
         _write(data_root / FILES[name], body.encode())
     # published: the site shows the good page, with no network
-    html = _html(text)
+    html = _html(GOOD_TEXT)
     monkeypatch.setattr(
         "llm_keywords_pipeline.validate.published.fetch", lambda url: (200, Message(), html)
     )
@@ -590,7 +596,7 @@ def _files(root):
 
 @pytest.fixture
 def run(shop, monkeypatch, capsys):
-    """run(command, args) -> (exit code, stdout and stderr), with a crash as Python shows it."""
+    """run(command, args) -> (exit code, stdout and stderr); a crash is raised."""
 
     def _run(command, args=None):
         module, own = COMMANDS[command]
@@ -604,8 +610,6 @@ def run(shop, monkeypatch, capsys):
             code = exc.code or 0
             if isinstance(code, str):
                 code, printed = 1, code
-        except Exception as exc:
-            code, printed = 1, f"Traceback: {type(exc).__name__}: {exc}"
         out, err = capsys.readouterr()
         return code, out + err + printed
 
@@ -619,19 +623,7 @@ def test_good_shop_passes(run, command):
     assert code == 0, out
 
 
-@pytest.mark.parametrize(
-    "case",
-    [
-        pytest.param(
-            case,
-            id=f"{case.command}-{case.kind}-{case.name}",
-            marks=[pytest.mark.xfail(reason=case.gap, raises=AssertionError, strict=True)]
-            if case.gap
-            else [],
-        )
-        for case in CASES
-    ],
-)
+@pytest.mark.parametrize("case", CASES, ids=lambda c: f"{c.command}-{c.kind}-{c.name}")
 def test_bad_input(shop, run, case):
     path = shop / FILES[case.file]
     _write(path, case.body)
@@ -641,7 +633,11 @@ def test_bad_input(shop, run, case):
 
     document, words = RULES[case.rule]
     why = f"{document}: «{words}»\nexit {code}\n{out}"
-    assert "Traceback" not in out, why
+    if code or case.gap:
+        assert _files(shop) == before, why
+    if case.gap:
+        assert code == 0, f"no silent PASS any more, delete the gap\n{why}"
+        pytest.xfail(case.gap)
     assert code != 0 if case.code is STOP else code == case.code, why
     for words in case.named:
         assert words.format(path=path) in out, why
@@ -650,11 +646,35 @@ def test_bad_input(shop, run, case):
         if case.command == "validate.structural":  # goes on to the end of its table
             lines = [line for line in lines if line.startswith("   (!)")]
         assert len(lines) == 1, why
-    if code:
-        assert _files(shop) == before, why
     if case.master is not None:
         with open(shop / FILES["master"], encoding="utf-8", newline="") as f:
             assert {row["keyword"] for row in csv.DictReader(f)} == case.master, why
+
+
+@pytest.mark.parametrize(
+    ("code", "crash", "spoils", "outcome"),
+    [
+        (0, None, False, pytest.xfail.Exception),
+        (0, None, True, AssertionError),
+        (0, AssertionError("crash"), False, AssertionError),
+        (2, None, False, AssertionError),
+    ],
+    ids=["silent PASS", "changed file", "crash", "corrected"],
+)
+def test_only_a_silent_pass_is_a_gap(shop, code, crash, spoils, outcome):
+    case = Case("empty", "", "links", "home text", b"", "empty text", STOP, gap="silent PASS")
+
+    def command(*_):
+        if crash:
+            raise crash
+        if spoils:
+            (shop / FILES["clean"]).write_bytes(b"")
+        return code, "RESULT: PASS"
+
+    # Both are caught: an xfail that leaves the block would not turn this test red
+    with pytest.raises((AssertionError, pytest.xfail.Exception)) as caught:
+        test_bad_input(shop, command, case)
+    assert caught.type is outcome
 
 
 def test_every_command_meets_every_kind_of_input():

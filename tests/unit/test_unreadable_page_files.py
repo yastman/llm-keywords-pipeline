@@ -95,11 +95,14 @@ def test_json_output_names_the_broken_clean_json(shop, run, module, body):
         file.write_text('{"h1": "a", "meta": {"title": "a", "description": "a"}}', encoding="utf-8")
         args = [str(file), "--keywords", str(shop["clean"])]
 
+    _, text = run(module, *args)
     code, out = run(module, *args, "--json")
 
     found = json.loads(out)
+    reason = found["errors"][0] if module == "validate.meta" else found["error"]
     assert code == 2
-    assert str(shop["clean"]) in (found["errors"][0] if "errors" in found else found["error"])
+    assert reason in text
+    assert str(shop["clean"]) in reason
 
 
 def test_content_names_the_raw_json_with_no_main_keyword(shop, run):
