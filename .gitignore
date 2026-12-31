@@ -34,7 +34,6 @@ tmp/
 # Generated artifacts (worker logs, audit reports)
 reports/
 logs/
-artifacts/
 .signals/
 .codex/
 
